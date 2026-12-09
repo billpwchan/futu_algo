@@ -128,6 +128,17 @@ class YearRow:
 
 
 @dataclass
+class Curves:
+    """Account value over time, sampled weekly: after costs, after costs plus every cost paid
+    so far (so the last point is the before-costs total), and buy and hold."""
+
+    dates: list[str]
+    net: list[float]
+    gross: list[float]
+    hold: list[float]
+
+
+@dataclass
 class SymbolVerdict:
     symbol: str
     name: str
@@ -159,6 +170,7 @@ class SymbolVerdict:
     # Tickets that never bought anything.
     ticket_never: list[str]
     ticket_share_of_turnover: float | None
+    curves: Curves | None = None
     skipped_buys: int = 0
 
     @property
@@ -256,6 +268,28 @@ def _yearly(equity: pd.Series, start_value: float) -> dict[int, float]:
         out[int(year)] = end / prev - 1 if prev > 0 else math.nan
         prev = end
     return out
+
+
+def _curves(book: Book, hold: pd.Series, cap: float, step: int = 5) -> Curves:
+    eq = book.equity
+    paid = pd.Series(0.0, index=eq.index)
+    if book.fills:
+        per_fill = pd.Series(
+            [f.fees.total + f.slippage for f in book.fills],
+            index=pd.DatetimeIndex([f.time for f in book.fills]).normalize(),
+        )
+        per_day = per_fill.groupby(level=0).sum()
+        paid = per_day.reindex(eq.index, fill_value=0.0).cumsum()
+    picks = list(range(0, len(eq), step))
+    if picks[-1] != len(eq) - 1:
+        picks.append(len(eq) - 1)
+    hold_v = hold.reindex(eq.index).ffill().fillna(cap)
+    return Curves(
+        dates=[str(eq.index[i].date()) for i in picks],
+        net=[round(float(eq.iloc[i]) / cap - 1, 5) for i in picks],
+        gross=[round((float(eq.iloc[i]) + float(paid.iloc[i])) / cap - 1, 5) for i in picks],
+        hold=[round(float(hold_v.iloc[i]) / cap - 1, 5) for i in picks],
+    )
 
 
 def _drawdown(series: pd.Series) -> float:
@@ -440,6 +474,7 @@ class VerifyEngine:
         share = float(cap / np.median(turnover)) if len(turnover) else None
 
         return SymbolVerdict(
+            curves=_curves(book, hold, cap),
             symbol=inst.symbol,
             name=inst.name,
             lot_size=inst.lot_size,
