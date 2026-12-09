@@ -11,7 +11,7 @@
 [![Python](https://img.shields.io/badge/python-3.11%2B-161b22?style=flat-square)](pyproject.toml)
 [![License](https://img.shields.io/github/license/billpwchan/futu_algo?style=flat-square&color=161b22)](LICENSE)
 
-[![策略榜：恒指成分股按当时的名单，每个策略扣完港股成本后的年化，旁边是同样的股票拿着不动](docs/images/site-board.png)](https://billpwchan.github.io/futu_algo/)
+![控制台的验证视图：腾讯的均线交叉策略，成本吃掉了毛利的 68%，扣完不如拿着不动](docs/images/console-verify.png)
 
 在富途买卖一次 10 万港元的腾讯，印花税、交易所收费和券商收费加起来是 HK$315，一个来回 0.32%，
 还没算滑点。一年来回二三十次的策略，光成本每年就是 6% 到 10%。多数回测不算这些，或者只算一个
@@ -103,6 +103,8 @@ CI 用同一份数据、同样的条件验证它，把结单写进检查结果�
 成交记录（简体、繁体或英文界面都可以），拖进页面，就能看到这一年的港股交易交了多少印花税、交易所收费和
 券商收费，平仓的来回扣完成本还剩多少，按股票分开列，还能存成图。文件只在浏览器里读取和计算，不会上传。
 
+<img src="docs/images/bill-card.png" alt="交易账单的分享图（示例交易）：一年交给成本的总额，以及平仓来回扣完成本的瀑布图" width="360">
+
 ## 给 AI 用
 
 AI 写交易策略很快，也很容易说「这个策略能赚钱」。装上 `hk-strategy-verify` 这个 Skill，Claude Code、
@@ -131,13 +133,6 @@ uvx futu-algo web --demo      # 不需要账户，在模拟的 OpenD 上试
   曲线、逐年和拿着不动的对比、几只股票时的排名、分享图，以及对应的命令行。
 - **运行**：同一个策略在富途模拟盘上跑，结单来自引擎自己的成交，按发出信号那根 K 线的收盘价计价，
   另有持仓、逐笔成交和引擎控制（开始、暂停开新仓、全部卖出、停止）。
-
-<table>
-<tr>
-<td><img src="docs/images/console-verify.png" alt="控制台的验证视图：公式、股票和收费套餐，右边是扣完成本的结单"></td>
-<td><img src="docs/images/bill-card.png" alt="交易账单的分享图：一年交给成本的总额，以及平仓来回扣完成本的瀑布图"></td>
-</tr>
-</table>
 
 接真实行情和模拟盘需要 [Futu OpenD](https://www.futunn.com/download/OpenAPI)，登录并有港股行情权限（LV1
 以上）：

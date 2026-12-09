@@ -7,7 +7,7 @@ fees and slippage, and whether that beats just holding.**
 
 [Strategy board](https://billpwchan.github.io/futu_algo/) · [Trading bill](https://billpwchan.github.io/futu_algo/bill/) · [Changelog](CHANGELOG.md) · [中文](README.md)
 
-[![Strategy board: Hang Seng Index members as they were at the time, each strategy's annual return after Hong Kong costs beside just holding the same stocks](docs/images/site-board.png)](https://billpwchan.github.io/futu_algo/)
+![The console's Verify view: a moving-average cross on Tencent, where costs took 68% of what it made before costs and it trails just holding](docs/images/console-verify.png)
 
 Buying and selling HK$100,000 of Tencent on Futu costs HK$315 in stamp duty, exchange fees and
 broker fees: 0.32% a round trip before slippage. A strategy that trades twenty or thirty times a
