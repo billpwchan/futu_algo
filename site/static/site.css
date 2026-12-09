@@ -16,6 +16,7 @@
 .rank.board td { vertical-align: top; padding-top: 12px; padding-bottom: 12px; }
 .rank.board td.bar { vertical-align: middle; width: 30%; }
 .rank.board th.bar { text-align: left; padding-left: 28px; }
+.rank.board th.bar .hold-mark { display: inline-block; }
 .rank.board td.cost { color: var(--ink3); }
 .rank.board tbody tr[aria-expanded="true"] td { color: var(--ink); }
 .rank.board tbody tr[aria-expanded="true"] .name { font-weight: 600; }

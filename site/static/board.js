@@ -94,6 +94,14 @@ function by(author) {
   return h('a', { href: `https://github.com/${author}`, onclick: (ev) => ev.stopPropagation() }, author);
 }
 
+// The label sits over the hold tick in the bars below; near either end it stays inside the column.
+function holdMark(lo, hi) {
+  const f = (data.hold - lo) / (hi - lo || 1);
+  const shift = f < 0.2 ? 0 : f > 0.8 ? -100 : -50;
+  return h('span', { class: 'hold-mark', style: `margin-left:${(f * 100).toFixed(2)}%;transform:translateX(${shift}%)` },
+    t('b.hold_mark', { x: pct(data.hold) }));
+}
+
 function table() {
   const E = data.entries;
   const vals = E.flatMap((e) => [e.gross, e.net]).concat([data.hold, 0]);
@@ -106,7 +114,7 @@ function table() {
     h('th', null, t('b.col.cost')),
     h('th', null, t('b.col.net')),
     h('th', { class: 'trips' }, t('b.col.trips')),
-    h('th', { class: 'bar' }, t('b.hold_mark', { x: pct(data.hold) })));
+    h('th', { class: 'bar' }, holdMark(lo, hi)));
   const body = h('tbody');
   E.forEach((e, i) => {
     const open = opened === e.slug;

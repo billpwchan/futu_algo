@@ -77,9 +77,9 @@ const STRINGS = {
     '每隻股票從進入指數那天起才能買，被剔除前一天全部賣出。收盤出信號，翌日開盤按整手成交。',
   ],
   'b.foot.data': [
-    'Daily bars: East Money, with dividends, splits and in-specie distributions. Membership: Hang Seng Indexes review announcements. Updated {d}.',
-    '日线：东方财富，含分红、拆股和实物分派。指数名单：恒生指数公司历次检讨公告。更新于 {d}。',
-    '日線：東方財富，含分紅、拆股和實物分派。指數名單：恒生指數公司歷次檢討公告。更新於 {d}。',
+    'Daily bars: East Money, else Yahoo, else Tencent, for each stock, with dividends, splits and in-specie distributions. Membership: Hang Seng Indexes review announcements. Updated {d}.',
+    '日线：每只股票依次取东方财富、Yahoo、腾讯，用第一家有的，含分红、拆股和实物分派。指数名单：恒生指数公司历次检讨公告。更新于 {d}。',
+    '日線：每隻股票依次取東方財富、Yahoo、騰訊，用第一家有的，含分紅、拆股和實物分派。指數名單：恒生指數公司歷次檢討公告。更新於 {d}。',
   ],
   'b.foot.missing': [
     'Left out for lack of public daily bars: {codes}.',
