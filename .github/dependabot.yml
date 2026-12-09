@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # The workflows pin each action to a major version; this proposes the next major when one ships,
+  # all of them in one pull request, before the old one is deprecated.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

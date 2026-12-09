@@ -13,12 +13,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: The tag is on master
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build
@@ -29,9 +29,10 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           ls dist/futu_algo-"$version"-py3-none-any.whl
-          python -m zipfile -l dist/*.whl | grep -q "futu_algo/verify/universes/hsi.csv"
-          python -m zipfile -l dist/*.whl | grep -q "futu_algo/web/static/fonts/"
-      - uses: actions/upload-artifact@v4
+          python -m zipfile -l dist/*.whl > wheel.txt
+          grep -q "futu_algo/verify/universes/hsi.csv" wheel.txt
+          grep -q "futu_algo/web/static/fonts/" wheel.txt
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -45,7 +46,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
@@ -57,8 +58,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
