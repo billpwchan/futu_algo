@@ -601,10 +601,10 @@ class VerifyEngine:
         if len(closed) >= 2:
             eq = book.equity.to_numpy(float)
             growth = []
-            for t in closed:
-                k = t.entry_index - feed.first - 1
+            for trade in closed:
+                k = trade.entry_index - feed.first - 1
                 before = eq[k] if k >= 0 else cap
-                growth.append(t.pnl / before if before > 0 else 0.0)
+                growth.append(trade.pnl / before if before > 0 else 0.0)
             top_n = max(1, math.ceil(len(closed) * 0.05))
             rest = sorted(growth)[: len(growth) - top_n]
             without_top = float(np.prod([1 + g for g in rest]) - 1)
@@ -726,9 +726,9 @@ def _record_variant(strategy: Strategy, symbols: list[str]) -> int:
         values = {"source": strategy.params.source, **strategy.program.params}
     else:
         values = strategy.params.model_dump()
-    key = hashlib.sha1(_skeleton(strategy).encode()).hexdigest()[:16]
+    key = hashlib.sha1(_skeleton(strategy).encode(), usedforsecurity=False).hexdigest()[:16]
     universe = ",".join(sorted(symbols))
-    variant = hashlib.sha1(json.dumps(values, sort_keys=True, default=str).encode()).hexdigest()[:16]
+    variant = hashlib.sha1(json.dumps(values, sort_keys=True, default=str).encode(), usedforsecurity=False).hexdigest()[:16]
     seen: set[str] = set()
     try:
         for line in path.read_text().splitlines():

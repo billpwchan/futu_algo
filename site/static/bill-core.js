@@ -126,8 +126,8 @@ function when(s) {
 
 function side(s) {
   const t = norm(s);
-  if (/^(买入|買入|买|買|buy|b|证券买入|證券買入|融资买入|bought)/.test(t)) return 'BUY';
-  if (/^(卖出|賣出|卖|賣|sell|s|卖空|賣空|short|证券卖出|證券賣出|sold)/.test(t)) return 'SELL';
+  if (/^(?:证券|證券|融资|融資)?[买買]|^(?:buy|bought)|^b$/.test(t)) return 'BUY';
+  if (/^(?:证券|證券)?[卖賣]|^(?:sell|sold|short)|^s$/.test(t)) return 'SELL';
   return null;
 }
 
