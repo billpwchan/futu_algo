@@ -10,9 +10,13 @@ src/futu_algo/
 ├── config.py          one YAML file validated by pydantic; secrets via environment variables
 ├── futu_gateway.py    lazy OpenQuoteContext, per-API rate limits, retries, RSA encryption
 ├── market/            instruments and sessions, trading calendar, HKEX tick table, dated costs
-├── data/              bar schema, Parquet cache with coverage, Futu source, session resampling
+├── data/              bar schema, Parquet cache with coverage, Futu source, session resampling,
+│                      public daily bars (East Money, Yahoo) for verify without an account
 ├── indicators/        TDX-exact formula functions (MA, EMA, recursive SMA, KDJ, RSI, MACD, ...)
+├── formula/           TDX formula parser and runtime: BUY/SELL or XG lines become a strategy
 ├── strategy/          Strategy API, registry, built-in strategies, look-ahead check
+├── verify/            the cost statement: engine, terminal and image renderers, index
+│                      membership (universes/), the strategy board
 ├── backtest/          simulator, metrics, runner and JSON/CSV reports
 ├── live/              engine, executor, brokers (Futu, local sim), bar feed, risk, SQLite state
 ├── screener/          Futu server-side screening + optional strategy confirmation
@@ -47,6 +51,46 @@ The test suite replays two days of real one-minute bars through the live engine 
 local simulated broker filling at the next bar's open) and through the backtester, and asserts
 that every fill (symbol, side, quantity, time, price), the total fees and the final equity are
 identical, for five strategies.
+
+## Verify: the cost statement
+
+`futu-algo verify`, the console's Verify view, the board and the Skill all call one engine,
+`verify.VerifyEngine`. It runs the strategy through the backtester on daily bars, once with no
+costs and once with each cost added, so the statement can say what each line took: stamp duty,
+exchange fees (trading fee, SFC and AFRC levies, settlement), the broker plan and one tick of
+slippage each side. Holding the same stock over the same days is the yardstick; a strategy is
+judged against it, not against zero.
+
+- **Bars.** Daily bars come from East Money (raw prices, with dividends and splits read from the
+  forward-adjusted series) or Yahoo when East Money has none. They are cached per stock; bars
+  before the day they were fetched are final, so a past period is never fetched twice.
+- **Formulas.** `formula/` parses TDX formulas into a `Strategy`. Functions that read the future
+  (`BACKSET`, `ZIG`, `PEAK`, `TROUGH`, ...) and data that is not in daily bars are refused with
+  the line number, not approximated. `:=` lines are working variables; output lines named
+  `BUY`/`SELL` (or `XG` for a holding state) are the signals.
+- **The index as it was.** `--universe hsi` reads `verify/universes/hsi.csv`: every stock that
+  was in the Hang Seng Index since 2015, with the days it joined and left, checked against each
+  quarterly review. A stock can be bought only while it was a member and is sold on its last day
+  in the index, delisted ones included, so the result carries no survivorship bias. Each window is
+  run on its own and the results are pooled by time: annual rates are
+  `exp(Σ log(1 + r) / Σ years) − 1` over every window, and the cost lines split the drag by what
+  was paid. Members without data are named, with their share of stock-years.
+- **The data archive.** The `Data` workflow fetches every member once a month into
+  `hsi-daily.tar.gz` on the `data` release; `verify --universe` seeds its cache from it, so a
+  study is one download instead of a hundred requests, and the board runs offline on exactly
+  that data. A series counts only if it reaches back to the stock's first day in the index,
+  because Hong Kong reuses codes.
+
+## The board and the site
+
+`board/board.yaml` fixes the terms (universe, period, ticket, plan, slippage) and each file in
+`board/strategies/` is one entry. On a pull request the `Board` workflow verifies the entries it
+adds or changes and writes their statements into the check summary; on master it reruns every
+entry and commits `board/results.json` and `board/README.md`. The `Pages` workflow builds `site/`
+with the console's own stylesheet and chart code into the GitHub Pages site: the board, and a
+trading bill that reads a Futu fills export in the browser (`site/static/bill-core.js`, with the
+fee schedule ported to `hkfees.js` and tested against `market/costs.py`). The bill page uploads
+nothing.
 
 ## Live engine
 
