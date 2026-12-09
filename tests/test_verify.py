@@ -261,3 +261,120 @@ def test_us_symbols_are_refused_for_now(tmp_path: Path) -> None:
 
     with pytest.raises(ConfigError, match="AAPL"):
         _engine(tmp_path).run(_req(symbols=("AAPL",)))
+
+
+# --------------------------------------------------------------------------- universes
+
+
+def _members(monkeypatch: pytest.MonkeyPatch) -> None:
+    from futu_algo.verify import board
+    from futu_algo.verify import engine as eng
+    from futu_algo.verify.universe import Universe, Window
+
+    u = Universe(
+        "hsi",
+        (
+            Window("HK.00700", date(2019, 1, 1), date(2022, 6, 30), 100, "Tencent", "騰訊控股", "腾讯控股"),
+            Window("HK.00005", date(2020, 3, 9), date(2021, 6, 4), 400, "HSBC", "滙豐控股", "汇丰控股"),
+            Window("HK.01999", date(2019, 1, 1), date(2020, 9, 4), 500, "Gone Co", "已退", "已退"),
+        ),
+        date(2019, 1, 1),
+        date(2022, 6, 30),
+    )
+    monkeypatch.setattr(eng, "load_universe", lambda key: u)
+    monkeypatch.setattr(board, "load_universe", lambda key: u)
+
+
+def test_universe_trades_each_stock_only_while_in_the_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _members(monkeypatch)
+    eng = _engine(tmp_path, _00700=_bars(seed=1), _00005=_bars(seed=2), _01999=_bars(seed=3))
+    v = eng.run(VerifyRequest(strategy=MA_CROSS, symbols=(), universe="hsi",
+                              start=date(2019, 6, 1), end=date(2022, 6, 1)))
+    p = v.pooled
+    assert p is not None and p.stocks == 3 and p.windows == 3
+    hsbc = next(r for r in v.symbols if r.symbol == "HK.00005")
+    assert hsbc.first_day >= "2020-03-09" and hsbc.last_day <= "2021-06-04"
+    gone = next(r for r in v.symbols if r.symbol == "HK.01999")
+    assert gone.last_day <= "2020-09-04"
+    assert p.stock_years == pytest.approx(sum(r.years for r in v.symbols))
+    assert p.gross - p.net == pytest.approx(p.costs.total, abs=1e-12)
+    assert p.costs.stamp_duty > 0 and p.trades_per_year > 0
+    assert 0 <= p.beat_hold <= 3
+    assert v.to_dict()["pooled"]["costs"]["total"] == pytest.approx(p.costs.total)
+
+
+def test_universe_statement_renders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _members(monkeypatch)
+    v = _engine(tmp_path, _00700=_bars(seed=1), _00005=_bars(seed=2), _01999=_bars(seed=3)).run(
+        VerifyRequest(strategy=MA_CROSS, symbols=(), universe="hsi"))
+    out = Console(width=90, record=True, color_system=None)
+    render(v, out, detail=True)
+    text = out.export_text()
+    assert "恒生指数成分股，按当时的名单" in text and "年化" in text
+    assert "3 只股票" in text and "被剔除前一天全部卖出" in text
+
+
+def test_missing_members_are_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _members(monkeypatch)
+    v = _engine(tmp_path, _00700=_bars(seed=1), _00005=_bars(seed=2)).run(
+        VerifyRequest(strategy=MA_CROSS, symbols=(), universe="hsi"))
+    assert v.pooled is not None and v.pooled.missing == ["HK.01999"]
+    assert any("1 只成分股在公开数据里没有日线" in w for w in v.warnings)
+
+
+def test_board_ranks_entries_and_writes_the_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from futu_algo.verify import board
+
+    _members(monkeypatch)
+    folder = tmp_path / "board"
+    (folder / "strategies").mkdir(parents=True)
+    (folder / "board.yaml").write_text("universe: hsi\nstart: 2019-06-01\nend: 2022-06-01\n")
+    (folder / "strategies" / "ma.yaml").write_text(
+        "name: 均线\nauthor: someone\nformula: |\n  BUY: CROSS(MA(C,5),MA(C,20));\n  SELL: CROSS(MA(C,20),MA(C,5));\n"
+    )
+    (folder / "strategies" / "rsi.yaml").write_text("name: RSI\nauthor: futu-algo\nstrategy: rsi\n")
+    (folder / "strategies" / "bad.yaml").write_text("name: 坏的\nauthor: x\nformula: 'BUY: FOO(C);'\n")
+    frames = {"HK.00700": _bars(seed=1), "HK.00005": _bars(seed=2), "HK.01999": _bars(seed=3),
+              "HK.02800": _bars(seed=9, price=20)}
+    results = board.run(folder, FakeSource(frames, {}, tmp_path))
+    assert [r["slug"] for r in results["entries"]] == sorted(
+        ["ma", "rsi"], key=lambda s: -next(r["net"] for r in results["entries"] if r["slug"] == s))
+    assert "bad" in results["failed"]
+    top = results["entries"][0]
+    assert top["gross"] - top["net"] == pytest.approx(top["costs"]["total"], abs=1e-12)
+    assert set(top["judgment"]) == {"zh-Hans", "zh-Hant", "en"}
+    board.write(folder, results)
+    page = (folder / "README.md").read_text()
+    assert "# 港股策略榜" in page and "[均线](strategies/ma.yaml)" in page
+    assert '"entries"' in (folder / "results.json").read_text()
+
+
+def test_board_entries_are_checked(tmp_path: Path) -> None:
+    from futu_algo.errors import ConfigError
+    from futu_algo.verify.board import load_entry
+
+    bad = tmp_path / "x.yaml"
+    bad.write_text("name: x\nauthor: y\nformula: 'BUY: C>1;'\nstrategy: macd\n")
+    with pytest.raises(ConfigError, match="exactly one"):
+        load_entry(bad)
+    bad.write_text("name: x\nformula: 'BUY: C>1;'\n")
+    with pytest.raises(ConfigError, match="author"):
+        load_entry(bad)
+
+
+def test_cli_wants_symbols_or_a_universe(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["verify", "macd"]) == 2
+    assert "--universe hsi" in capsys.readouterr().err
+    assert main(["verify", "macd", "700", "--universe", "hsi"]) == 2
+
+
+def test_hsi_membership_file_is_consistent() -> None:
+    from futu_algo.verify.universe import load
+
+    u = load("hsi")
+    assert u.known_from <= date(2016, 1, 1)
+    for day in (date(2016, 1, 4), date(2020, 6, 1), date(2025, 12, 31)):
+        live = [w for w in u.windows if w.start <= day <= w.end]
+        assert len({w.symbol for w in live}) == len(live)
+    start, end = u.default_period()
+    assert end.month == 12 and end.day == 31 and (end.year - start.year) == 9

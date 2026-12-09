@@ -27,7 +27,7 @@ from futu_algo.backtest.runner import build_cost_model, make_feed
 from futu_algo.backtest.simulator import Simulator, SymbolFeed, buy_and_hold
 from futu_algo.backtest.types import Book
 from futu_algo.config import CostsConfig, ExecutionConfig, ExitRules, SizingConfig
-from futu_algo.data.public import PublicSource, default_cache_dir
+from futu_algo.data.public import PublicBars, PublicSource, default_cache_dir
 from futu_algo.data.schema import signal_bars
 from futu_algo.errors import ConfigError, DataError, StrategyError
 from futu_algo.formula.strategy import FormulaStrategy, looks_like_formula
@@ -37,6 +37,8 @@ from futu_algo.market.instrument import Instrument, normalize_symbol
 from futu_algo.strategy.base import Strategy
 from futu_algo.strategy.lookahead import check_lookahead
 from futu_algo.strategy.registry import available, create_strategy
+from futu_algo.verify.universe import Window
+from futu_algo.verify.universe import load as load_universe
 
 TICKETS = (10_000, 30_000, 100_000, 300_000, 1_000_000)
 MARKET_REFERENCE = "HK.02800"
@@ -104,6 +106,8 @@ class VerifyRequest:
     hold: int | None = None
     tickets: tuple[float, ...] = TICKETS
     name: str | None = None
+    # An index key such as "hsi": run on every stock while it was in the index, in place of symbols.
+    universe: str | None = None
 
 
 # --------------------------------------------------------------------------- outputs
@@ -173,6 +177,8 @@ class SymbolVerdict:
     ticket_share_of_turnover: float | None
     curves: Curves | None = None
     skipped_buys: int = 0
+    # Money put into closed round trips, in tickets, so per-trip figures can be pooled exactly.
+    traded: float = 0.0
 
     @property
     def trades_per_year(self) -> float:
@@ -183,6 +189,92 @@ class SymbolVerdict:
         if self.gross <= 0:
             return None
         return self.costs.total / self.gross
+
+
+@dataclass
+class Pooled:
+    """Every stock's time in an index as one account per stock-year.
+
+    Rates compound per stock-year, so a stock held for ten years weighs ten times one held for
+    one. The gap between before and after costs is split by what was actually paid.
+    """
+
+    universe: str
+    stocks: int
+    windows: int
+    stock_years: float
+    gross: float
+    net: float
+    hold: float
+    costs: CostSplit
+    trades_per_year: float
+    edge_per_trade: float | None
+    cost_per_trade: float | None
+    beat_hold: int
+    by_year: list[YearRow]
+    # Members with no daily bars, and the stock-years they would have added.
+    missing: list[str] = field(default_factory=list)
+    missing_years: float = 0.0
+
+
+def pool(universe: str, rows: list[SymbolVerdict], missing: list[str], missing_years: float) -> Pooled:
+    years = sum(r.years for r in rows) or 1.0
+
+    def rate(values: list[float]) -> float:
+        return math.exp(sum(math.log1p(max(v, -0.999999)) for v in values) / years) - 1
+
+    gross, net = rate([r.gross for r in rows]), rate([r.net for r in rows])
+    paid = CostSplit(
+        statutory=sum(r.costs.statutory for r in rows),
+        broker=sum(r.costs.broker for r in rows),
+        slippage=sum(r.costs.slippage for r in rows),
+        stamp_duty=sum(r.costs.stamp_duty for r in rows),
+    )
+    k = (gross - net) / paid.total if paid.total > 0 else 0.0
+    traded = sum(r.traded for r in rows)
+    # A stock that left and rejoined the index is one stock: its stretches chain together.
+    by_stock: dict[str, tuple[float, float]] = {}
+    for r in rows:
+        n, h = by_stock.get(r.symbol, (1.0, 1.0))
+        by_stock[r.symbol] = (n * (1 + r.net), h * (1 + r.hold))
+    edge = cost = None
+    if traded > 0:
+        edge = sum((r.edge_per_trade or 0.0) * r.traded for r in rows) / traded
+        cost = sum((r.cost_per_trade or 0.0) * r.traded for r in rows) / traded
+    return Pooled(
+        universe=universe,
+        stocks=len({r.symbol for r in rows}),
+        windows=len(rows),
+        stock_years=years,
+        gross=gross,
+        net=net,
+        hold=rate([r.hold for r in rows]),
+        costs=CostSplit(paid.statutory * k, paid.broker * k, paid.slippage * k, paid.stamp_duty * k),
+        trades_per_year=sum(r.trades for r in rows) / years,
+        edge_per_trade=edge,
+        cost_per_trade=cost,
+        beat_hold=sum(n > h for n, h in by_stock.values()),
+        by_year=_pooled_years(rows),
+        missing=missing,
+        missing_years=missing_years,
+    )
+
+
+def _pooled_years(rows: list[SymbolVerdict]) -> list[YearRow]:
+    """Each calendar year averaged over the stocks in the index that year, by days held."""
+    acc: dict[int, list[float]] = {}
+    for r in rows:
+        first, last = date.fromisoformat(r.first_day), date.fromisoformat(r.last_day)
+        for y in r.by_year:
+            a, b = max(first, date(y.year, 1, 1)), min(last, date(y.year, 12, 31))
+            w = max((b - a).days + 1, 1) / 365.0
+            if math.isnan(y.strategy) or math.isnan(y.hold):
+                continue
+            s = acc.setdefault(y.year, [0.0, 0.0, 0.0])
+            s[0] += w * y.strategy
+            s[1] += w * y.hold
+            s[2] += w
+    return [YearRow(y, v[0] / v[2], v[1] / v[2]) for y, v in sorted(acc.items()) if v[2] > 0]
 
 
 @dataclass
@@ -209,6 +301,8 @@ class Verdict:
     generated_at: str
     name: str | None = None
     params_given: dict[str, Any] = field(default_factory=dict)
+    universe: str | None = None
+    pooled: Pooled | None = None
 
     @property
     def headline(self) -> SymbolVerdict | None:
@@ -240,6 +334,8 @@ class Verdict:
             row["trades_per_year"] = src.trades_per_year
             row["cost_share_of_gross"] = src.cost_share_of_gross
         out["summary"] = self.summary()
+        if self.pooled is not None:
+            out["pooled"]["costs"]["total"] = self.pooled.costs.total
         return out
 
 
@@ -330,8 +426,17 @@ class VerifyEngine:
         has_exit = not isinstance(strategy, FormulaStrategy) or strategy.has_exit
         if not has_exit and not req.hold:
             raise StrategyError(t("formula.no_exit"))
-        end = req.end or date.today()
-        start = req.start or date(end.year - 10, end.month, min(end.day, 28))
+        windows: list[Window] | None = None
+        if req.universe:
+            members = load_universe(req.universe)
+            first, last = members.default_period()
+            start, end = req.start or first, req.end or last
+            windows = members.between(start, end)
+            symbols = sorted({w.symbol for w in windows})
+        else:
+            end = req.end or date.today()
+            start = req.start or date(end.year - 10, end.month, min(end.day, 28))
+            symbols = [user_symbol(s) for s in req.symbols]
         broker = req.broker or PLANS.get(req.plan)
         if broker is None:
             raise ConfigError(f"Unknown plan {req.plan!r}; use futu, statutory or custom")
@@ -342,44 +447,79 @@ class VerifyEngine:
         )
         exits = ExitRules(max_holding_bars=req.hold) if req.hold else ExitRules()
 
-        symbols = [user_symbol(s) for s in req.symbols]
         foreign = [s for s in symbols if not s.startswith("HK.")]
         if foreign:
             # The card's cost lines are Hong Kong's (stamp duty, SFC levy, ...).
             raise ConfigError(t("verify.hk_only", symbols=", ".join(foreign)))
-        instruments = self.source.instruments([*symbols, MARKET_REFERENCE])
+        if windows is not None:
+            self.source.seed(f"{req.universe}-daily.tar.gz", [*symbols, MARKET_REFERENCE], date(2005, 1, 1), end)
+            # The universe file carries each member's lot and name, including members gone from
+            # today's lists, so a run gives the same answer anywhere and needs no quote lookups.
+            instruments = self.source.instruments([MARKET_REFERENCE])
+            for w in windows:
+                instruments.setdefault(w.symbol, Instrument(w.symbol, lot_size=w.lot or 1, name=w.name()))
+        else:
+            instruments = self.source.instruments([*symbols, MARKET_REFERENCE])
         warnings = list(strategy.warnings())
         rows: list[SymbolVerdict] = []
         lookahead_ok: bool | None = None
         lookahead_detail: str | None = None
-        currency = instruments[symbols[0]].currency
+        currency = instruments[symbols[0]].currency if symbols else "HKD"
 
+        jobs = (
+            [(w.symbol, w.start, w.end, w) for w in windows] if windows is not None
+            else [(sym, start, end, None) for sym in symbols]
+        )
         missing: list[str] = []
-        for sym in symbols:
+        missing_years = 0.0
+        frames: dict[str, PublicBars | DataError] = {}
+        for sym, a, b, win in jobs:
             inst = instruments[sym]
-            try:
-                pb = self.source.daily(sym, date(2005, 1, 1), end)
-            except DataError as exc:
-                warnings.append(f"{sym}: {exc}")
-                missing.append(sym)
+            if sym not in frames:
+                try:
+                    frames[sym] = self.source.daily(sym, date(2005, 1, 1), end)
+                except DataError as exc:
+                    frames[sym] = exc
+            pb = frames[sym]
+            # Per-window notes (warm-up, gaps) would bury the statement under a hundred lines.
+            notes: list[str] = [] if win is not None else warnings
+            if isinstance(pb, DataError):
+                if win is None:
+                    warnings.append(f"{sym}: {pb}")
+                if sym not in missing:
+                    missing.append(sym)
+                missing_years += ((b - a).days + 1) / 365.25
                 continue
-            feed = make_feed(strategy, pb.bars, inst, start, end, warnings)
+            feed = make_feed(strategy, pb.bars, inst, a, b, notes)
             if feed is None:
-                missing.append(sym)
+                if win is None:
+                    missing.append(sym)
                 continue
-            if inst.market.code == "HK" and not inst.name:
+            if win is None and inst.market.code == "HK" and not inst.name:
                 warnings.append(t("verify.lot_unknown", symbol=sym))
             if lookahead_ok is None:
                 report = check_lookahead(strategy, signal_bars(feed.bars), checkpoints=6)
                 lookahead_ok = report.ok
                 lookahead_detail = None if report.ok else report.summary()
-            rows.append(self._verdict(feed, inst, pb.source, strategy, req, costs_cfg, execution, exits))
+            rows.append(self._verdict(feed, inst, pb.source, strategy, req, costs_cfg, execution, exits,
+                                      tickets=(req.ticket,) if win is not None else req.tickets))
 
         if not rows:
             raise DataError(t("verify.no_data", symbols=", ".join(m.split(".", 1)[-1] for m in missing)))
 
-        market = self._market(rows[0], strategy, req, costs_cfg, execution, instruments, end)
-        variants = _record_variant(strategy, symbols)
+        pooled = None
+        if req.universe:
+            pooled = pool(req.universe, rows, missing, missing_years)
+            if missing:
+                share = missing_years / (pooled.stock_years + missing_years)
+                warnings.append(t("universe.missing", n=len(missing), share=f"{share:.0%}"))
+        first_day = min(r.first_day for r in rows)
+        last_day = max(r.last_day for r in rows)
+        market = (
+            self._market(first_day, last_day, req, costs_cfg, execution, instruments, end)
+            if req.universe or rows[0].symbol != MARKET_REFERENCE else None
+        )
+        variants = _record_variant(strategy, [f"universe:{req.universe}"] if req.universe else symbols)
         title = getattr(strategy, "display_title", None) or strategy.title
         formula = strategy.params.source if isinstance(strategy, FormulaStrategy) else None
         params = (
@@ -396,8 +536,8 @@ class VerifyEngine:
             slippage_ticks=req.slippage_ticks,
             ticket=req.ticket,
             currency=currency,
-            start=min(r.first_day for r in rows),
-            end=max(r.last_day for r in rows),
+            start=first_day,
+            end=last_day,
             symbols=rows,
             market=market,
             lookahead_ok=lookahead_ok,
@@ -409,6 +549,8 @@ class VerifyEngine:
             generated_at=datetime.now().isoformat(timespec="seconds"),
             name=req.name,
             params_given=dict(req.params),
+            universe=req.universe,
+            pooled=pooled,
         )
 
     def _verdict(
@@ -421,6 +563,8 @@ class VerifyEngine:
         costs_cfg: CostsConfig,
         execution: ExecutionConfig,
         exits: ExitRules,
+        *,
+        tickets: tuple[float, ...],
     ) -> SymbolVerdict:
         cap = float(req.ticket)
         book, hold = self._sim(feed, strategy, cap, costs_cfg, execution, exits)
@@ -434,6 +578,7 @@ class VerifyEngine:
 
         closed = [t for t in book.trades if not t.is_open]
         edge = cost = None
+        traded = 0.0
         if closed:
             basis = np.array([t.entry_value for t in closed])
             trade_costs = np.array([t.fees + t.slippage for t in closed])
@@ -441,6 +586,7 @@ class VerifyEngine:
             # Per dollar traded, weighted by size, so it agrees with the account's totals.
             edge = float(np.sum(gross_pnl) / np.sum(basis))
             cost = float(np.sum(trade_costs) / np.sum(basis))
+            traded = float(np.sum(basis)) / cap
 
         # All in, one position at a time: the account compounds trade by trade, so "without
         # the best trades" multiplies the other trades' returns on the account.
@@ -465,7 +611,7 @@ class VerifyEngine:
         curve: dict[str, float] = {}
         short: list[str] = []
         never: list[str] = []
-        for ticket in req.tickets:
+        for ticket in tickets:
             key = str(int(ticket))
             b = book if math.isclose(ticket, cap) else self._sim(
                 feed, strategy, float(ticket), costs_cfg, execution, exits
@@ -517,12 +663,13 @@ class VerifyEngine:
             ticket_never=never,
             ticket_share_of_turnover=share,
             skipped_buys=book.event_counts.get("buy_skipped", 0),
+            traded=traded,
         )
 
     def _market(
         self,
-        row: SymbolVerdict,
-        strategy: Strategy,
+        first_day: str,
+        last_day: str,
         req: VerifyRequest,
         costs_cfg: CostsConfig,
         execution: ExecutionConfig,
@@ -530,16 +677,14 @@ class VerifyEngine:
         end: date,
     ) -> dict[str, Any] | None:
         """Buy and hold of the Tracker Fund (2800) over the same days: the market's return."""
-        if not row.symbol.startswith("HK.") or row.symbol == MARKET_REFERENCE:
-            return None
         try:
             pb = self.source.daily(MARKET_REFERENCE, date(2005, 1, 1), end)
         except DataError:
             return None
-        start = date.fromisoformat(row.first_day)
+        start = date.fromisoformat(first_day)
         bars = pb.bars
         d = pd.DatetimeIndex(bars.index).date
-        idx = np.flatnonzero((d >= start) & (d <= date.fromisoformat(row.last_day)))
+        idx = np.flatnonzero((d >= start) & (d <= date.fromisoformat(last_day)))
         if len(idx) < 2:
             return None
         feed = SymbolFeed(
@@ -548,7 +693,14 @@ class VerifyEngine:
         )
         costs = build_cost_model(costs_cfg)
         hold = buy_and_hold([feed], costs, req.ticket, execution, pd.DatetimeIndex(bars.index[idx]).normalize())
-        return {"symbol": MARKET_REFERENCE, "name": instruments[MARKET_REFERENCE].name, "hold": float(hold.iloc[-1]) / req.ticket - 1}
+        total = float(hold.iloc[-1]) / req.ticket - 1
+        years = max((d[idx[-1]] - d[idx[0]]).days / 365.25, 1 / 365.25)
+        return {
+            "symbol": MARKET_REFERENCE,
+            "name": instruments[MARKET_REFERENCE].name,
+            "hold": total,
+            "hold_per_year": (1 + total) ** (1 / years) - 1,
+        }
 
 
 # --------------------------------------------------------------------------- variants

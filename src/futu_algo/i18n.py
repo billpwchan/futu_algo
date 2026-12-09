@@ -433,6 +433,49 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "次日开盘成交 · 滑点每边 {ticks} 个价位",
         "翌日開盤成交 · 滑點每邊 {ticks} 個價位",
     ),
+    "universe.hsi": (
+        "Hang Seng Index members, as they were at the time",
+        "恒生指数成分股，按当时的名单",
+        "恒生指數成份股，按當時的名單",
+    ),
+    "universe.hsi.short": ("HSI members at the time", "当时的恒指成分股", "當時的恒指成份股"),
+    "universe.per_year": ("a year", "年化", "年化"),
+    "universe.range": (
+        "index membership is known from {start} to {end}; pick a period inside it.",
+        "指数名单只知道 {start} 到 {end}，请在这段期间里选。",
+        "指數名單只知道 {start} 到 {end}，請在這段期間裡選。",
+    ),
+    "universe.missing": (
+        "{n} members have no daily bars from the public sources ({share} of the stock-years); they are left out.",
+        "{n} 只成分股在公开数据里没有日线（占股票年 {share}），没有算进去。",
+        "{n} 隻成份股在公開數據裡沒有日線（佔股票年 {share}），沒有算進去。",
+    ),
+    "universe.scope": (
+        "{stocks} stocks, {years} stock-years; {trips} round trips a year each.",
+        "{stocks} 只股票、{years} 个股票年，每只平均每年 {trips} 个来回。",
+        "{stocks} 隻股票、{years} 個股票年，每隻平均每年 {trips} 個來回。",
+    ),
+    "universe.beat": (
+        "Ahead of just holding after costs: {beat} of {n} stocks.",
+        "扣完成本跑赢拿着不动的：{n} 只里有 {beat} 只。",
+        "扣完成本跑贏拿著不動的：{n} 隻裡有 {beat} 隻。",
+    ),
+    "universe.rule": (
+        "Each stock can be bought from the day it joined the index and is sold the day before it left.",
+        "每只股票从进入指数那天起才能买，被剔除前一天全部卖出。",
+        "每隻股票從進入指數那天起才能買，被剔除前一天全部賣出。",
+    ),
+    "universe.no_symbols": (
+        "give stock codes or --universe hsi",
+        "请给股票代码，或者用 --universe hsi",
+        "請給股票代碼，或者用 --universe hsi",
+    ),
+    "universe.with_symbols": (
+        "give stock codes or --universe, not both",
+        "股票代码和 --universe 只能用一个",
+        "股票代碼和 --universe 只能用一個",
+    ),
+    "verify.d.market_year": ("Tracker Fund 2800, a year", "同期盈富基金 2800，年化", "同期盈富基金 2800，年化"),
     "verify.error": ("error: ", "出错：", "出錯："),
     "verify.hk_only": (
         "verify covers Hong Kong stocks for now; not {symbols}.",

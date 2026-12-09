@@ -21,7 +21,7 @@ from rich.table import Table
 from rich.text import Text
 
 from futu_algo.i18n import current, is_zh, t
-from futu_algo.verify.engine import SymbolVerdict, Verdict
+from futu_algo.verify.engine import Pooled, SymbolVerdict, Verdict
 
 VERMILION = "#e0482c"
 # One grey that reads on both light and dark terminal grounds.
@@ -245,9 +245,22 @@ def _source(rows: list[SymbolVerdict]) -> str:
 # --------------------------------------------------------------------------- blocks
 
 
+def _meta(v: Verdict) -> list[str]:
+    meta = [f"{v.start} → {v.end}"]
+    if v.pooled is not None:
+        meta.append(t("universe.per_year"))
+    meta += [ticket_money(v.ticket), _plan_short(v), t("verify.slip", ticks=f"{v.slippage_ticks:g}")]
+    if v.hold_bars:
+        meta.append(t("verify.hold_bars", n=v.hold_bars))
+    return meta
+
+
 def _header(v: Verdict, width: int) -> list[Text]:
     lines: list[Text] = []
-    if len(v.symbols) == 1:
+    if v.pooled is not None:
+        lines.append(Text(t(f"universe.{v.pooled.universe}"), style="bold"))
+        lines.append(Text(_clip(_strategy_line(v), width)))
+    elif len(v.symbols) == 1:
         name, code = _stock(v.symbols[0])
         head = Text(name, style="bold")
         if code:
@@ -257,12 +270,8 @@ def _header(v: Verdict, width: int) -> list[Text]:
     else:
         lines.append(Text(_clip(_strategy_line(v), width), style="bold"))
         lines.append(Text(t("verify.n_stocks", n=len(v.symbols))))
-    meta = [f"{v.start} → {v.end}", ticket_money(v.ticket), _plan_short(v),
-            t("verify.slip", ticks=f"{v.slippage_ticks:g}")]
-    if v.hold_bars:
-        meta.append(t("verify.hold_bars", n=v.hold_bars))
     row = ""
-    for part in meta:
+    for part in _meta(v):
         joined = f"{row} · {part}" if row else part
         if row and cell_len(joined) > width:
             lines.append(Text(row, style=GREY))
@@ -276,7 +285,7 @@ def _label_width(labels: Iterable[str]) -> int:
     return max(cell_len(x) for x in labels) + 2
 
 
-def statement(r: SymbolVerdict, width: int) -> list[Text]:
+def statement(r: SymbolVerdict | Pooled, width: int) -> list[Text]:
     """Before costs, each cost taken in turn, after costs, and holding, on one scale."""
     c = r.costs
     steps = [
@@ -312,6 +321,9 @@ def statement(r: SymbolVerdict, width: int) -> list[Text]:
 
 
 def judgment(v: Verdict) -> str:
+    if v.pooled is not None:
+        p = v.pooled
+        return judge(p.gross, p.net, p.hold) if p.trades_per_year > 0 else t("verify.j.no_trades")
     if len(v.symbols) > 1:
         s = v.summary()
         return t("verify.j.multi", n=s["n"], pos=s["positive"], beat=s["beat_hold"])
@@ -370,9 +382,9 @@ def evidence_rows(r: SymbolVerdict) -> list[tuple[str, str]]:
     return rows
 
 
-def basis(r: SymbolVerdict) -> str | None:
+def basis(r: SymbolVerdict | Pooled) -> str | None:
     """What one round trip makes before costs and pays in costs: the reason under the judgment."""
-    if not r.trades or r.edge_per_trade is None or r.cost_per_trade is None:
+    if r.edge_per_trade is None or r.cost_per_trade is None:
         return None
     gross = f"{r.edge_per_trade * 100:+.2f}%".replace("-", "\u2212")
     return t("verify.basis", gross=gross, cost=f"{r.cost_per_trade * 100:.2f}%")
@@ -386,6 +398,15 @@ def chart_titles(r: SymbolVerdict) -> dict[str, str | None]:
         "curves": t("verify.t.curves", s=pct(r.max_drawdown), h=pct(r.hold_max_drawdown)),
         "years": t("verify.t.years", a=r.years_beat_hold, b=len(r.by_year)) if r.by_year else None,
     }
+
+
+def pooled_lines(p: Pooled) -> list[str]:
+    """The universe's scope, the per-trip reason, and how many stocks came out ahead."""
+    out = [t("universe.scope", stocks=p.stocks, years=f"{p.stock_years:,.0f}", trips=f"{p.trades_per_year:.1f}")]
+    if (b := basis(p)) is not None:
+        out.append(b)
+    out.append(t("universe.beat", beat=p.beat_hold, n=p.stocks))
+    return out
 
 
 def evidence(r: SymbolVerdict, width: int) -> list[RenderableType]:
@@ -448,14 +469,15 @@ def stocks(v: Verdict, width: int) -> list[Text]:
 
 def details(v: Verdict, r: SymbolVerdict | None, width: int) -> list[RenderableType]:
     out: list[RenderableType] = []
-    if r is not None and r.by_year:
+    years = v.pooled.by_year if v.pooled is not None else (r.by_year if r is not None else [])
+    if years:
         out.append(Text(t("verify.d.years"), style="bold"))
         head = Text(_pad("", 8), style=GREY)
         head.append(_rpad(t("verify.y.strategy"), 10), style=GREY)
         head.append(_rpad(t("verify.hold"), 12), style=GREY)
         out.append(head)
-        for y in r.by_year:
-            partial = _partial_year(r, y.year)
+        for y in years:
+            partial = r is not None and _partial_year(r, y.year)
             line = Text(_pad(str(y.year), 8), style=GREY)
             line.append(_rpad(pct(y.strategy), 10), style="bold" if y.strategy > y.hold else "")
             line.append(_rpad(pct(y.hold), 12))
@@ -492,7 +514,10 @@ def detail_rows(v: Verdict, r: SymbolVerdict | None) -> list[tuple[str, str]]:
         if r.ticket_share_of_turnover is not None:
             rows.append((t("verify.d.capacity"), f"{r.ticket_share_of_turnover * 100:.3g}%"))
     if v.market is not None:
-        rows.append((t("verify.d.market"), pct(v.market["hold"])))
+        if v.pooled is not None:
+            rows.append((t("verify.d.market_year"), pct(v.market["hold_per_year"])))
+        else:
+            rows.append((t("verify.d.market"), pct(v.market["hold"])))
     if v.lookahead_ok:
         rows.append((t("verify.d.lookahead"), t("verify.d.lookahead_ok")))
     rows.append((t("verify.d.variants"), t("verify.d.variants_v", n=v.variants_tried)))
@@ -520,10 +545,18 @@ def present(v: Verdict) -> dict[str, Any]:
             "details": detail_rows(v, r),
             "partial_years": [y.year for y in r.by_year if _partial_year(r, y.year)],
         })
-    meta = [f"{v.start} → {v.end}", ticket_money(v.ticket), _plan_short(v), t("verify.slip", ticks=f"{v.slippage_ticks:g}")]
-    if v.hold_bars:
-        meta.append(t("verify.hold_bars", n=v.hold_bars))
+    meta = _meta(v)
+    pooled = None
+    if v.pooled is not None:
+        p = v.pooled
+        pooled = {
+            "universe": t(f"universe.{p.universe}"),
+            "lines": pooled_lines(p),
+            "rule": t("universe.rule"),
+            "years_title": t("verify.t.years", a=sum(y.strategy > y.hold for y in p.by_year), b=len(p.by_year)),
+        }
     return {
+        "pooled": pooled,
         "labels": chart_labels(),
         "strategy": _strategy_line(v),
         "formula": v.formula,
@@ -555,19 +588,26 @@ def _partial_year(r: SymbolVerdict, year: int) -> bool:
 def render(v: Verdict, console: Console | None = None, *, detail: bool = False) -> None:
     console = console or Console(highlight=False)
     width = min(console.width - 2, WIDTH)
-    one = v.symbols[0] if len(v.symbols) == 1 else None
+    pooled = v.pooled
+    one = v.symbols[0] if len(v.symbols) == 1 and pooled is None else None
     blocks: list[list[RenderableType]] = [list(_header(v, width))]
-    blocks.append(list(statement(one, width) if one is not None else stocks(v, width)))
-    blocks.append([Text(judgment(v), style="bold"), *cautions(v, one)])
-    if one is not None and (facts := evidence(one, width)):
-        blocks.append(facts)
+    if pooled is not None:
+        blocks.append(list(statement(pooled, width)))
+        blocks.append([Text(judgment(v), style="bold"), *[Text(x) for x in pooled_lines(pooled)]])
+        if notes := cautions(v, None):
+            blocks.append(list(notes))
+    else:
+        blocks.append(list(statement(one, width) if one is not None else stocks(v, width)))
+        blocks.append([Text(judgment(v), style="bold"), *cautions(v, one)])
+        if one is not None and (facts := evidence(one, width)):
+            blocks.append(facts)
     if detail:
         blocks.append(details(v, one, width))
-    blocks.append([
-        Text(t("verify.foot", source=_source(v.symbols)), style=GREY),
-        Text(t("verify.fills"), style=GREY),
-        Text(t("verify.hints"), style=GREY),
-    ])
+    foot: list[RenderableType] = [Text(t("verify.foot", source=_source(v.symbols)), style=GREY)]
+    if pooled is not None:
+        foot.append(Text(t("universe.rule"), style=GREY))
+    foot += [Text(t("verify.fills"), style=GREY), Text(t("verify.hints"), style=GREY)]
+    blocks.append(foot)
     console.print()
     for i, block in enumerate(blocks):
         if i:

@@ -20,6 +20,8 @@ from __future__ import annotations
 import io
 import json
 import logging
+import re
+import tarfile
 import time
 import unicodedata
 import urllib.error
@@ -409,6 +411,10 @@ class PublicBars:
     source: str
 
 
+BUNDLE_URL = "https://github.com/billpwchan/futu_algo/releases/download/data/{name}"
+_BUNDLE_MEMBER = re.compile(r"^HK_\d{5}\.parquet$")
+
+
 class PublicSource:
     """Cached public daily data. Cached frames are refreshed once a day."""
 
@@ -431,13 +437,11 @@ class PublicSource:
         market, code = parse_symbol(symbol)
         end = end or date.today()
         path = self._path(symbol)
-        if self._fresh(path):
+        cached: pd.DataFrame | None = None
+        if path.exists():
             cached = pd.read_parquet(path)
-            source = str(cached.attrs.get("source", "cache"))
-            fetched_from = cached.attrs.get("fetched_from")
-            covers = fetched_from is not None and date.fromisoformat(fetched_from) <= start
-            if len(cached) and (covers or cached.index[0].date() <= start + timedelta(days=7)):
-                return PublicBars(self._clip(cached, start, end), source)
+            if self._usable(cached, path, start, end):
+                return PublicBars(self._clip(cached, start, end), str(cached.attrs.get("source", "cache")))
         if self.offline:
             raise DataError(f"No cached bars for {symbol} (offline)")
         fetch_start = date(min(start.year, 2005), 1, 1)
@@ -453,13 +457,76 @@ class PublicSource:
             except DataError as exc:
                 errors.append(str(exc))
                 continue
-            frame = self._drop_unfinished(frame, market)
-            frame.attrs["source"] = name
-            frame.attrs["fetched_from"] = fetch_start.isoformat()
-            path.parent.mkdir(parents=True, exist_ok=True)
-            frame.to_parquet(path)
+            frame = self.store(symbol, frame, name, fetch_start)
             return PublicBars(self._clip(frame, start, end), name)
+        if cached is not None and len(cached):
+            # Every source refused; yesterday's copy beats no answer.
+            log.warning("%s: using cached bars (%s)", symbol, "; ".join(errors))
+            return PublicBars(self._clip(cached, start, end), str(cached.attrs.get("source", "cache")))
         raise DataError(f"{symbol}: " + "; ".join(errors))
+
+    def store(self, symbol: str, frame: pd.DataFrame, source: str, fetched_from: date) -> pd.DataFrame:
+        """Keep freshly fetched bars in the cache, marked with where and when they came from."""
+        market, _ = parse_symbol(symbol)
+        frame = self._drop_unfinished(frame, market)
+        frame.attrs["source"] = source
+        frame.attrs["fetched_from"] = fetched_from.isoformat()
+        frame.attrs["fetched_on"] = date.today().isoformat()
+        path = self._path(symbol)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        frame.to_parquet(path)
+        return frame
+
+    def seed(self, bundle: str, symbols: list[str], start: date, end: date) -> int:
+        """Fill the cache for ``symbols`` from one published archive instead of a request per
+        stock; anything still missing is fetched stock by stock as usual. Returns files added."""
+        need = []
+        for s in symbols:
+            path = self._path(s)
+            try:
+                if path.exists() and self._usable(pd.read_parquet(path), path, start, end):
+                    continue
+            except (OSError, ValueError):
+                pass
+            need.append(s)
+        if not need or self.offline:
+            return 0
+        try:
+            content = _get(BUNDLE_URL.format(name=bundle), timeout=120, retries=1)
+        except DataError as exc:
+            log.warning("data bundle %s unavailable: %s", bundle, exc)
+            return 0
+        wanted = {self._path(s).name for s in need}
+        added = 0
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(fileobj=io.BytesIO(content), mode="r:gz") as tar:
+            for member in tar.getmembers():
+                name = Path(member.name).name
+                if not member.isfile() or not _BUNDLE_MEMBER.match(name) or name not in wanted:
+                    continue
+                data = tar.extractfile(member)
+                if data is None:
+                    continue
+                (self.cache_dir / name).write_bytes(data.read())
+                added += 1
+        return added
+
+    def _usable(self, cached: pd.DataFrame, path: Path, start: date, end: date) -> bool:
+        """Fresh enough, or a past period the copy already covers in full."""
+        if not len(cached):
+            return False
+        fetched_from = cached.attrs.get("fetched_from")
+        covers_start = (fetched_from is not None and date.fromisoformat(fetched_from) <= start) or (
+            cached.index[0].date() <= start + timedelta(days=7)
+        )
+        if not covers_start:
+            return False
+        if self._fresh(path):
+            return True
+        on = cached.attrs.get("fetched_on")
+        fetched_on = date.fromisoformat(on) if on else datetime.fromtimestamp(path.stat().st_mtime).date()
+        # Bars up to a day before the fetch are final; later corporate actions only rescale ``adj``.
+        return end < fetched_on
 
     @staticmethod
     def _drop_unfinished(frame: pd.DataFrame, market: str) -> pd.DataFrame:

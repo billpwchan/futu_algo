@@ -455,6 +455,10 @@ def cmd_verify(args: argparse.Namespace) -> int:
     from futu_algo.verify.card import render
 
     set_lang(args.lang)
+    if bool(args.symbols) == bool(args.universe):
+        key = "universe.with_symbols" if args.symbols else "universe.no_symbols"
+        print(f"{t('verify.error')}{t(key)}", file=sys.stderr)
+        return 2
     strategy = sys.stdin.read() if args.strategy == "-" else args.strategy
     params = _parse_params(args.param)
     broker = None
@@ -477,6 +481,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
         params=params,
         hold=args.hold,
         name=args.name,
+        universe=args.universe,
     )
     try:
         verdict = VerifyEngine(PublicSource(offline=args.offline)).run(req)
@@ -493,13 +498,67 @@ def cmd_verify(args: argparse.Namespace) -> int:
     if args.card is not None:
         from futu_algo.verify.share import card_name, save_png
 
-        if len(verdict.symbols) != 1:
+        if len(verdict.symbols) != 1 or verdict.pooled is not None:
             print(f"{t('verify.error')}{t('share.one_stock')}", file=sys.stderr)
             return 2
         path = Path(args.card) if args.card else Path.cwd() / card_name(verdict)
         save_png(verdict, path, theme=args.theme)
         print(t("share.saved", path=str(path)), file=sys.stderr if args.json else sys.stdout)
     return 0
+
+
+def cmd_board(args: argparse.Namespace) -> int:
+    from futu_algo.data.public import PublicSource
+    from futu_algo.i18n import set_lang
+    from futu_algo.verify import board
+
+    set_lang(args.lang or "zh-Hans")
+    folder = Path(args.folder)
+    source = PublicSource(offline=args.offline)
+    if args.summary is not None:
+        return _board_summary(folder, source, args.only or [], Path(args.summary))
+    results = board.run(folder, source, only=args.only)
+    for slug, error in results["failed"].items():
+        print(f"{slug}: {error}", file=sys.stderr)
+    if results["terms"] is None:
+        return 2
+    if not args.only:
+        board.write(folder, results)
+    for i, r in enumerate(results["entries"], 1):
+        print(f"{i:>3}  {r['net'] * 100:+6.1f}%  {r['name']}")
+    return 2 if results["failed"] else 0
+
+
+def _board_summary(folder: Path, source: Any, slugs: list[str], out: Path) -> int:
+    """Each named entry's full statement, as Markdown for a pull request's check summary."""
+    import io
+
+    from rich.console import Console
+
+    from futu_algo.errors import FormulaError
+    from futu_algo.verify import VerifyEngine, board
+    from futu_algo.verify.card import render
+
+    terms = board.load_terms(folder)
+    engine = VerifyEngine(source)
+    parts: list[str] = []
+    failed = False
+    for slug in slugs:
+        path = folder / "strategies" / f"{slug}.yaml"
+        try:
+            entry = board.load_entry(path)
+            verdict = board.verify_entry(entry, terms, engine)
+        except (FormulaError, FutuAlgoError, OSError) as exc:
+            failed = True
+            parts.append(f"### {slug}\n\n**没有通过：** {exc}\n")
+            continue
+        buf = io.StringIO()
+        render(verdict, Console(file=buf, width=80, color_system=None, highlight=False))
+        parts.append(f"### {entry.name}\n\n```\n{buf.getvalue().strip()}\n```\n")
+    with out.open("a", encoding="utf-8") as fh:
+        fh.write("\n".join(parts) + "\n")
+    print("\n".join(parts))
+    return 1 if failed else 0
 
 
 # --------------------------------------------------------------------------- parser
@@ -523,9 +582,12 @@ def build_parser() -> argparse.ArgumentParser:
         "after stamp duty, fees and slippage, against simply holding the stock.",
     )
     s.add_argument("strategy", help="built-in name (macd, ma_cross, ...), a formula file, formula text, or - for stdin")
-    s.add_argument("symbols", nargs="+", help="00700, 0700.HK, HK.00700 ... (US: AAPL)")
+    s.add_argument("symbols", nargs="*", help="00700, 0700.HK, HK.00700 ...")
+    s.add_argument("--universe", choices=["hsi"],
+                   help="every Hang Seng Index member while it was in the index, in place of symbols")
     s.add_argument("--ticket", type=float, default=100_000, help="money put in, HKD (default 100000)")
-    s.add_argument("--start", type=date.fromisoformat, help="default: ten years ago")
+    s.add_argument("--start", type=date.fromisoformat,
+                   help="default: ten years ago; with --universe, the last ten full years")
     s.add_argument("--end", type=date.fromisoformat, help="default: the last full day")
     s.add_argument("--plan", choices=["futu", "statutory"], default="futu",
                    help="broker fees: Futu HK fixed plan, or none (statutory costs only)")
@@ -545,6 +607,19 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--lang", help="en, zh-Hans or zh-Hant (default: system language)")
     s.add_argument("--offline", action="store_true", help="use cached data only")
     s.set_defaults(func=cmd_verify)
+
+    s = sub.add_parser(
+        "board",
+        help="verify every strategy in a board folder on one universe and rank them",
+        description="Verify every strategy in FOLDER/strategies/*.yaml on the terms in FOLDER/board.yaml "
+        "and write FOLDER/results.json and FOLDER/README.md.",
+    )
+    s.add_argument("folder", nargs="?", default="board")
+    s.add_argument("--only", nargs="+", metavar="SLUG", help="verify just these entries (file names without .yaml)")
+    s.add_argument("--summary", metavar="MD", help="append each --only entry's statement to this Markdown file")
+    s.add_argument("--offline", action="store_true", help="use cached data only")
+    s.add_argument("--lang", help="language of the statements (default zh-Hans)")
+    s.set_defaults(func=cmd_board)
 
     s = sub.add_parser("init", help="write a starter config")
     s.add_argument("path", nargs="?", default="config.yaml")
