@@ -3,14 +3,22 @@
 
 import { broker, FUTU, isFund, statutory } from './hkfees.js';
 
-/** Text from the file's bytes: UTF-8 first, then the Chinese code pages Windows exports use. */
+/**
+ * Text from the file's bytes: UTF-8, then the Chinese code pages Windows exports use. Big5 bytes
+ * also decode as GB18030 without an error, into nonsense, so the reading kept is the first whose
+ * header names the columns.
+ */
 export function decode(buffer) {
+  let first = null;
   for (const enc of ['utf-8', 'gb18030', 'big5']) {
+    let text;
     try {
-      return new TextDecoder(enc, { fatal: true }).decode(buffer).replace(/^﻿/, '');
-    } catch { /* try the next */ }
+      text = new TextDecoder(enc, { fatal: true }).decode(buffer).replace(/^\uFEFF/, '');
+    } catch { continue; }
+    first = first ?? text;
+    if (header(parseCSV(text.slice(0, 20000)))) return text;
   }
-  return new TextDecoder('utf-8').decode(buffer).replace(/^﻿/, '');
+  return first ?? new TextDecoder('utf-8').decode(buffer).replace(/^\uFEFF/, '');
 }
 
 export function parseCSV(text) {
@@ -78,6 +86,14 @@ function locate(header) {
   return at;
 }
 
+function header(rows) {
+  for (let i = 0; i < Math.min(rows.length, 30); i += 1) {
+    const at = locate(rows[i]);
+    if (NEED.every((k) => k in at) && ('price' in at || 'value' in at)) return { hi: i, at };
+  }
+  return null;
+}
+
 export class ReadError extends Error {
   constructor(code, detail) { super(code); this.code = code; this.detail = detail; }
 }
@@ -91,12 +107,21 @@ function number(s) {
   return neg ? -v : v;
 }
 
-function day(s) {
+const pad = (n) => String(n).padStart(2, '0');
+
+/** The day and time of day a cell names, read as written: no time zone shifts it. */
+function when(s) {
   const t = String(s || '').normalize('NFKC');
   const m = t.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
-  const d = new Date(t.replace(/\b(ET|HKT|EST|EDT)\b/g, ''));
-  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  let day = null;
+  if (m) day = `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  else {
+    const d = new Date(t.replace(/\b(ET|HKT|EST|EDT)\b/g, ''));
+    if (!Number.isNaN(d.getTime())) day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+  if (!day) return null;
+  const hm = t.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  return { day, time: hm ? `${pad(hm[1])}:${hm[2]}:${hm[3] || '00'}` : '' };
 }
 
 function side(s) {
@@ -127,13 +152,9 @@ function hkCode(raw, market, currency) {
  */
 export function readFills(text) {
   const rows = parseCSV(text);
-  let hi = -1;
-  let at = null;
-  for (let i = 0; i < Math.min(rows.length, 30); i += 1) {
-    const found = locate(rows[i]);
-    if (NEED.every((k) => k in found) && ('price' in found || 'value' in found)) { hi = i; at = found; break; }
-  }
-  if (!at) throw new ReadError('columns', rows[0] || []);
+  const found = header(rows);
+  if (!found) throw new ReadError('columns', rows[0] || []);
+  const { hi, at } = found;
 
   const cell = (r, k) => (k in at ? r[at[k]] ?? '' : '');
   const feeCols = ['stamp', 'trading', 'levy', 'afrc', 'settlement', 'commission', 'platform'].filter((k) => k in at);
@@ -150,7 +171,6 @@ export function readFills(text) {
   const skipped = { foreign: 0, dead: 0, unreadable: 0 };
   for (const g of groups) {
     const o = g.order;
-    if (DEAD.test(cell(o, 'status')) && !g.fills.length) { skipped.dead += 1; continue; }
     const s = side(cell(o, 'side'));
     const code = hkCode(cell(o, 'code'), cell(o, 'market'), cell(o, 'currency'));
     if (!code) {
@@ -158,13 +178,16 @@ export function readFills(text) {
       continue;
     }
     if (!s) { skipped.unreadable += 1; continue; }
+    // A cancelled or partly filled order counts for what filled: an amount of 0 means nothing did.
     const parts = (g.fills.length ? g.fills : [o]).map((r) => {
       const qty = Math.abs(number(cell(r, 'qty')));
       const price = number(cell(r, 'price'));
-      let value = Math.abs(number(cell(r, 'value')));
-      if (!(value > 0)) value = qty * price;
-      return { r, qty, price: price > 0 ? price : value / qty, value, day: day(cell(r, 'time')) || day(cell(o, 'time')) };
-    }).filter((p) => p.qty > 0 && p.value > 0 && p.day);
+      const written = cell(r, 'value').trim();
+      let value = Math.abs(number(written));
+      if (written === '' || !Number.isFinite(value)) value = qty * price;
+      const at = when(cell(r, 'time')) || when(cell(o, 'time'));
+      return { r, qty, price: price > 0 ? price : value / qty, value, at };
+    }).filter((p) => p.qty > 0 && p.value > 0 && p.at);
     if (!parts.length) { if (DEAD.test(cell(o, 'status'))) skipped.dead += 1; else skipped.unreadable += 1; continue; }
     // Fees may sit on the order row, once for all its fills: spread them by value.
     const orderTotal = parts.reduce((a, p) => a + p.value, 0);
@@ -175,7 +198,7 @@ export function readFills(text) {
       return Number.isFinite(shared) ? Math.abs(shared) * (p.value / orderTotal) : 0;
     };
     for (const p of parts) {
-      const law = statutory(p.value, p.day, { fund: isFund(code) });
+      const law = statutory(p.value, p.at.day, { fund: isFund(code) });
       const lawExchange = law.exchange + law.levies + law.settlement;
       let fees;
       if (feesFrom === 'items') {
@@ -192,16 +215,21 @@ export function readFills(text) {
         const total = feeOf(p, 'total');
         fees = { stamp: law.stamp, exchange: lawExchange, broker: Math.max(total - law.stamp - lawExchange, 0) };
       } else {
-        const b = broker(p.value, FUTU);
-        fees = { stamp: law.stamp, exchange: lawExchange, broker: b.commission + b.platform / parts.length };
+        // Futu charges its minimum commission and platform fee per order, not per fill.
+        const b = broker(orderTotal, FUTU);
+        fees = { stamp: law.stamp, exchange: lawExchange, broker: (b.commission + b.platform) * (p.value / orderTotal) };
       }
       fees.total = fees.stamp + fees.exchange + fees.broker;
       fills.push({
-        day: p.day, side: s, code, name: cell(o, 'name').trim(), qty: p.qty, price: p.price, value: p.value, fees,
+        day: p.at.day, time: p.at.time, seq: fills.length, side: s, code, name: cell(o, 'name').trim(),
+        qty: p.qty, price: p.price, value: p.value, fees,
       });
     }
   }
-  fills.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  // Exports list the newest first; fills at the same moment keep the order they happened in.
+  const key = (f) => `${f.day} ${f.time}`;
+  const newestFirst = fills.length > 1 && key(fills[0]) > key(fills[fills.length - 1]);
+  fills.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : newestFirst ? b.seq - a.seq : a.seq - b.seq));
   return { fills, skipped, feesFrom };
 }
 

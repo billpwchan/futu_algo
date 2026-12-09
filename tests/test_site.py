@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import random
 import shutil
 import subprocess
@@ -21,9 +22,12 @@ NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="needs Node")
 
 
-def _node(script: str) -> object:
+def _node(script: str, tz: str = "UTC") -> object:
     assert NODE is not None
-    out = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True, check=True, cwd=STATIC)
+    env = {**os.environ, "TZ": tz}
+    out = subprocess.run(
+        [NODE, "--input-type=module", "-e", script], capture_output=True, text=True, check=True, cwd=STATIC, env=env
+    )
     return json.loads(out.stdout)
 
 
@@ -111,3 +115,43 @@ def test_bill_reads_fills_under_their_order() -> None:
     c = got["s"]["closed"]
     assert c["trips"] == 1
     assert c["gross"] == pytest.approx(200 * 420 - 100 * 400 - 100 * 401)
+
+
+def test_bill_pairs_a_same_day_round_trip_listed_newest_first() -> None:
+    text = (
+        "方向,代码,名称,成交数量,成交价格,成交金额,成交时间,合计费用,交易状态\n"
+        "卖出,00700,腾讯控股,100,410,41000,2026/03/02 14:00:00,60,全部成交\n"
+        "买入,00700,腾讯控股,100,400,40000,2026/03/02 10:00:00,60,全部成交\n"
+        "卖出,00005,汇丰控股,400,100,40000,2026/03/01 11:00:00,60,部分成交已撤单\n"
+        "买入,00005,汇丰控股,400,95,38000,2026/02/27 11:00:00,60,全部成交\n"
+        "买入,00388,香港交易所,0,300,0,2026/02/26 11:00:00,0,已撤单\n"
+    )
+    got = _node(
+        "import { readFills, statement } from './bill-core.js';"
+        f"const r = readFills({json.dumps(text)}); const s = statement(r.fills);"
+        "console.log(JSON.stringify({ sides: r.fills.map((f) => f.side + f.code), skipped: r.skipped, s }));"
+    )
+    assert isinstance(got, dict)
+    assert got["sides"] == ["BUY00005", "SELL00005", "BUY00700", "SELL00700"]
+    assert got["skipped"]["dead"] == 1
+    c = got["s"]["closed"]
+    assert c["trips"] == 2 and got["s"]["unmatched"] == 0
+    assert c["gross"] == pytest.approx(1000 + 2000)
+
+
+def test_bill_reads_big5_and_dates_without_shifting_them() -> None:
+    header = "買賣方向,代碼,名稱,成交數量,成交價格,成交金額,成交時間\n"
+    rows = "買入,00700,騰訊控股,100,400,40000,Jan 2 2026\n"
+    data = list((header + rows).encode("big5"))
+    got = _node(
+        "import { decode, readFills } from './bill-core.js';"
+        f"const text = decode(new Uint8Array({json.dumps(data)}));"
+        "const r = readFills(text);"
+        "console.log(JSON.stringify({ head: text.slice(0, 4), day: r.fills[0].day, broker: r.fills[0].fees.broker }));",
+        tz="Asia/Hong_Kong",
+    )
+    assert isinstance(got, dict)
+    assert got["head"] == "買賣方向"
+    assert got["day"] == "2026-01-02"
+    # No fee columns: Futu's plan, its minimum and platform fee charged once for the order.
+    assert got["broker"] == pytest.approx(12 + 15)
