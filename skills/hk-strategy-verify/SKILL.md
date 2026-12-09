@@ -2,7 +2,7 @@
 name: hk-strategy-verify
 description: Check what a trading strategy keeps on Hong Kong stocks after stamp duty, exchange fees, broker fees and slippage, beside simply holding the same stocks. Use when someone asks whether a strategy, indicator or 通达信/富途/同花顺 formula works on 港股 (HK stocks such as 00700 腾讯, 09988 阿里, 03690 美团), wants a 港股回测 with real costs (印花税、佣金、平台费、滑点), wants to check a strategy an AI wrote before trading it, or asks how much HK trading costs eat. Runs the futu-algo CLI on public data; no broker account needed.
 license: Apache-2.0
-compatibility: Needs Python 3.11+ with uv (uvx) or pip, and internet access to East Money or Yahoo Finance for daily bars.
+compatibility: Needs Python 3.11+ with uv (uvx) or pip, and internet access to East Money, Tencent or Yahoo Finance for daily bars.
 ---
 
 # Verify a strategy on Hong Kong stocks, after costs

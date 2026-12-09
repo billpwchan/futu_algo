@@ -11,7 +11,7 @@
 [![Python](https://img.shields.io/badge/python-3.11%2B-161b22?style=flat-square)](pyproject.toml)
 [![License](https://img.shields.io/github/license/billpwchan/futu_algo?style=flat-square&color=161b22)](LICENSE)
 
-![控制台的验证视图：腾讯的均线交叉策略，成本吃掉了毛利的 68%，扣完不如拿着不动](docs/images/console-verify.png)
+[![策略榜：恒指成分股按当时的名单跑 2016–2025，16 个策略里只有 1 个扣完成本还跑赢拿着不动](docs/images/site-board.png)](https://billpwchan.github.io/futu_algo/)
 
 在富途买卖一次 10 万港元的腾讯，印花税、交易所收费和券商收费加起来是 HK$315，一个来回 0.32%，
 还没算滑点。一年来回二三十次的策略，光成本每年就是 6% 到 10%。多数回测不算这些，或者只算一个
@@ -44,7 +44,7 @@ uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5)
   最大回撤         −49.6%，拿着不动 −69.7%
 ```
 
-不需要券商账户，也不需要 OpenD。日线来自东方财富（没有的用 Yahoo），分红、拆股和实物分派都算进去：
+不需要券商账户，也不需要 OpenD。日线来自东方财富（没有的依次用腾讯、Yahoo），分红、拆股和实物分派都算进去：
 下单按当时的真实价格，拿着的人收到分红。公式照通达信、富途的写法写；用到未来函数（`ZIG`、`BACKSET`
 等）或日线里没有的数据，会告诉你是第几行，不会悄悄近似。
 
@@ -81,6 +81,9 @@ uvx futu-algo verify macd --universe hsi
 [billpwchan.github.io/futu_algo](https://billpwchan.github.io/futu_algo/) 上，每个策略都按上面这种方式
 在恒指成分股上跑过十年（2016–2025，每只 10 万港元，富途固定套餐，滑点每边一个价位），按扣完成本后的
 年化排名，旁边是同样的股票拿着不动。点开一行能看到完整的结单和逐年对比。
+
+2026 年 12 月的结果：16 个策略里只有 1 个（KDJ 超卖金叉，年化 +1.2%）扣完成本还跑赢拿着不动（+0.9%），
+同期盈富基金 2800 是 +4.3%。不扣成本时 13 个是赚的，其中 10 个扣完成本变成了亏。
 
 榜上有 7 个内置策略、6 个经典公式，还有 3 个让 Claude 写的「能在港股赚钱的通达信公式」，一个字没改。
 
@@ -133,6 +136,8 @@ uvx futu-algo web --demo      # 不需要账户，在模拟的 OpenD 上试
   曲线、逐年和拿着不动的对比、几只股票时的排名、分享图，以及对应的命令行。
 - **运行**：同一个策略在富途模拟盘上跑，结单来自引擎自己的成交，按发出信号那根 K 线的收盘价计价，
   另有持仓、逐笔成交和引擎控制（开始、暂停开新仓、全部卖出、停止）。
+
+![控制台的验证视图：腾讯的均线交叉策略，成本吃掉了毛利的 68%，扣完不如拿着不动](docs/images/console-verify.png)
 
 接真实行情和模拟盘需要 [Futu OpenD](https://www.futunn.com/download/OpenAPI)，登录并有港股行情权限（LV1
 以上）：

@@ -7,7 +7,7 @@ fees and slippage, and whether that beats just holding.**
 
 [Strategy board](https://billpwchan.github.io/futu_algo/) · [Trading bill](https://billpwchan.github.io/futu_algo/bill/) · [Changelog](CHANGELOG.md) · [中文](README.md)
 
-![The console's Verify view: a moving-average cross on Tencent, where costs took 68% of what it made before costs and it trails just holding](docs/images/console-verify.png)
+[![The strategy board: Hang Seng Index members as they were, 2016–2025; one of sixteen strategies beats just holding after costs](docs/images/site-board.png)](https://billpwchan.github.io/futu_algo/)
 
 Buying and selling HK$100,000 of Tencent on Futu costs HK$315 in stamp duty, exchange fees and
 broker fees: 0.32% a round trip before slippage. A strategy that trades twenty or thirty times a
@@ -21,7 +21,7 @@ result with holding the same stock over the same days.
 uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5));" 00700 --lang en
 ```
 
-No broker account and no OpenD. Daily bars come from East Money (Yahoo where it has none), with
+No broker account and no OpenD. Daily bars come from East Money (Tencent, then Yahoo, where it has none), with
 dividends, splits and in-specie distributions: orders trade the prices of the day and holders
 receive the dividends. Formulas are written as in TDX or Futu; a function that reads the future
 (`ZIG`, `BACKSET`, ...) or data a daily bar does not have is refused with its line number.
@@ -53,6 +53,10 @@ formulas and three formulas Claude wrote when asked for "a TDX formula that make
 Kong", entered unedited. Add yours as a YAML file in [`board/strategies`](board/strategies) and
 open a pull request: CI verifies it on the same data and posts the statement in the checks.
 
+As of December 2026, one of the sixteen (KDJ oversold cross, +1.2% a year) beats just holding
+(+0.9%) after costs; the Tracker Fund made +4.3% a year. Thirteen make money before costs; for ten
+of them, the costs turn it into a loss.
+
 ## Your own trading bill
 
 [billpwchan.github.io/futu_algo/bill](https://billpwchan.github.io/futu_algo/bill/) reads a fills
@@ -76,7 +80,11 @@ npx skills add billpwchan/futu_algo                 # Codex, Cursor and other Ag
 `uvx futu-algo web --demo` opens the console on a simulated OpenD. **Verify** lays out the same
 statement for a formula or strategy on any HK stocks with no account; **Run** keeps it for the
 strategy on your Futu paper account, from the engine's own fills, with holdings, fills and the
-engine controls. With [Futu OpenD](https://www.futunn.com/download/OpenAPI) running:
+engine controls.
+
+![The console's Verify view: a moving-average cross on Tencent, where costs took 68% of what it made before costs and it trails just holding](docs/images/console-verify.png)
+
+With [Futu OpenD](https://www.futunn.com/download/OpenAPI) running:
 
 ```bash
 pip install futu-algo
