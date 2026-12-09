@@ -119,13 +119,44 @@ def test_source_caches_and_falls_back(monkeypatch: pytest.MonkeyPatch, tmp_path:
         calls.append("yahoo")
         return frame.copy()
 
+    def qq(*a: object) -> pd.DataFrame:
+        calls.append("tencent")
+        raise public.DataError("refused")
+
     monkeypatch.setattr(public, "east_money_daily", em)
+    monkeypatch.setattr(public, "tencent_daily", qq)
     monkeypatch.setattr(public, "yahoo_daily", yahoo)
     src = PublicSource(tmp_path)
     got = src.daily("HK.00700", date(2020, 1, 1), date(2020, 1, 31))
     assert got.source == "yahoo" and len(got.bars) == 5
     again = src.daily("HK.00700", date(2020, 1, 1), date(2020, 1, 31))
-    assert again.source == "yahoo" and calls == ["em", "yahoo"]
+    assert again.source == "yahoo" and calls == ["em", "tencent", "yahoo"]
+
+
+def test_tencent_pages_back_and_reads_actions(monkeypatch: pytest.MonkeyPatch) -> None:
+    n = 1500
+    raw = _walk(n, seed=5)
+    raw[900:] = np.round(raw[900:] - 1.2, 2)
+    adjusted = _tdx_adjusted(raw, [(900, 1.0, -1.2)])
+    days = [d.date().isoformat() for d in pd.bdate_range("2015-01-01", periods=n)]
+    seen: list[tuple[str, int]] = []
+
+    def fake_get(url: str, **kw: object) -> bytes:
+        endpoint = url.split("/app/")[1].split("/")[0]
+        symbol, _, _, end, count, _ = url.split("param=")[1].split(",")
+        seen.append((endpoint, int(count)))
+        series, key = (raw, "day") if endpoint == "fqkline" else (adjusted, "qfqday")
+        # Like Tencent: the last `count` bars up to `end`, whatever the start.
+        upto = [i for i, d in enumerate(days) if d <= end][-int(count):]
+        rows = [[days[i], f"{raw[i]:.3f}", f"{series[i]:.3f}", f"{raw[i]:.3f}", f"{raw[i]:.3f}", "1000.000"] for i in upto]
+        return json.dumps({"code": 0, "data": {symbol: {key: rows}}}).encode()
+
+    monkeypatch.setattr(public, "_get", fake_get)
+    f = public.tencent_daily("HK", "11", date(2015, 1, 1), date(2026, 12, 31))
+    assert seen == [("fqkline", 2000), ("hkfqkline", 640), ("hkfqkline", 640), ("hkfqkline", 640)]
+    assert len(f) == n and f["close"].iloc[-1] == raw[-1]
+    assert f["dividend"].iloc[900] == pytest.approx(1.2, abs=0.01)
+    assert (f["dividend"].drop(f.index[900]) == 0).all() and (f["split"] == 1).all()
 
 
 @pytest.mark.parametrize(

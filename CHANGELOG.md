@@ -15,7 +15,8 @@ and the Futu integration are unchanged underneath; everything a user sees is new
   of it.
 - TDX/Futu formulas run as written. Functions that read the future and data a daily bar does not
   have are refused with the line that uses them.
-- Daily bars come from East Money (Yahoo as a fallback), with dividends, splits and in-specie
+- Daily bars come from East Money (Tencent, then Yahoo, as fallbacks; Tencent keeps delisted
+  stocks and the traded prices Yahoo restates), with dividends, splits and in-specie
   distributions recovered from the adjusted series: orders trade raw prices, holders receive the
   dividends. Board lots and names come from the HKEX securities list.
 - Every fee is dated: the 0.13% stamp duty of 2021-08 to 2023-11, the 2023 trading fee change,

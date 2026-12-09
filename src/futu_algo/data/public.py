@@ -55,7 +55,7 @@ def default_cache_dir() -> Path:
 
 
 _last_call: dict[str, float] = {}
-_MIN_GAP = {"push2his.eastmoney.com": 0.6}
+_MIN_GAP = {"push2his.eastmoney.com": 0.6, "web.ifzq.gtimg.cn": 0.4}
 # Hosts that refused this process; skipped for the rest of the run instead of retried per symbol.
 _refused: set[str] = set()
 
@@ -313,6 +313,55 @@ def yahoo_daily(market: str, code: str, start: date, end: date) -> pd.DataFrame:
     return out
 
 
+# --------------------------------------------------------------------------- Tencent
+
+
+def _qq_rows(endpoint: str, key: str, symbol: str, start: date, end: date, page: int, fq: str) -> dict[str, list[str]]:
+    # Tencent answers with the last `page` bars up to `end`, so walk back a page at a time.
+    rows: dict[str, list[str]] = {}
+    while end >= start:
+        payload = json.loads(_get(
+            f"https://web.ifzq.gtimg.cn/appstock/app/{endpoint}/get?param={symbol},day,{start},{end},{page},{fq}",
+            referer="https://gu.qq.com/",
+        ))
+        data = payload.get("data")
+        block = data.get(symbol) if isinstance(data, dict) else None
+        batch = [r for r in (block or {}).get(key) or [] if isinstance(r, list) and len(r) >= 6]
+        fresh = [r for r in batch if r[0] not in rows and r[0] >= start.isoformat()]
+        for r in fresh:
+            rows[r[0]] = r
+        if len(batch) < page or not fresh:
+            break
+        end = date.fromisoformat(min(r[0] for r in batch)) - timedelta(days=1)
+    return rows
+
+
+def tencent_daily(market: str, code: str, start: date, end: date) -> pd.DataFrame:
+    """Traded prices and every distribution, delisted stocks included.
+
+    Yahoo folds rights issues and in-specie distributions into its historical prices, so its
+    traded prices before such an event are off (Tencent 2021: 421 instead of 456.8), and it
+    drops delisted stocks.
+    """
+    if market != "HK":
+        raise DataError(f"Tencent source covers HK only, not {market}")
+    symbol = f"hk{code.zfill(5)}"
+    raw = _qq_rows("fqkline", "day", symbol, start, end, 2000, "")
+    if not raw:
+        raise DataError(f"Tencent has no bars for {market}.{code}")
+    adjusted = _qq_rows("hkfqkline", "qfqday", symbol, start, end, 640, "qfq")
+    days = [d for d in sorted(raw) if d in adjusted]
+    if not days:
+        raise DataError(f"Tencent has no adjusted bars for {market}.{code}")
+    # Rows are date, open, close, high, low, volume; turnover is not given.
+    ohlc = np.array([[float(raw[d][k]) for k in (1, 3, 4, 2, 5)] for d in days], dtype=float)
+    ohlcv = np.column_stack([ohlc, ohlc[:, 3] * ohlc[:, 4]])
+    events = _affine_events(ohlcv[:, 3], np.array([float(adjusted[d][2]) for d in days]))
+    index = pd.DatetimeIndex(pd.to_datetime(days), name="time").tz_localize(_TZ[market])
+    frame = _frame_from_events(index, ohlcv, events)
+    return frame[(frame["volume"] > 0) | (frame["close"] > 0)]
+
+
 # --------------------------------------------------------------------------- lots and names
 
 
@@ -446,7 +495,7 @@ class PublicSource:
             raise DataError(f"No cached bars for {symbol} (offline)")
         fetch_start = date(min(start.year, 2005), 1, 1)
         attempts: list[tuple[str, Callable[[str, str, date, date], pd.DataFrame]]] = (
-            [("eastmoney", east_money_daily), ("yahoo", yahoo_daily)]
+            [("eastmoney", east_money_daily), ("tencent", tencent_daily), ("yahoo", yahoo_daily)]
             if market == "HK"
             else [("yahoo", yahoo_daily)]
         )

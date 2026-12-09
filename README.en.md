@@ -21,7 +21,7 @@ result with holding the same stock over the same days.
 uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5));" 00700 --lang en
 ```
 
-No broker account and no OpenD. Daily bars come from East Money (Yahoo where it has none), with
+No broker account and no OpenD. Daily bars come from East Money (Tencent, then Yahoo, where it has none), with
 dividends, splits and in-specie distributions: orders trade the prices of the day and holders
 receive the dividends. Formulas are written as in TDX or Futu; a function that reads the future
 (`ZIG`, `BACKSET`, ...) or data a daily bar does not have is refused with its line number.

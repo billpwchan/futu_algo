@@ -11,7 +11,7 @@ src/futu_algo/
 ├── futu_gateway.py    lazy OpenQuoteContext, per-API rate limits, retries, RSA encryption
 ├── market/            instruments and sessions, trading calendar, HKEX tick table, dated costs
 ├── data/              bar schema, Parquet cache with coverage, Futu source, session resampling,
-│                      public daily bars (East Money, Yahoo) for verify without an account
+│                      public daily bars (East Money, Tencent, Yahoo) for verify without an account
 ├── indicators/        TDX-exact formula functions (MA, EMA, recursive SMA, KDJ, RSI, MACD, ...)
 ├── formula/           TDX formula parser and runtime: BUY/SELL or XG lines become a strategy
 ├── strategy/          Strategy API, registry, built-in strategies, look-ahead check
@@ -61,8 +61,10 @@ exchange fees (trading fee, SFC and AFRC levies, settlement), the broker plan an
 slippage each side. Holding the same stock over the same days is the yardstick; a strategy is
 judged against it, not against zero.
 
-- **Bars.** Daily bars come from East Money (raw prices, with dividends and splits read from the
-  forward-adjusted series) or Yahoo when East Money has none. They are cached per stock; bars
+- **Bars.** Daily bars come from East Money, else Tencent (both give raw prices; dividends,
+  splits and in-specie distributions are read from their forward-adjusted series), else Yahoo.
+  Tencent comes before Yahoo because Yahoo folds rights issues and in-specie distributions into
+  its past prices and drops delisted stocks; Tencent keeps both. They are cached per stock; bars
   before the day they were fetched are final, so a past period is never fetched twice.
 - **Formulas.** `formula/` parses TDX formulas into a `Strategy`. Functions that read the future
   (`BACKSET`, `ZIG`, `PEAK`, `TROUGH`, ...) and data that is not in daily bars are refused with
