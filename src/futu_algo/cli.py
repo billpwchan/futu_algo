@@ -471,6 +471,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
         slippage_ticks=args.slippage_ticks,
         params=params,
         hold=args.hold,
+        name=args.name,
     )
     try:
         verdict = VerifyEngine(PublicSource(offline=args.offline)).run(req)
@@ -483,7 +484,16 @@ def cmd_verify(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
     else:
-        render(verdict)
+        render(verdict, detail=args.detail)
+    if args.card is not None:
+        from futu_algo.verify.share import card_name, save_png
+
+        if len(verdict.symbols) != 1:
+            print(f"{t('verify.error')}{t('share.one_stock')}", file=sys.stderr)
+            return 2
+        path = Path(args.card) if args.card else Path.cwd() / card_name(verdict)
+        save_png(verdict, path, theme=args.theme)
+        print(t("share.saved", path=str(path)), file=sys.stderr if args.json else sys.stdout)
     return 0
 
 
@@ -520,6 +530,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--slippage-ticks", type=float, default=1.0, help="ticks lost on each fill (default 1)")
     s.add_argument("-p", "--param", action="append", metavar="NAME=VALUE", help="formula or strategy parameter")
     s.add_argument("--hold", type=int, metavar="N", help="sell N bars after buying (for formulas without SELL)")
+    s.add_argument("--name", help="what to call the strategy on the statement and the share image")
+    s.add_argument("--detail", action="store_true", help="also show year by year, other tickets and the fee schedule")
+    s.add_argument("--card", nargs="?", const="", metavar="PNG",
+                   help="also save a share image (one stock); default name in the current folder")
+    s.add_argument("--theme", choices=["paper", "ink"], default="paper", help="share image ground (default paper)")
     s.add_argument("--json", action="store_true", help="print every number as JSON")
     s.add_argument("--out", help="also write the JSON to this file")
     s.add_argument("--lang", help="en, zh-Hans or zh-Hant (default: system language)")

@@ -21,6 +21,7 @@ import io
 import json
 import logging
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -368,7 +369,9 @@ def hkex_securities() -> dict[str, SecurityInfo]:
         code = str(code).strip().zfill(5)
         kind = "ETF" if "Exchange Traded" in str(category) else "STOCK"
         sym = f"HK.{code}"
-        out[sym] = SecurityInfo(sym, max(lot_size, 1), str(name).strip(), hant.get(code, "").strip(), "", kind)
+        # HKEX sets Latin letters in the Chinese names full-width (阿里巴巴－Ｗ).
+        name_hant = unicodedata.normalize("NFKC", hant.get(code, "")).strip()
+        out[sym] = SecurityInfo(sym, max(lot_size, 1), str(name).strip(), name_hant, "", kind)
     return out
 
 

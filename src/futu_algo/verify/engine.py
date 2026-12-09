@@ -103,6 +103,7 @@ class VerifyRequest:
     params: dict[str, Any] = field(default_factory=dict)
     hold: int | None = None
     tickets: tuple[float, ...] = TICKETS
+    name: str | None = None
 
 
 # --------------------------------------------------------------------------- outputs
@@ -206,6 +207,8 @@ class Verdict:
     has_exit: bool
     hold_bars: int | None
     generated_at: str
+    name: str | None = None
+    params_given: dict[str, Any] = field(default_factory=dict)
 
     @property
     def headline(self) -> SymbolVerdict | None:
@@ -401,6 +404,8 @@ class VerifyEngine:
             has_exit=has_exit,
             hold_bars=req.hold,
             generated_at=datetime.now().isoformat(timespec="seconds"),
+            name=req.name,
+            params_given=dict(req.params),
         )
 
     def _verdict(

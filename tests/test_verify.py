@@ -6,7 +6,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from rich.cells import cell_len
 from rich.console import Console
+from rich.text import Text
 
 from futu_algo.backtest.simulator import Simulator, SymbolFeed, buy_and_hold
 from futu_algo.cli import main
@@ -14,7 +16,7 @@ from futu_algo.config import ExecutionConfig, ExitRules, SizingConfig
 from futu_algo.data import public
 from futu_algo.data.public import PublicBars, PublicSource
 from futu_algo.errors import StrategyError
-from futu_algo.i18n import set_lang
+from futu_algo.i18n import set_lang, t
 from futu_algo.market.costs import (
     HKBrokerFees,
     HKCostModel,
@@ -25,7 +27,8 @@ from futu_algo.market.costs import (
 from futu_algo.market.instrument import Instrument
 from futu_algo.strategy.base import Strategy, StrategyParams
 from futu_algo.verify import VerifyEngine, VerifyRequest
-from futu_algo.verify.card import render
+from futu_algo.verify.card import render, wrap
+from futu_algo.verify.share import card_name, save_png, share_svg
 from tests.conftest import synthetic_bars
 
 HK = "Asia/Hong_Kong"
@@ -138,9 +141,37 @@ def test_card_renders(tmp_path: Path, lang: str) -> None:
     console = Console(record=True, width=88)
     render(v, console)
     text = console.export_text()
-    words = {"en": "Where the money went", "zh-Hans": "成本去哪了", "zh-Hant": "成本去哪了"}
-    assert words[lang] in text
+    words = {"en": ("Stamp duty", "Just holding"), "zh-Hans": ("印花税", "拿着不动"), "zh-Hant": ("印花稅", "拿著不動")}
+    assert all(w in text for w in words[lang])
     assert "−" in text or "+" in text
+
+
+@pytest.mark.parametrize("lang", ["en", "zh-Hans", "zh-Hant"])
+def test_statement_bars_share_one_scale(tmp_path: Path, lang: str) -> None:
+    set_lang(lang)
+    v = _engine(tmp_path).run(_req())
+    console = Console(record=True, width=80)
+    render(v, console, detail=True)
+    lines = console.export_text().splitlines()
+    assert max(cell_len(line.rstrip()) for line in lines) <= 78
+    assert any(t("verify.d.years") in line for line in lines)
+
+
+def test_wrap_breaks_chinese_between_characters() -> None:
+    text = Text("数据：Yahoo Finance，含分红和拆股。收盘出信号，次日开盘成交，最后一天全部卖出。")
+    lines = wrap(text, 30).plain.split("\n")
+    assert len(lines) > 1 and all(cell_len(x) <= 30 for x in lines)
+    assert not any(x.startswith(("，", "。")) for x in lines)
+    assert "Yahoo Finance" in wrap(text, 30).plain.replace("\n", "")
+
+
+def test_share_image_draws_every_cost(tmp_path: Path) -> None:
+    v = _engine(tmp_path).run(_req())
+    svg = share_svg(v)
+    assert svg.startswith("<svg") and "印花税" in svg and "拿着不动" in svg
+    out = save_png(v, tmp_path / card_name(v))
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    assert card_name(v).startswith("00700")
 
 
 def test_cli_prints_card_and_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -148,6 +179,9 @@ def test_cli_prints_card_and_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(public, "PublicSource", lambda offline=False: FakeSource(frames, {}, tmp_path))
     assert main(["verify", MA_CROSS, "00700", "--start", "2019-06-01", "--end", "2022-06-01", "--lang", "en"]) == 0
     assert "Before costs" in capsys.readouterr().out
+    card = tmp_path / "card.png"
+    assert main(["verify", MA_CROSS, "00700", "--start", "2019-06-01", "--end", "2022-06-01", "--card", str(card)]) == 0
+    assert card.exists() and str(card) in capsys.readouterr().out
     out = tmp_path / "v.json"
     assert main(["verify", "macd", "00700", "--start", "2019-06-01", "--end", "2022-06-01", "--json", "--out", str(out)]) == 0
     assert '"symbols"' in capsys.readouterr().out and out.exists()
