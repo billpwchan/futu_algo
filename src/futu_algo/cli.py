@@ -1,5 +1,6 @@
 """``futu-algo`` command line.
 
+    futu-algo verify "<formula>" 00700     what a strategy keeps after HK costs (no account needed)
     futu-algo init config.yaml             write a commented starter config (+ .env.example)
     futu-algo check -c config.yaml         validate config and test the OpenD connection
     futu-algo web -c config.yaml           web console (add --engine to start trading)
@@ -440,6 +441,52 @@ def cmd_account(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_verify(args: argparse.Namespace) -> int:
+    from futu_algo.data.public import PublicSource
+    from futu_algo.errors import FormulaError
+    from futu_algo.i18n import set_lang, t
+    from futu_algo.market.costs import HKBrokerFees
+    from futu_algo.verify import VerifyEngine, VerifyRequest
+    from futu_algo.verify.card import render
+
+    set_lang(args.lang)
+    strategy = sys.stdin.read() if args.strategy == "-" else args.strategy
+    params = _parse_params(args.param)
+    broker = None
+    if any(x is not None for x in (args.commission, args.min_commission, args.platform_fee)):
+        base = HKBrokerFees()
+        broker = HKBrokerFees(
+            commission_rate=base.commission_rate if args.commission is None else args.commission / 100,
+            commission_min=base.commission_min if args.min_commission is None else args.min_commission,
+            platform_fee=base.platform_fee if args.platform_fee is None else args.platform_fee,
+        )
+    req = VerifyRequest(
+        strategy=strategy,
+        symbols=tuple(args.symbols),
+        ticket=args.ticket,
+        start=args.start,
+        end=args.end,
+        plan=args.plan,
+        broker=broker,
+        slippage_ticks=args.slippage_ticks,
+        params=params,
+        hold=args.hold,
+    )
+    try:
+        verdict = VerifyEngine(PublicSource(offline=args.offline)).run(req)
+    except (FormulaError, FutuAlgoError) as exc:
+        print(f"{t('verify.error')}: {exc}", file=sys.stderr)
+        return 2
+    payload = verdict.to_dict()
+    if args.out:
+        Path(args.out).write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    else:
+        render(verdict)
+    return 0
+
+
 # --------------------------------------------------------------------------- parser
 
 
@@ -453,6 +500,31 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--set", action="append", metavar="KEY=VALUE", help="override a config value (repeatable)")
         sp.add_argument("-v", "--verbose", action="store_true")
         return sp
+
+    s = sub.add_parser(
+        "verify",
+        help="what a strategy keeps after Hong Kong costs; public data, no account",
+        description="Run a strategy or a 通达信/富途 formula on public daily data and show what it keeps "
+        "after stamp duty, fees and slippage, against simply holding the stock.",
+    )
+    s.add_argument("strategy", help="built-in name (macd, ma_cross, ...), a formula file, formula text, or - for stdin")
+    s.add_argument("symbols", nargs="+", help="00700, 0700.HK, HK.00700 ... (US: AAPL)")
+    s.add_argument("--ticket", type=float, default=100_000, help="money put in, HKD (default 100000)")
+    s.add_argument("--start", type=date.fromisoformat, help="default: ten years ago")
+    s.add_argument("--end", type=date.fromisoformat, help="default: the last full day")
+    s.add_argument("--plan", choices=["futu", "statutory"], default="futu",
+                   help="broker fees: Futu HK fixed plan, or none (statutory costs only)")
+    s.add_argument("--commission", type=float, metavar="PCT", help="custom commission, percent of value")
+    s.add_argument("--min-commission", type=float, metavar="HKD", help="custom minimum commission per order")
+    s.add_argument("--platform-fee", type=float, metavar="HKD", help="custom platform fee per order")
+    s.add_argument("--slippage-ticks", type=float, default=1.0, help="ticks lost on each fill (default 1)")
+    s.add_argument("-p", "--param", action="append", metavar="NAME=VALUE", help="formula or strategy parameter")
+    s.add_argument("--hold", type=int, metavar="N", help="sell N bars after buying (for formulas without SELL)")
+    s.add_argument("--json", action="store_true", help="print every number as JSON")
+    s.add_argument("--out", help="also write the JSON to this file")
+    s.add_argument("--lang", help="en, zh-Hans or zh-Hant (default: system language)")
+    s.add_argument("--offline", action="store_true", help="use cached data only")
+    s.set_defaults(func=cmd_verify)
 
     s = sub.add_parser("init", help="write a starter config")
     s.add_argument("path", nargs="?", default="config.yaml")

@@ -39,6 +39,7 @@ from futu_algo.backtest.simulator import (
 from futu_algo.backtest.types import Book
 from futu_algo.config import AppConfig, BacktestConfig, CostsConfig
 from futu_algo.data.manager import DataManager
+from futu_algo.data.schema import signal_bars
 from futu_algo.errors import DataError
 from futu_algo.market.costs import (
     CostModel,
@@ -131,7 +132,9 @@ def make_feed(
             f"{bars.index[first].date()} after the {warmup}-bar warm-up"
         )
     trimmed = bars.iloc[: last + 1]
-    ind, sig = strategy.run(trimmed)
+    # Orders trade raw prices; signals see the dividend- and split-adjusted series, as a
+    # 前复权 chart shows it.
+    ind, sig = strategy.run(signal_bars(trimmed))
     return SymbolFeed(instrument, trimmed, ind, sig.to_numpy(float), first, last)
 
 
@@ -231,7 +234,7 @@ def run_on_bars(
     lookahead = None
     if bt.check_lookahead:
         probe = max(feeds, key=lambda f: f.last)
-        lookahead = check_lookahead(strategy, probe.bars, checkpoints=6)
+        lookahead = check_lookahead(strategy, signal_bars(probe.bars), checkpoints=6)
         if not lookahead.ok:
             warnings.append(f"{strategy.name}: {lookahead.summary()} on {probe.symbol}")
 

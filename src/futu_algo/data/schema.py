@@ -102,3 +102,19 @@ def validate_bars(bars: pd.DataFrame) -> list[str]:
             f"{int((bad_high | bad_low).sum())} bars where high/low do not bound open/close"
         )
     return problems
+
+
+def signal_bars(bars: pd.DataFrame) -> pd.DataFrame:
+    """Bars as a 前复权 chart shows them, for indicators and signals.
+
+    Frames from the public source carry raw traded prices plus an ``adj`` factor; anything
+    without one is returned unchanged (Futu's own bars are already adjusted).
+    """
+    if "adj" not in bars.columns:
+        return bars
+    out = bars.loc[:, list(BAR_COLUMNS)].copy()
+    f = bars["adj"].to_numpy(dtype=float)
+    for k in ("open", "high", "low", "close"):
+        out[k] = bars[k].to_numpy(dtype=float) * f
+    out["volume"] = bars["volume"].to_numpy(dtype=float) / np.where(f > 0, f, 1.0)
+    return out

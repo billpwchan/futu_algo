@@ -59,6 +59,8 @@ class SymbolFeed:
     lo: np.ndarray = field(init=False)
     c: np.ndarray = field(init=False)
     v: np.ndarray = field(init=False)
+    dividend: np.ndarray = field(init=False)
+    split: np.ndarray = field(init=False)
 
     def __post_init__(self) -> None:
         index = pd.DatetimeIndex(self.bars.index)
@@ -69,6 +71,14 @@ class SymbolFeed:
         self.lo = self.bars["low"].to_numpy(float)
         self.c = self.bars["close"].to_numpy(float)
         self.v = np.nan_to_num(self.bars["volume"].to_numpy(float), nan=0.0)
+        n = len(self.bars)
+        cols = self.bars.columns
+        self.dividend = (
+            np.nan_to_num(self.bars["dividend"].to_numpy(float)) if "dividend" in cols else np.zeros(n)
+        )
+        self.split = (
+            np.nan_to_num(self.bars["split"].to_numpy(float), nan=1.0) if "split" in cols else np.ones(n)
+        )
 
     @property
     def symbol(self) -> str:
@@ -258,7 +268,8 @@ class Simulator:
             need = lot * price + self._fees("BUY", lot, price, feed, i).total
             self._event(feed, i, "buy_skipped", f"budget {limit:,.2f} < one lot {need:,.2f}")
             return
-        fill = Fill(feed.symbol, feed.bars.index[i], "BUY", qty, price, fees, reason, i)
+        slip = (price - base_price) * qty
+        fill = Fill(feed.symbol, feed.bars.index[i], "BUY", qty, price, fees, reason, i, slip)
         self.cash += fill.cash_delta
         pos = self.positions[feed.symbol]
         if pos.quantity == 0:
@@ -278,14 +289,18 @@ class Simulator:
         pos.trade.quantity += qty
         pos.trade.entry_value += fill.value
         pos.trade.entry_fees += fees.total
+        pos.trade.slippage += slip
         self.fills.append(fill)
 
-    def _sell(self, feed: SymbolFeed, i: int, price: float, reason: str, kind: str) -> None:
+    def _sell(
+        self, feed: SymbolFeed, i: int, base: float, reason: str, kind: str, *, slipped: bool = True
+    ) -> None:
+        """Sell at ``base`` less adverse slippage (none for a resting limit, ``slipped=False``)."""
         pos = self.positions[feed.symbol]
         qty = pos.quantity
         if qty <= 0:
             return
-        price = max(price, feed.lo[i])
+        price = max(base - (self._slip(base, feed, i) if slipped else 0.0), feed.lo[i])
         if self.ex.max_volume_pct is not None and reason == "signal":
             lot = feed.instrument.lot_size
             cap = int(feed.v[i] * self.ex.max_volume_pct // lot) * lot
@@ -300,12 +315,15 @@ class Simulator:
             self._event(feed, i, "sell_deferred", "capped slice proceeds below fees")
             self.pending[feed.symbol] = _Order("SELL", reason, i)
             return
-        fill = Fill(feed.symbol, feed.bars.index[i], "SELL", qty, price, fees, reason, i)
+        fill = Fill(
+            feed.symbol, feed.bars.index[i], "SELL", qty, price, fees, reason, i, max(base - price, 0.0) * qty
+        )
         self.cash += fill.cash_delta
         self.fills.append(fill)
         assert pos.trade is not None
         pos.trade.exit_value += fill.value
         pos.trade.exit_fees += fees.total
+        pos.trade.slippage += fill.slippage
         pos.quantity -= qty
         if pos.quantity == 0:
             trade = pos.trade
@@ -346,6 +364,26 @@ class Simulator:
         trade.mae_pct = float(min(points_lo) / entry - 1)
         trade.mfe_pct = float(max(points_hi) / entry - 1)
 
+    def _corporate_actions(self, feed: SymbolFeed, i: int) -> None:
+        """Ex-date of bar ``i``: whoever held at the previous close gets the split and dividend."""
+        pos = self.positions[feed.symbol]
+        if pos.quantity <= 0:
+            return
+        ratio = feed.split[i]
+        if ratio != 1.0 and ratio > 0:
+            new_qty = round(pos.quantity * ratio)
+            assert pos.trade is not None
+            pos.trade.quantity = round(pos.trade.quantity * ratio)
+            pos.quantity = new_qty
+            pos.peak /= ratio
+            self._event(feed, i, "split", f"x{ratio:g}")
+        div = feed.dividend[i]
+        if div > 0:
+            cash = pos.quantity * div
+            self.cash += cash
+            assert pos.trade is not None
+            pos.trade.dividends += cash
+
     # ----------------------------------------------------------------- risk
 
     def _risk_exit(self, feed: SymbolFeed, i: int) -> None:
@@ -368,18 +406,19 @@ class Simulator:
         # The open trades first, so gaps through either level fill at the open. Inside the bar
         # the path is unknown; if both levels are in range the stop is assumed to hit first.
         kind = "intrabar"
+        slipped = True
         if stop is not None and o <= stop:
-            price, reason, kind = o - self._slip(o, feed, i), stop_reason, "open"
+            price, reason, kind = o, stop_reason, "open"
         elif target is not None and o >= target:
-            price, reason, kind = o, "take_profit", "open"
+            price, reason, kind, slipped = o, "take_profit", "open", False
         elif stop is not None and lo <= stop:
-            price, reason = stop - self._slip(stop, feed, i), stop_reason
+            price, reason = stop, stop_reason
         elif target is not None and h >= target:
-            price, reason = target, "take_profit"
+            price, reason, slipped = target, "take_profit", False
         if price is None:
             return
         self.pending.pop(feed.symbol, None)
-        self._sell(feed, i, price, reason, kind)
+        self._sell(feed, i, price, reason, kind, slipped=slipped)
         self.blocked[feed.symbol] = self.ex.entry_requires_fresh_signal
 
     # ------------------------------------------------------------- decisions
@@ -423,7 +462,7 @@ class Simulator:
             if reason is None:
                 return
             if at_close:
-                self._sell(feed, i, feed.c[i] - self._slip(feed.c[i], feed, i), reason, "close")
+                self._sell(feed, i, feed.c[i], reason, "close")
             else:
                 self.pending[sym] = _Order("SELL", reason, i)
             if reason == "max_hold":
@@ -466,10 +505,12 @@ class Simulator:
                     active.append((f, i))
                     ptr[k] = i + 1
             for f, i in active:
+                self._corporate_actions(f, i)
+            for f, i in active:
                 order = self.pending.get(f.symbol)
                 if order is not None and order.side == "SELL":
                     del self.pending[f.symbol]
-                    self._sell(f, i, f.o[i] - self._slip(f.o[i], f, i), order.reason, "open")
+                    self._sell(f, i, f.o[i], order.reason, "open")
             for f, i in active:
                 order = self.pending.get(f.symbol)
                 if order is not None and order.side == "BUY":
@@ -500,9 +541,7 @@ class Simulator:
         if self.ex.liquidate_at_end:
             for f in feeds:
                 if self.positions[f.symbol].quantity:
-                    self._sell(
-                        f, f.last, f.c[f.last] - self._slip(f.c[f.last], f, f.last), "end", "end"
-                    )
+                    self._sell(f, f.last, f.c[f.last], "end", "end")
             if len(times):
                 equity[-1] = self.cash + self._holdings_value()
                 cash[-1] = self.cash
@@ -551,7 +590,11 @@ def buy_and_hold(
     execution: ExecutionConfig,
     index: pd.DatetimeIndex,
 ) -> pd.Series:
-    """Equal-weight buy-and-hold of ``feeds``, bought at each first tradable bar's open."""
+    """Equal-weight buy-and-hold of ``feeds``, bought at each first tradable bar's open.
+
+    Dividends are kept as cash and splits change the share count. With ``liquidate_at_end``
+    the last value is after selling at the last close, as the strategy's is.
+    """
     sleeve = capital / len(feeds)
     total = pd.Series(0.0, index=index)
     for f in feeds:
@@ -567,11 +610,26 @@ def buy_and_hold(
             return costs.fees("BUY", q, px, inst, day)
 
         qty, fb = fit_lots(int(sleeve / price // lot), lot, price, buy_fees, sleeve)
-        left = sleeve - (qty * price + fb.total if qty > 0 else 0.0)
-        closes = pd.Series(
-            f.c[f.first : f.last + 1], index=display_index(f.close_ns[f.first : f.last + 1], [f])
-        )
-        closes = closes[~closes.index.duplicated(keep="last")]
-        value = (left + qty * closes).reindex(index).ffill().fillna(sleeve)
-        total = total + value
+        cash = sleeve - (qty * price + fb.total if qty > 0 else 0.0)
+        span = range(f.first, f.last + 1)
+        shares = np.empty(len(span))
+        cash_path = np.empty(len(span))
+        held = float(qty)
+        for k, j in enumerate(span):
+            if j > f.first and held:
+                if f.split[j] != 1.0 and f.split[j] > 0:
+                    held = float(round(held * f.split[j]))
+                cash += held * f.dividend[j]
+            shares[k] = held
+            cash_path[k] = cash
+        values = cash_path + shares * f.c[f.first : f.last + 1]
+        if execution.liquidate_at_end and held:
+            j = f.last
+            px = max(f.c[j] - tick_size(f.c[j], inst, f.dates[j]) * execution.slippage_ticks
+                     - f.c[j] * execution.slippage_bps / 10_000, f.lo[j])
+            sell = costs.fees("SELL", int(held), px, inst, f.dates[j])
+            values[-1] = cash + held * px - sell.total
+        series = pd.Series(values, index=display_index(f.close_ns[f.first : f.last + 1], [f]))
+        series = series[~series.index.duplicated(keep="last")]
+        total = total + series.reindex(index).ffill().fillna(sleeve)
     return total
