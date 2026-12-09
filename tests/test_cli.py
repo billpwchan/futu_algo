@@ -102,3 +102,13 @@ def test_data_list(workspace, capsys):
     out = capsys.readouterr().out
     assert "K_1M" in out and "HK.09988" in out
     pd.Timestamp.now()  # keep pandas import used
+
+
+def test_package_version_matches_pyproject() -> None:
+    import tomllib
+    from pathlib import Path
+
+    import futu_algo
+
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    assert tomllib.loads(pyproject.read_text())["project"]["version"] == futu_algo.__version__

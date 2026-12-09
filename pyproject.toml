@@ -4,12 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "futu-algo"
-version = "2.1.0"
-description = "Algorithmic trading for Hong Kong equities on Futu OpenAPI: data, strategies, backtesting, screening and paper trading with a web console."
+version = "3.0.0"
+description = "See what a trading strategy keeps on Hong Kong stocks after stamp duty, fees and slippage, beside just holding. TDX formulas, the Hang Seng Index as it was, and paper trading on Futu OpenAPI."
 readme = "README.md"
 license = "Apache-2.0"
 authors = [{ name = "Bill Chan", email = "billpwchan@hotmail.com" }]
 requires-python = ">=3.11"
+keywords = ["hong-kong-stocks", "backtesting", "stamp-duty", "tdx", "futu", "hang-seng-index", "trading-costs"]
 dependencies = [
     "futu-api>=10.4",
     "pandas>=2.2",
@@ -25,6 +26,11 @@ dependencies = [
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Natural Language :: Chinese (Simplified)",
+    "Natural Language :: Chinese (Traditional)",
+    "Natural Language :: English",
     "Intended Audience :: Financial and Insurance Industry",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
@@ -50,14 +56,16 @@ e2e = ["playwright>=1.44"]
 futu-algo = "futu_algo.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/billpwchan/futu_algo"
+Homepage = "https://billpwchan.github.io/futu_algo/"
+Source = "https://github.com/billpwchan/futu_algo"
+Changelog = "https://github.com/billpwchan/futu_algo/blob/master/CHANGELOG.md"
 Issues = "https://github.com/billpwchan/futu_algo/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/futu_algo"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/futu_algo", "tests", "configs", "README.md", "LICENSE", "CHANGELOG.md"]
+include = ["src/futu_algo", "tests", "README.md", "README.en.md", "LICENSE", "CHANGELOG.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

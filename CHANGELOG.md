@@ -1,5 +1,75 @@
 # Changelog
 
+## 3.0.0 (2026-12)
+
+futu_algo now starts from one question: what does a strategy keep on Hong Kong stocks after
+stamp duty, fees and slippage, and does that beat just holding? The backtester, the live engine
+and the Futu integration are unchanged underneath; everything a user sees is new.
+
+### Verify, with no account
+
+- `futu-algo verify "<formula>" 00700` (or a built-in strategy) prints the statement: before
+  costs, stamp duty, exchange fees, broker, slippage, after costs, and just holding on the same
+  scale, then the round trips, the result without the best trades, the years that beat holding
+  and the drawdown. `--card` saves it as an image; `--detail` adds each year; `--json` gives all
+  of it.
+- TDX/Futu formulas run as written. Functions that read the future and data a daily bar does not
+  have are refused with the line that uses them.
+- Daily bars come from East Money (Yahoo as a fallback), with dividends, splits and in-specie
+  distributions recovered from the adjusted series: orders trade raw prices, holders receive the
+  dividends. Board lots and names come from the HKEX securities list.
+- Every fee is dated: the 0.13% stamp duty of 2021-08 to 2023-11, the 2023 trading fee change,
+  the AFRC levy from 2022 and the 2025 settlement fee all apply on the days they applied.
+
+### The Hang Seng Index as it was
+
+- `futu-algo verify <strategy> --universe hsi` runs on every stock in the index over the last ten
+  full years, each only while it was a member and sold on its last day in it, delisted names
+  included. The membership file (`verify/universes/hsi.csv`, 113 stocks since 2015) is checked
+  against every quarterly review. Results are pooled by time into annual rates, with the members
+  that have no data named.
+- The bars for all members are published as one archive on the `data` release and rebuilt monthly
+  by the `Data` workflow, so a study is one download.
+
+### The strategy board
+
+- `board/` holds the shared terms and one YAML file per strategy. A pull request that adds one
+  gets its full statement in the check summary; on master the `Board` workflow reruns everything
+  and commits the ranking. It starts with the seven built-ins, six classic formulas and three
+  formulas written by Claude and entered unedited.
+- `futu-algo board` runs it locally.
+
+### The site
+
+- [billpwchan.github.io/futu_algo](https://billpwchan.github.io/futu_algo/): the board, ranked by
+  what each strategy keeps a year after costs beside holding, with each entry's statement.
+- A Hong Kong trading bill: drop in a fills export from Futu (Chinese or English interface) and
+  see what a year of trading paid in stamp duty, exchange fees and broker fees, and what the
+  round trips closed kept after them. The file is read in the browser and never uploaded.
+
+### For AI agents
+
+- A Skill, `hk-strategy-verify`, makes Claude Code, Codex and Cursor run verify before they claim a
+  strategy makes money, and report the statement as it is. Install it with
+  `/plugin marketplace add billpwchan/futu_algo` or `npx skills add billpwchan/futu_algo`.
+
+### The console
+
+- The nine-page console is replaced by two views in the statement's language: **Verify** (no
+  account; formula or strategy, stocks, ticket, period and fee plan, with the share image and the
+  matching command) and **Run** (the same statement for the strategy on the Futu paper account,
+  from the engine's own fills, with holdings, fills and engine controls). Paper and ink themes,
+  simplified and traditional Chinese and English, down to phone width.
+- The endpoints of the removed pages are gone. Geist and the chart library are no longer bundled;
+  figures are set in D-DIN.
+
+### Fixed
+
+- Half-cent regulatory fees round up, as HKEX charges them.
+- A formula's working variable named like a signal (`HOLD:=...`) is no longer read as one when the
+  formula has `BUY`/`SELL` output lines.
+- Small percentages in charts show their value (−0.04%) instead of 0%.
+
 ## 2.1.0 (2026-10)
 
 A redesign of the web console. The API is unchanged.
