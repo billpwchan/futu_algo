@@ -304,6 +304,11 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "Yahoo Finance，含分红和拆股",
         "Yahoo Finance，含分紅和拆股",
     ),
-    "verify.error": ("error", "出错", "出錯"),
+    "verify.error": ("error: ", "出错：", "出錯："),
+    "verify.hk_only": (
+        "verify covers Hong Kong stocks for now; not {symbols}.",
+        "verify 目前只支持港股，{symbols} 不行。",
+        "verify 目前只支援港股，{symbols} 不行。",
+    ),
     "verify.more": ("All numbers: --json", "完整数据：加 --json", "完整數據：加 --json"),
 }

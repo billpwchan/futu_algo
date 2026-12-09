@@ -220,3 +220,10 @@ def test_slippage_is_recorded_on_fills() -> None:
     total = book.total_fees + trade.slippage
     assert 10_000 - book.equity.iloc[-1] == pytest.approx(total)
     assert np.isfinite(total)
+
+
+def test_us_symbols_are_refused_for_now(tmp_path: Path) -> None:
+    from futu_algo.errors import ConfigError
+
+    with pytest.raises(ConfigError, match="AAPL"):
+        _engine(tmp_path).run(_req(symbols=("AAPL",)))

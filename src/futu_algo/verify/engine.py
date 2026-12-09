@@ -306,6 +306,10 @@ class VerifyEngine:
         exits = ExitRules(max_holding_bars=req.hold) if req.hold else ExitRules()
 
         symbols = [user_symbol(s) for s in req.symbols]
+        foreign = [s for s in symbols if not s.startswith("HK.")]
+        if foreign:
+            # The card's cost lines are Hong Kong's (stamp duty, SFC levy, ...).
+            raise ConfigError(t("verify.hk_only", symbols=", ".join(foreign)))
         instruments = self.source.instruments([*symbols, MARKET_REFERENCE])
         warnings = list(strategy.warnings())
         rows: list[SymbolVerdict] = []

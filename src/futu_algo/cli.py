@@ -475,7 +475,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
     try:
         verdict = VerifyEngine(PublicSource(offline=args.offline)).run(req)
     except (FormulaError, FutuAlgoError) as exc:
-        print(f"{t('verify.error')}: {exc}", file=sys.stderr)
+        print(f"{t('verify.error')}{exc}", file=sys.stderr)
         return 2
     payload = verdict.to_dict()
     if args.out:
