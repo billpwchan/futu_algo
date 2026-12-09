@@ -37,7 +37,7 @@ PAPER = Theme("#f4f4f1", "#111111", "#5d5d5a", "#8f8f8b", "#dcdcd6", "#a3a39d", 
 INK = Theme("#121212", "#f2f1ec", "#b3b2ad", "#7d7c78", "#393936", "#6a6965", "#4a4a47", "#ff5533")
 THEMES = {"paper": PAPER, "ink": INK}
 
-FIGURES = "'DIN Alternate', 'D-DIN', 'DIN', 'Helvetica Neue', Arial, sans-serif"
+FIGURES = "'DIN Alternate', 'futu-algo Figures', 'Helvetica Neue', Arial, sans-serif"
 
 
 def _cjk_fonts() -> str:
@@ -150,9 +150,8 @@ def _strategy(v: Verdict) -> tuple[str, list[str]]:
     return strategy_name(v), []
 
 
-def hero(v: Verdict) -> tuple[str, str]:
+def hero(r: SymbolVerdict) -> tuple[str, str]:
     """The figure the page leads with and the words that finish its sentence."""
-    r = v.symbols[0]
     net = _fig(r.net)
     if r.trades == 0 and not r.open_at_end:
         return "0", t("share.h.no_trades")
@@ -209,7 +208,7 @@ def share_svg(v: Verdict, theme: str = "paper") -> str:
     add(_txt(PAD, y, " · ".join([years, ticket_money(v.ticket), t("share.trips", n=r.trades), plan]), 26, th.ink3))
 
     # The one figure, and what it means.
-    figure_text, caption = hero(v)
+    figure_text, caption = hero(r)
     size = min(200.0, cw / max(fig_width(figure_text, 1.0), 0.1))
     y += 72 + size * 0.74
     add(_txt(PAD - size * 0.04, y, figure_text, size, th.ink, weight=700, family="FIG", spacing=-size * 0.01))
@@ -322,15 +321,22 @@ def card_name(v: Verdict) -> str:
     return "-".join(b for b in bits if b).replace("/", "-") + ".png"
 
 
-def save_png(v: Verdict, path: Path, *, theme: str = "paper") -> Path:
+def png(v: Verdict, theme: str = "paper") -> bytes:
     import resvg_py
 
-    png = resvg_py.svg_to_bytes(svg_string=share_svg(v, theme), font_dirs=[str(d) for d in _font_dirs()])
+    return bytes(resvg_py.svg_to_bytes(svg_string=share_svg(v, theme), font_dirs=[str(d) for d in font_dirs()]))
+
+
+def save_png(v: Verdict, path: Path, *, theme: str = "paper") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(bytes(png))
+    path.write_bytes(png(v, theme))
     return path
 
 
-def _font_dirs() -> list[Path]:
-    """Folders the renderer may not scan by itself; DIN Alternate lives in macOS's Supplemental."""
-    return [d for d in (Path("/System/Library/Fonts/Supplemental"),) if d.is_dir()]
+FONTS = Path(__file__).resolve().parent.parent / "web" / "static" / "fonts"
+
+
+def font_dirs() -> list[Path]:
+    """The bundled figures face, for machines without DIN Alternate, which on macOS lives in
+    Supplemental, a folder the renderer does not scan by itself."""
+    return [d for d in (FONTS, Path("/System/Library/Fonts/Supplemental")) if d.is_dir()]

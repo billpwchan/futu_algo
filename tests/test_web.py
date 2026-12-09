@@ -1,53 +1,66 @@
-import time
+from datetime import date
 
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from futu_algo.app import wait_for
+from futu_algo.backtest.runner import build_cost_model
+from futu_algo.config import CostsConfig
 from futu_algo.demo import build_demo_app
+from futu_algo.live.statement import build_statement
+from futu_algo.market.instrument import Instrument
 from futu_algo.web.server import create_app
 
 from .conftest import HK_TZ
+from .test_verify import MA_CROSS, FakeSource, _bars
 
 H = {"X-Futu-Algo": "1"}
 
 
 @pytest.fixture
-def demo(tmp_path):
+def demo(tmp_path, monkeypatch):
+    monkeypatch.setenv("FUTU_ALGO_CACHE", str(tmp_path / "cache"))
     start = pd.Timestamp("2024-06-12 10:00", tz=HK_TZ).to_pydatetime()
-    app, _opend, _clock = build_demo_app(tmp_path, speed=60, start=start)
+    app, _opend, _clock = build_demo_app(tmp_path / "work", speed=60, start=start)
     app.start_services(scheduler=False)
     yield app
     app.shutdown()
 
 
 @pytest.fixture
-def client(demo):
-    return TestClient(create_app(demo, token="", allowed_hosts=["testserver"]))
+def source(tmp_path):
+    return FakeSource({"HK.00700": _bars(), "HK.00005": _bars(seed=7, price=60), "HK.02800": _bars(seed=9, price=20)}, {}, tmp_path)
 
 
-def _wait_job(client, job_id, timeout=60):
-    end = time.time() + timeout
-    while time.time() < end:
-        job = client.get(f"/api/jobs/{job_id}").json()
-        if job["status"] in ("done", "failed"):
-            return job
-        time.sleep(0.2)
-    raise AssertionError("job did not finish")
+@pytest.fixture
+def client(demo, source):
+    return TestClient(create_app(demo, token="", allowed_hosts=["testserver"], source=source))
 
 
-def test_status_and_static(client):
-    st = client.get("/api/status").json()
-    assert st["trading"]["env"] == "SIMULATE" and st["engine"] is None
+def _verify(client, **kw):
+    body = {"strategy": MA_CROSS, "symbols": ["700"], "start": "2019-06-01", "end": "2022-06-01", "lang": "zh-Hans"}
+    body.update(kw)
+    return client.post("/api/verify", headers=H, json=body)
+
+
+# ------------------------------------------------------------------ serving and guards
+
+
+def test_page_and_static_files(client):
     page = client.get("/")
     assert page.status_code == 200 and "text/html" in page.headers["content-type"]
     assert "script-src 'self'" in page.headers["content-security-policy"]
-    assert client.get("/static/vendor/lightweight-charts.standalone.production.js").status_code == 200
+    for path in ("/static/js/app.js", "/static/js/verify.js", "/static/js/run.js", "/static/app.css",
+                 "/static/fonts/futu-algo-Figures-Bold.woff2"):
+        assert client.get(path).status_code == 200, path
+    st = client.get("/api/status").json()
+    assert st["trading"]["env"] == "SIMULATE" and st["engine"] is None
 
 
 def test_mutations_need_the_csrf_header(client):
     assert client.post("/api/engine/start").status_code == 403
+    assert client.post("/api/verify", json={"strategy": "macd", "symbols": ["700"]}).status_code == 403
 
 
 def test_only_local_or_configured_hosts_are_served(demo):
@@ -73,105 +86,146 @@ def test_cross_site_origin_cannot_mutate(demo):
         assert r.status_code == 403, origin
     assert demo.engine is None
     assert c.get("/api/status", headers={"Origin": "http://attacker.example"}).status_code == 200  # reads are not mutations
+    # Same-origin requests get through the guard; halting a stopped engine is then refused on its merits.
     for origin in ("http://127.0.0.1:8765", "http://localhost:8765", "http://[::1]:8765"):
-        r = c.post("/api/config/validate", headers={**H, "Origin": origin}, json={"text": "{}"})
-        assert r.status_code == 200 and r.json()["ok"], origin
-    assert c.post("/api/config/validate", headers=H, json={"text": "{}"}).status_code == 200  # no Origin header
+        assert c.post("/api/engine/halt", headers={**H, "Origin": origin}, json={}).status_code == 409, origin
+    assert c.post("/api/engine/halt", headers=H, json={}).status_code == 409  # no Origin header
 
 
 def test_token_is_enforced(demo):
     c = TestClient(create_app(demo, token="s3cret", allowed_hosts=["testserver"]))
     assert c.get("/api/status").status_code == 401
+    assert c.get("/api/verify/strategies").status_code == 401
     assert c.get("/api/status", headers={"Authorization": "Bearer s3cret"}).status_code == 200
     assert c.get("/api/health").status_code == 200
     r = c.get("/?token=s3cret")
     assert "futu_algo_token" in r.headers.get("set-cookie", "")
 
 
-def test_engine_lifecycle_and_views(client, demo):
+# ------------------------------------------------------------------ verify
+
+
+def test_strategies_are_listed_in_the_asked_language(client):
+    zh = client.get("/api/verify/strategies?lang=zh-Hans").json()
+    en = client.get("/api/verify/strategies?lang=en").json()
+    names = {s["name"] for s in zh}
+    assert {"macd", "kdj", "ma_cross"} <= names and "formula" not in names
+    macd_zh = next(s for s in zh if s["name"] == "macd")
+    macd_en = next(s for s in en if s["name"] == "macd")
+    assert macd_zh["title"] != macd_en["title"]
+    assert macd_zh["params"] and all(p["label"] and isinstance(p["value"], (int, float)) for p in macd_zh["params"])
+
+
+def test_stock_codes_resolve(client):
+    found = client.get("/api/verify/stocks", params={"codes": "700，hk.5 AAPL 12x"}).json()
+    assert [f["symbol"] for f in found] == ["HK.00700", "HK.00005", None, None]
+    assert [f["reason"] for f in found] == [None, None, "hk_only", "unknown"]
+
+
+def test_verify_returns_the_statement_and_its_view(client):
+    r = _verify(client)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    row = out["verdict"]["symbols"][0]
+    assert row["symbol"] == "HK.00700" and row["trades"] > 0
+    costs = row["costs"]
+    assert row["gross"] - row["net"] == pytest.approx(costs["total"], abs=1e-9)
+    stock = out["view"]["stocks"][0]
+    assert stock["hero"]["figure"] and stock["hero"]["caption"] and stock["judgment"]
+    assert out["view"]["labels"]["stamp"] == "印花税"
+    assert _verify(client, lang="en").json()["view"]["labels"]["stamp"] == "Stamp duty"
+
+
+def test_verify_with_my_broker_costs_more_when_the_broker_does(client):
+    futu = _verify(client).json()["verdict"]["symbols"][0]
+    dear = _verify(client, plan="custom", commission=0.25, min_commission=50, platform_fee=30).json()["verdict"]["symbols"][0]
+    assert dear["costs"]["broker"] > futu["costs"]["broker"]
+    assert dear["net"] < futu["net"]
+
+
+def test_formula_errors_come_back_as_422(client):
+    r = _verify(client, strategy="BUY: CROSS(MA(C,5);\nSELL: 1;")
+    assert r.status_code == 422 and r.json()["detail"]
+    assert _verify(client, symbols=[]).status_code == 422
+    assert _verify(client, slippage_ticks=50).status_code == 422
+
+
+def test_share_card_is_a_png_named_for_the_stock(client):
+    out = _verify(client).json()
+    url = f"/api/verify/{out['id']}/card.png"
+    for theme in ("paper", "ink"):
+        r = client.get(url, params={"symbol": "HK.00700", "theme": theme, "lang": "zh-Hant"})
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+        assert r.content[:8] == b"\x89PNG\r\n\x1a\n"
+        assert "filename*=UTF-8''" in r.headers["content-disposition"]
+    assert client.get(url, params={"theme": "neon"}).status_code == 404
+    assert client.get(url, params={"symbol": "HK.09988"}).status_code == 404
+    assert client.get("/api/verify/nope/card.png").status_code == 404
+
+
+# ------------------------------------------------------------------ run
+
+
+def test_run_view_before_and_after_the_engine_starts(client, demo):
+    view = client.get("/api/run?lang=en").json()
+    assert view["configured"] and view["demo"] and view["engine"] is None
+    assert view["judgment"] is None and view["statement"]["trades"] == []
+    assert view["strategy"]["title"] and view["labels"]["net"] == "After costs"
+    assert set(view["symbols"]) == set(demo.cfg.trading.symbols)
+
     assert client.post("/api/engine/halt", headers=H, json={}).status_code == 409  # not running
-    st = client.post("/api/engine/start", headers=H).json()
-    assert st["state"] == "running"
+    assert client.post("/api/engine/start", headers=H).json()["state"] == "running"
     assert wait_for(lambda: client.get("/api/account").json()["account"] is not None, 10)
     assert client.post("/api/engine/halt", headers=H, json={"reason": "t"}).json()["halted"]
-    assert client.get("/api/status").json()["engine"]["halted"]
+    assert client.get("/api/run").json()["engine"]["halted"]
     client.post("/api/engine/resume", headers=H)
-    chart = client.get("/api/chart/HK.00700").json()
-    assert chart["source"] == "live" and chart["candles"] and chart["lines"]
     assert client.post("/api/engine/flatten", headers=H, json={}).status_code == 200
     assert client.post("/api/engine/cancel-all", headers=H).status_code == 200
     for path in ("/api/orders", "/api/fills", "/api/signals?actions_only=true", "/api/intents", "/api/equity", "/api/events"):
         assert client.get(path).status_code == 200, path
+    st = client.get("/api/run").json()["statement"]
+    assert st["net"] == pytest.approx(st["gross"] - st["stamp"] - st["exchange"] - st["broker"] - st["slippage"], abs=1e-6)
     client.post("/api/engine/stop", headers=H)
     assert demo.engine.state == "stopped"
 
 
-def test_backtest_job_and_history(client):
-    strategies = client.get("/api/strategies").json()
-    assert {"macd", "kdj", "boll"} <= {s["name"] for s in strategies}
-    job = client.post("/api/backtests", headers=H, json={"overrides": {"symbols": ["HK.00700", "HK.09988"], "strategy": {"name": "kdj", "params": {}}}}).json()
-    done = _wait_job(client, job["id"])
-    assert done["status"] == "done", done
-    run_id = done["result"]["id"]
-    result = client.get(f"/api/backtests/{run_id}").json()
-    assert result["strategy"]["name"] == "kdj" and result["books"]
-    assert client.get("/api/backtests").json()[0]["id"] == run_id
-    assert client.get("/api/backtests/../../etc").status_code == 404
-    assert client.delete(f"/api/backtests/{run_id}", headers=H).status_code == 200
-    bad = client.post("/api/backtests", headers=H, json={"overrides": {"timeframe": "nonsense"}})
-    assert bad.status_code == 422
+def test_run_statement_reconciles_with_its_fills():
+    inst = Instrument("HK.00700", lot_size=100, name="T", security_type="STOCK")
+    fills = [
+        {"time": "2024-06-12T10:01:00+08:00", "symbol": "HK.00700", "side": "BUY", "quantity": 100, "price": 10.1, "reference": 10.0},
+        {"time": "2024-06-13T10:01:00+08:00", "symbol": "HK.00700", "side": "SELL", "quantity": 100, "price": 10.9, "reference": 11.0},
+        {"time": "2024-06-13T11:00:00+08:00", "symbol": "HK.00700", "side": "BUY", "quantity": 200, "price": 11.0, "reference": None},
+    ]
+    st = build_statement(fills, build_cost_model(CostsConfig()), lambda s: inst, {"HK.00700": 11.5})
+    # Paid 0.1 over each signal's close on the way in and got 0.1 under it on the way out.
+    assert st.slippage == pytest.approx(20.0)
+    fees = st.stamp + st.exchange + st.broker
+    assert st.stamp > 0 and st.exchange > 0 and st.broker > 0
+    assert st.net == pytest.approx(-1010 + 1090 - 2200 + 200 * 11.5 - fees)
+    assert st.gross == pytest.approx(st.net + fees + st.slippage)
+    assert st.hold == pytest.approx(1000 * (11.5 / 10.0 - 1))
+    assert st.invested == pytest.approx(1000)
+    assert st.round_trips == 1 and st.since == fills[0]["time"]
+    assert [h.quantity for h in st.holdings] == [200]
+    assert [t.side for t in st.trades] == ["BUY", "SELL", "BUY"]  # newest first
+    assert st.trades[0].reference is None
 
 
-def test_screener_job(client):
-    presets = client.get("/api/screener/presets").json()
-    assert "liquid" in presets
-    job = client.post("/api/screener/run", headers=H, json={"preset": "liquid"}).json()
-    done = _wait_job(client, job["id"])
-    assert done["status"] == "done", done
-    results = client.get("/api/screener/results").json()
-    assert results and results[0]["preset"] == "liquid"
-    detail = client.get(f"/api/screener/results/{results[0]['id']}").json()
-    assert detail["rows"]
-
-
-def test_data_endpoints(client):
-    job = client.post("/api/data/fetch", headers=H, json={"symbols": ["HK.00005"], "timeframe": "DAY", "start": "2024-01-02"}).json()
-    assert _wait_job(client, job["id"])["status"] == "done"
-    series = client.get("/api/data/series").json()
-    assert any(s["symbol"] == "HK.00005" for s in series)
-    assert client.get("/api/data/quota").json()["used"] >= 1
-    assert client.get("/api/data/bars/HK.00005?ktype=K_DAY").json()["rows"] > 50
-    for ktype in ("../../etc", "K_DAY/../..", "..", "k_day", "K_2H"):
-        assert client.get("/api/data/bars/HK.00005", params={"ktype": ktype}).status_code == 400, ktype
-
-
-def test_config_validation_and_save(tmp_path):
+def test_console_opens_without_a_config(tmp_path, monkeypatch, source):
     from futu_algo.app import App
-    from futu_algo.config import load_config
+    from futu_algo.config import parse_config
 
-    p = tmp_path / "c.yaml"
-    p.write_text("trading: {universe: [HK.00700]}\ndata: {offline: true}\n", encoding="utf-8")
-    app = App(load_config(p))
-    c = TestClient(create_app(app, token="", allowed_hosts=["testserver"]))
-    got = c.get("/api/config").json()
-    assert got["editable"] and "HK.00700" in got["text"]
-    bad = c.post("/api/config/validate", headers=H, json={"text": "trading: {sizing: {method: nope}}"}).json()
-    assert not bad["ok"] and "sizing" in bad["error"]
-    assert c.put("/api/config", headers=H, json={"text": "trading: [oops"}).status_code == 422
-    ok = c.put("/api/config", headers=H, json={"text": "trading: {universe: [HK.09988]}\n"}).json()
-    assert ok["restart_required"] and "HK.09988" in p.read_text()
-    assert list(tmp_path.glob("c.yaml.bak-*"))
-    assert c.post("/api/notify/test", headers=H, json={}).status_code == 409
+    monkeypatch.setenv("FUTU_ALGO_CACHE", str(tmp_path / "cache"))
+    app = App(parse_config({}, base_dir=tmp_path))
+    c = TestClient(create_app(app, token="", allowed_hosts=["testserver"], source=source))
+    view = c.get("/api/run").json()
+    assert not view["configured"] and not view["demo"] and view["statement"]["trades"] == []
+    assert _verify(c).status_code == 200
     app.shutdown()
 
 
-def test_switching_strategy_does_not_inherit_params(client, demo):
-    from futu_algo.config import StrategySpec
-
-    demo.cfg.backtest.strategy = StrategySpec(name="macd", params={"fast_period": 10})
-    job = client.post("/api/backtests", headers=H, json={"overrides": {"strategy": {"name": "rsi", "params": {"period": 9}}}})
-    assert job.status_code == 200, job.text
-    done = _wait_job(client, job.json()["id"])
-    assert done["status"] == "done", done
-    result = client.get(f"/api/backtests/{done['result']['id']}").json()
-    assert result["strategy"]["params"]["period"] == 9
+def test_dates_default_to_ten_years(client):
+    r = client.post("/api/verify", headers=H, json={"strategy": MA_CROSS, "symbols": ["700"], "end": str(date(2022, 6, 1))})
+    assert r.status_code == 200, r.text
+    # Ten years back from 2022 reaches past the first bar, so the run starts with the data.
+    assert r.json()["verdict"]["start"] < "2019-03-01"

@@ -328,7 +328,8 @@ class SecurityInfo:
             "zh-Hant": (self.name_hant, self.name_hans, self.name_en),
             "zh-Hans": (self.name_hans, self.name_hant, self.name_en),
         }.get(lang, (self.name_en, self.name_hant, self.name_hans))
-        return next((n for n in order if n), "")
+        # HKEX writes the share-class suffix with a full-width hyphen in Chinese names.
+        return next((n for n in order if n), "").replace("\uff0d", "-")
 
 
 HKEX_LISTS = (

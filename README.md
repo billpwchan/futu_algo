@@ -26,7 +26,7 @@ console or the command line.
 | **Paper trading** | Runs on live one-minute (or any) bars pushed by OpenD, sends tick-rounded limit orders to your Futu paper account, re-prices unfilled orders, reconciles fills, enforces risk limits and survives restarts. |
 | **Screener** | Price, liquidity, valuation, financial and chart-pattern filters run on Futu's servers over the whole HK market without using history quota, optionally confirmed by a strategy. |
 | **Notifications** | Email and Telegram for fills, rejections, errors, risk events, the daily summary and screener results. |
-| **Web console** | A dark-first trading workstation: live dashboard, quote-board watchlist, charts with indicators and fills, backtest builder and tear-sheet reports, screener, order blotter, data cache, config editor and event log, with a command palette and keyboard shortcuts. |
+| **Web console** | Two views in one statement: **Verify** shows what a strategy keeps on HK stocks after stamp duty, fees and slippage, with no account; **Run** keeps the same statement for the strategy on your Futu paper account. |
 
 <table>
 <tr>
@@ -66,36 +66,27 @@ With OpenD:
 futu-algo init config.yaml           # commented starter config + .env.example
 futu-algo check -c config.yaml       # validates the config, OpenD, quota and the paper account
 futu-algo backtest -c config.yaml    # downloads data once, prints a summary, saves a report
-futu-algo web -c config.yaml         # console; start the engine from the dashboard
+futu-algo web -c config.yaml         # console; start the engine from the Run view
 ```
 
 ## The console
 
-The console is a single-page app served by the same process, with no build step and nothing
-loaded from the internet: fonts ([Geist](https://vercel.com/font), OFL) and the chart library
-([Lightweight Charts](https://github.com/tradingview/lightweight-charts), Apache 2.0) ship in
+`futu-algo web` opens a two-view console, served by the same process with no build step and
+nothing loaded from the internet: the figures face (D-DIN, OFL, in `web/static/fonts`) ships in
 the package, and a strict Content-Security-Policy allows only same-origin scripts.
 
-- **Dashboard**: account equity with today's P/L and the intraday equity curve, allocation,
-  positions with weights, working intents, open orders, fills and a live event timeline. Engine
-  controls (start, halt entries, cancel all, flatten, stop) sit in the page header.
-- **Watchlist**: a quote board of the trading universe with session change, an intraday
-  sparkline, each symbol's strategy, warm-up progress, last decision and position.
-- **Chart**: candles, volume and the strategy's own indicator lines with buy/sell fills, updated
-  on every bar, beside a quote panel and the engine's recorded decisions.
-- **Backtest**: a stepped builder (strategy, universe, period, sizing, execution and exits,
-  checks) and a tear-sheet report: headline metrics, equity versus benchmark and buy & hold with
-  drawdown, monthly returns, the distribution of trade returns, drawdown periods and every trade.
-- **Screener**, **Orders**, **Data**, **Settings** and **Logs** cover presets and results, the
-  blotter, the bar cache and history quota, the YAML config editor with validation, and the
-  event log.
+- **Verify** needs no account. Write a formula or pick a built-in strategy, give one or more HK
+  stocks, a ticket, a period and a fee plan, and it lays out the statement: before costs, stamp
+  duty, exchange fees, broker, slippage, after costs, and just holding, with the account week by
+  week, each year beside holding, and the share image. Several stocks are ranked by what they
+  keep after costs.
+- **Run** shows the strategy on the Futu paper account as the same statement, kept from the
+  engine's own fills, priced against the close of the bar whose signal sent each order, with the
+  holdings, every fill and the engine controls (start, pause new entries, sell everything, stop).
+  Without a config it shows how to set one up from a verified strategy.
 
-The top bar shows the HK session as a timeline (auction, morning, lunch, afternoon, closing
-auction) with the time to the close. Press <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> (or
-<kbd>/</kbd>) for the command palette, which jumps to pages and symbols and runs engine actions;
-<kbd>G</kbd> then a letter switches page, <kbd>T</kbd> toggles the theme and <kbd>?</kbd> lists
-the shortcuts. Dark is the default; light, follow-the-system and red-up/green-down colouring are
-in Settings. Every page works down to phone width.
+Both views follow the system's light or dark setting, switch between 简体, 繁體 and English, and
+work down to phone width.
 
 ## Commands
 
@@ -205,8 +196,8 @@ known limitations. [CHANGELOG.md](CHANGELOG.md) records why 1.x was replaced.
 **[strategy_powerbacktest](https://github.com/billpwchan/strategy_powerbacktest)** (research
 backtesting) · **futu_algo** (screening, backtesting and paper trading, standalone)
 
-Built by [Bill Chan](https://github.com/billpwchan). Licensed under Apache 2.0. Charts use
-[TradingView Lightweight Charts™](https://www.tradingview.com/lightweight-charts/) (Apache 2.0).
+Built by [Bill Chan](https://github.com/billpwchan). Licensed under Apache 2.0. Figures are set
+in [D-DIN](https://www.datto.com/fonts/d-din) (SIL Open Font License).
 
 <details>
 <summary><b>Disclaimer</b></summary>

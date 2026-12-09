@@ -109,6 +109,7 @@ def build_demo_app(workdir: Path, *, speed: float = 1.0, start: datetime | None 
     opend = FakeOpenD(market, push_interval=max(0.2, 1.0 / max(speed, 1.0)))
     cfg = demo_config(workdir, timeframe=timeframe, today=pd.Timestamp(clock.start).tz_convert("Asia/Hong_Kong").date())
     app = App(cfg, bus=bus, quote_factory=opend.quote_factory, trade_factory=opend.trade_factory, clock=clock)
+    app.demo = True
     return app, opend, clock
 
 

@@ -12,6 +12,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 from rich.cells import cell_len
 from rich.console import Console, RenderableType
@@ -314,20 +315,29 @@ def judgment(v: Verdict) -> str:
     if len(v.symbols) > 1:
         s = v.summary()
         return t("verify.j.multi", n=s["n"], pos=s["positive"], beat=s["beat_hold"])
-    r = v.symbols[0]
+    return symbol_judgment(v.symbols[0])
+
+
+def symbol_judgment(r: SymbolVerdict) -> str:
     if r.trades == 0 and not r.open_at_end:
         return t("verify.j.no_trades")
-    if r.gross <= 0:
-        return t("verify.j.gross_loss_less" if r.net > r.hold else "verify.j.gross_loss")
-    if r.net <= 0:
-        return t("verify.j.cost_loss_less" if r.net > r.hold else "verify.j.cost_loss")
-    share = r.cost_share_of_gross or 0.0
-    if r.net < r.hold:
+    fragile = r.top_removed if r.without_top is not None and r.without_top < r.hold else None
+    return judge(r.gross, r.net, r.hold, fragile=fragile)
+
+
+def judge(gross: float, net: float, hold: float, *, fragile: int | None = None) -> str:
+    """The one sentence a statement leads with; the same rules for a backtest and a live run."""
+    if gross <= 0:
+        return t("verify.j.gross_loss_less" if net > hold else "verify.j.gross_loss")
+    if net <= 0:
+        return t("verify.j.cost_loss_less" if net > hold else "verify.j.cost_loss")
+    share = (gross - net) / gross
+    if net < hold:
         if share >= 0.2:
             return t("verify.j.under_hold", share=f"{share * 100:.0f}%")
         return t("verify.j.under_hold_small")
-    if r.without_top is not None and r.without_top < r.hold:
-        return t("verify.j.fragile", k=r.top_removed)
+    if fragile is not None:
+        return t("verify.j.fragile", k=fragile)
     return t("verify.j.beat_hold")
 
 
@@ -344,33 +354,41 @@ def _facts(rows: list[tuple[str, Text]], width: int) -> list[RenderableType]:
     return [grid]
 
 
-def evidence(r: SymbolVerdict, width: int) -> list[RenderableType]:
-    rows: list[tuple[str, Text]] = []
+def evidence_rows(r: SymbolVerdict) -> list[tuple[str, str]]:
+    rows: list[tuple[str, str]] = []
     if r.trades and r.edge_per_trade is not None and r.cost_per_trade is not None:
         rows.append((
             t("verify.e.trips", n=r.trades),
-            Text(t("verify.e.trips_v", edge=f"{r.edge_per_trade * 100:.2f}%", cost=f"{r.cost_per_trade * 100:.2f}%")),
+            t("verify.e.trips_v", edge=f"{r.edge_per_trade * 100:.2f}%", cost=f"{r.cost_per_trade * 100:.2f}%"),
         ))
     if r.without_top is not None and r.trades > 1:
-        rows.append((t("verify.e.without", k=r.top_removed), Text(pct(r.without_top))))
+        rows.append((t("verify.e.without", k=r.top_removed), pct(r.without_top)))
     if r.by_year and r.trades:
-        rows.append((t("verify.e.years"), Text(t("verify.e.years_v", a=r.years_beat_hold, b=len(r.by_year)))))
+        rows.append((t("verify.e.years"), t("verify.e.years_v", a=r.years_beat_hold, b=len(r.by_year))))
     if r.trades:
-        rows.append((t("verify.e.drawdown"),
-                     Text(t("verify.e.drawdown_v", s=pct(r.max_drawdown), h=pct(r.hold_max_drawdown)))))
-    return _facts(rows, width)
+        rows.append((t("verify.e.drawdown"), t("verify.e.drawdown_v", s=pct(r.max_drawdown), h=pct(r.hold_max_drawdown))))
+    return rows
+
+
+def evidence(r: SymbolVerdict, width: int) -> list[RenderableType]:
+    return _facts([(label, Text(value)) for label, value in evidence_rows(r)], width)
+
+
+def caution_lines(v: Verdict, r: SymbolVerdict | None) -> list[tuple[str, bool]]:
+    """Each caution and whether it is the one that voids the result."""
+    out: list[tuple[str, bool]] = []
+    if v.lookahead_ok is False:
+        out.append((t("verify.e.lookahead_bad", detail=v.lookahead_detail or ""), True))
+    if v.variants_tried >= 3:
+        out.append((t("verify.e.variants", n=v.variants_tried), False))
+    if r is not None and r.ticket_share_of_turnover is not None and r.ticket_share_of_turnover > 0.01:
+        out.append((t("verify.e.capacity", share=f"{r.ticket_share_of_turnover * 100:.1f}%"), False))
+    out += [(w, False) for w in v.warnings]
+    return out
 
 
 def cautions(v: Verdict, r: SymbolVerdict | None) -> list[Text]:
-    out: list[Text] = []
-    if v.lookahead_ok is False:
-        out.append(Text(t("verify.e.lookahead_bad", detail=v.lookahead_detail or ""), style="bold"))
-    if v.variants_tried >= 3:
-        out.append(Text(t("verify.e.variants", n=v.variants_tried)))
-    if r is not None and r.ticket_share_of_turnover is not None and r.ticket_share_of_turnover > 0.01:
-        out.append(Text(t("verify.e.capacity", share=f"{r.ticket_share_of_turnover * 100:.1f}%")))
-    out += [Text(w) for w in v.warnings]
-    return out
+    return [Text(text, style="bold" if strong else "") for text, strong in caution_lines(v, r)]
 
 
 def stocks(v: Verdict, width: int) -> list[Text]:
@@ -413,16 +431,13 @@ def stocks(v: Verdict, width: int) -> list[Text]:
 def details(v: Verdict, r: SymbolVerdict | None, width: int) -> list[RenderableType]:
     out: list[RenderableType] = []
     if r is not None and r.by_year:
-        first, last = date.fromisoformat(r.first_day), date.fromisoformat(r.last_day)
         out.append(Text(t("verify.d.years"), style="bold"))
         head = Text(_pad("", 8), style=GREY)
         head.append(_rpad(t("verify.y.strategy"), 10), style=GREY)
         head.append(_rpad(t("verify.hold"), 12), style=GREY)
         out.append(head)
         for y in r.by_year:
-            partial = (y.year == first.year and (first.month, first.day) > (1, 10)) or (
-                y.year == last.year and (last.month, last.day) < (12, 20)
-            )
+            partial = _partial_year(r, y.year)
             line = Text(_pad(str(y.year), 8), style=GREY)
             line.append(_rpad(pct(y.strategy), 10), style="bold" if y.strategy > y.hold else "")
             line.append(_rpad(pct(y.hold), 12))
@@ -447,21 +462,75 @@ def details(v: Verdict, r: SymbolVerdict | None, width: int) -> list[RenderableT
         if short - never:
             out.append(Text(t("verify.tk.short"), style=GREY))
         out.append(Text())
-    rows: list[tuple[str, Text]] = [(t("verify.d.plan"), Text(_plan_full(v)))]
-    rows.append((t("verify.d.stamp"), Text(t("verify.d.stamp_v"))))
+    return out + _facts([(label, Text(value)) for label, value in detail_rows(v, r)], width)
+
+
+def detail_rows(v: Verdict, r: SymbolVerdict | None) -> list[tuple[str, str]]:
+    rows = [(t("verify.d.plan"), _plan_full(v)), (t("verify.d.stamp"), t("verify.d.stamp_v"))]
     if r is not None:
         if r.lot_size > 1:
-            rows.append((t("verify.d.lot"),
-                         Text(t("verify.d.lot_v", n=r.lot_size, value=money(r.lot_size * r.last_close, v.currency)))))
-        rows.append((t("verify.d.exposure"), Text(pct(r.exposure, sign=False))))
+            rows.append((t("verify.d.lot"), t("verify.d.lot_v", n=r.lot_size, value=money(r.lot_size * r.last_close, v.currency))))
+        rows.append((t("verify.d.exposure"), pct(r.exposure, sign=False)))
         if r.ticket_share_of_turnover is not None:
-            rows.append((t("verify.d.capacity"), Text(f"{r.ticket_share_of_turnover * 100:.3g}%")))
+            rows.append((t("verify.d.capacity"), f"{r.ticket_share_of_turnover * 100:.3g}%"))
     if v.market is not None:
-        rows.append((t("verify.d.market"), Text(pct(v.market["hold"]))))
+        rows.append((t("verify.d.market"), pct(v.market["hold"])))
     if v.lookahead_ok:
-        rows.append((t("verify.d.lookahead"), Text(t("verify.d.lookahead_ok"))))
-    rows.append((t("verify.d.variants"), Text(t("verify.d.variants_v", n=v.variants_tried))))
-    return out + _facts(rows, width)
+        rows.append((t("verify.d.lookahead"), t("verify.d.lookahead_ok")))
+    rows.append((t("verify.d.variants"), t("verify.d.variants_v", n=v.variants_tried)))
+    return rows
+
+
+def present(v: Verdict) -> dict[str, Any]:
+    """Every word the statement shows, in the current language, for a page that draws it."""
+    from futu_algo.verify.share import hero
+
+    stocks = []
+    for r in v.symbols:
+        name, code = _stock(r)
+        figure, caption = hero(r)
+        stocks.append({
+            "symbol": r.symbol,
+            "name": name,
+            "code": code,
+            "judgment": symbol_judgment(r),
+            "hero": {"figure": figure, "caption": caption},
+            "trips": t("share.trips", n=r.trades),
+            "evidence": evidence_rows(r),
+            "cautions": caution_lines(v, r),
+            "details": detail_rows(v, r),
+            "partial_years": [y.year for y in r.by_year if _partial_year(r, y.year)],
+        })
+    meta = [f"{v.start} → {v.end}", ticket_money(v.ticket), _plan_short(v), t("verify.slip", ticks=f"{v.slippage_ticks:g}")]
+    if v.hold_bars:
+        meta.append(t("verify.hold_bars", n=v.hold_bars))
+    return {
+        "labels": chart_labels(),
+        "strategy": _strategy_line(v),
+        "formula": v.formula,
+        "meta": meta,
+        "judgment": judgment(v),
+        "cautions": caution_lines(v, None),
+        "source": t("verify.foot", source=_source(v.symbols)),
+        "fills": t("verify.fills"),
+        "stocks": stocks,
+    }
+
+
+def chart_labels() -> dict[str, str]:
+    """The waterfall's column names, short enough for a column, as on the share image."""
+    return {
+        "gross": t("share.gross"), "stamp": t("share.c.stamp"), "other": t("share.c.exchange"),
+        "broker": t("share.c.broker"), "slippage": t("share.c.slippage"), "net": t("share.net"),
+        "hold": t("share.hold"),
+    }
+
+
+def _partial_year(r: SymbolVerdict, year: int) -> bool:
+    first, last = date.fromisoformat(r.first_day), date.fromisoformat(r.last_day)
+    return (year == first.year and (first.month, first.day) > (1, 10)) or (
+        year == last.year and (last.month, last.day) < (12, 20)
+    )
 
 
 def render(v: Verdict, console: Console | None = None, *, detail: bool = False) -> None:

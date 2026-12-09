@@ -352,6 +352,11 @@ def cmd_web(args: argparse.Namespace) -> int:
         print(f"Demo mode: simulated OpenD, synthetic prices, virtual clock x{args.speed}. Workspace: {work}")
     else:
         cfg = _load(args)
+        if not args.config:
+            # Verify needs no account; keep the console's own files out of the current folder.
+            from futu_algo.data.public import default_cache_dir
+
+            cfg.base_dir = default_cache_dir()
         app = App(cfg)
         token = secret(cfg.web.token_env)
     host = args.host or cfg.web.host
@@ -612,8 +617,6 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command == "web" and not args.demo and not args.config:
-        parser.error("web needs -c/--config (or --demo)")
     try:
         return int(args.func(args) or 0)
     except FutuAlgoError as exc:

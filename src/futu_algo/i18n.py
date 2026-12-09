@@ -7,12 +7,17 @@ overrides both. Each message keeps its three versions together so they stay in s
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Literal
 
 Lang = Literal["en", "zh-Hans", "zh-Hant"]
 LANGS: tuple[Lang, ...] = ("en", "zh-Hans", "zh-Hant")
 
 _current: Lang | None = None
+# A web request's language, so concurrent requests in different languages don't share one global.
+_scoped: ContextVar[Lang | None] = ContextVar("futu_algo_lang", default=None)
 
 
 def parse_lang(value: str | None) -> Lang | None:
@@ -38,6 +43,9 @@ def detect() -> Lang:
 
 def current() -> Lang:
     global _current
+    scoped = _scoped.get()
+    if scoped is not None:
+        return scoped
     if _current is None:
         _current = detect()
     return _current
@@ -49,6 +57,16 @@ def set_lang(lang: Lang | str | None) -> Lang:
     if _current is None:
         _current = detect()
     return _current
+
+
+@contextmanager
+def using(lang: str | None) -> Iterator[Lang]:
+    chosen = parse_lang(lang) or current()
+    token = _scoped.set(chosen)
+    try:
+        yield chosen
+    finally:
+        _scoped.reset(token)
 
 
 def is_zh(lang: Lang | None = None) -> bool:
@@ -145,6 +163,26 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
     "strategy.boll": ("Bollinger bands", "布林带", "布林帶"),
     "strategy.donchian": ("Donchian breakout", "唐奇安通道突破", "唐奇安通道突破"),
     "strategy.formula": ("Formula", "自定义公式", "自定義公式"),
+    "param.boll.period": ("Period", "周期", "週期"),
+    "param.boll.width": ("Band width (σ)", "带宽（标准差倍数）", "帶寬（標準差倍數）"),
+    "param.donchian.entry": ("Breakout lookback", "突破回看", "突破回看"),
+    "param.donchian.exit": ("Exit lookback", "离场回看", "離場回看"),
+    "param.ema_ribbon.fast": ("Fast EMA", "快线", "快線"),
+    "param.ema_ribbon.slow": ("Slow EMA", "慢线", "慢線"),
+    "param.ema_ribbon.support": ("Support EMA", "支撑线", "支撐線"),
+    "param.kdj.n": ("RSV period", "RSV 周期", "RSV 週期"),
+    "param.kdj.m1": ("K smoothing", "K 平滑", "K 平滑"),
+    "param.kdj.m2": ("D smoothing", "D 平滑", "D 平滑"),
+    "param.kdj.over_buy": ("Overbought", "超买线", "超買線"),
+    "param.kdj.over_sell": ("Oversold", "超卖线", "超賣線"),
+    "param.ma_cross.short_window": ("Short MA", "短均线", "短均線"),
+    "param.ma_cross.long_window": ("Long MA", "长均线", "長均線"),
+    "param.macd.fast_period": ("Fast", "快线周期", "快線週期"),
+    "param.macd.slow_period": ("Slow", "慢线周期", "慢線週期"),
+    "param.macd.signal_period": ("Signal", "信号线周期", "信號線週期"),
+    "param.rsi.period": ("Period", "周期", "週期"),
+    "param.rsi.lower": ("Lower line", "下限", "下限"),
+    "param.rsi.upper": ("Upper line", "上限", "上限"),
     # ------------------------------------------------------------------ verify
     "verify.lot_unknown": (
         "{symbol}: board lot unknown (quote source unreachable); sized in single shares.",

@@ -1,356 +1,303 @@
-// Chart helpers around TradingView Lightweight Charts v5 (vendored, global `LightweightCharts`).
-// Chart times are epoch seconds of exchange-local wall time, so the library's UTC rendering
-// shows Hong Kong time directly.
+// The statement's marks, drawn as SVG in the page's own colours (CSS variables), so the
+// waterfall here reads exactly like the share image and the terminal.
 
-import { h, fmtPrice, fmtCompact, fmtChartTime, fmtPct, fmtInt, signCls, mount } from './core.js';
+import { svg, pctShort, s } from './ui.js';
 
-const LWC = () => window.LightweightCharts;
+const UNITS = [1, 0.8, 0.8, 0.8, 0.8, 1.45];
+const GAP = 18;
+const GAP_HOLD = 44;
 
-export function colors() {
-  const cs = getComputedStyle(document.documentElement);
-  const v = (name) => cs.getPropertyValue(name).trim();
-  return {
-    surface: v('--surface'), text: v('--text'), text2: v('--text-2'), text3: v('--text-3'),
-    grid: v('--chart-grid'), border: v('--border'), border2: v('--border-2'), crosshair: v('--chart-cross'),
-    up: v('--up'), down: v('--down'), accent: v('--accent'), surface3: v('--surface-3'),
-    series: [1, 2, 3, 4].map((i) => v(`--series-${i}`)),
-    font: v('--font') || getComputedStyle(document.body).fontFamily,
+export const narrow = () => matchMedia('(max-width: 640px)').matches;
+
+function textWidth(text, size) {
+  let w = 0;
+  for (const ch of text) w += /[\u2e80-\uffff]/.test(ch) ? size : size * 0.56;
+  return w;
+}
+
+function niceStep(span, target) {
+  const raw = span / Math.max(target, 1);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const n = raw / mag;
+  return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * mag;
+}
+
+/**
+ * steps: [{label, value, stamp?}] costs taken, positive numbers.
+ * fmt: how a figure is written; sub: optional second line under each label.
+ */
+export function waterfall({ gross, steps, net, hold, labels, fmt = pctShort, sub = null, width = 840, rows = false }) {
+  if (rows) return waterfallRows({ gross, steps, net, hold, labels, fmt, sub });
+  const levels = [0, gross];
+  let level = gross;
+  for (const st of steps) { level -= st.value; levels.push(level); }
+  const lo = Math.min(0, net, hold, ...levels);
+  const hi = Math.max(0, net, hold, ...levels);
+  const span = hi - lo || 1;
+
+  const labelLines = sub ? 2 : 1;
+  const top = 34;
+  const plot = 250;
+  const negRoom = lo < 0 ? 30 : 0;
+  const base = top + plot;
+  const height = base + negRoom + 22 + labelLines * 18 + 6;
+  const y = (v) => top + ((hi - v) / span) * (plot - (lo < 0 ? 0 : 0));
+  const unit = (width - GAP * 5 - GAP_HOLD) / (UNITS.reduce((a, b) => a + b, 0) + 1);
+  const xs = [];
+  let x = 0;
+  for (const u of UNITS) { xs.push([x, u * unit]); x += u * unit + GAP; }
+  xs.push([width - unit, unit]);
+
+  const g = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': labels.aria || '' });
+  const zero = y(0);
+  g.append(svg('line', { x1: 0, x2: xs[5][0] + xs[5][1], y1: zero, y2: zero, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
+  g.append(svg('line', { x1: xs[6][0], x2: width, y1: zero, y2: zero, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
+
+  const rect = (i, a, b, fill) => {
+    const [x0, w] = xs[i];
+    const y0 = Math.min(y(a), y(b));
+    const h = Math.max(Math.abs(y(a) - y(b)), 1.5);
+    g.append(svg('rect', { x: x0, y: y0, width: w, height: h, fill }));
   };
-}
+  const figure = (i, a, b, text, size, fill, weight = 600) => {
+    const [x0, w] = xs[i];
+    const rises = b >= a;
+    const yy = rises ? Math.min(y(a), y(b)) - 10 : Math.max(y(a), y(b)) + size + 4;
+    g.append(svg('text', {
+      x: x0 + w / 2, y: yy, 'text-anchor': 'middle', 'font-size': size, 'font-weight': weight, fill,
+    }, text));
+  };
+  const connector = (i, v) => {
+    const xa = xs[i][0] + xs[i][1];
+    const xb = xs[i + 1][0];
+    g.append(svg('line', { x1: xa, x2: xb, y1: y(v), y2: y(v), stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.7 }));
+  };
 
-export function alpha(color, a) {
-  // Accepts #rgb/#rrggbb; falls back to the input for anything else.
-  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color || '');
-  if (!m) return color;
-  let hex = m[1];
-  if (hex.length === 3) hex = hex.split('').map((c) => c + c).join('');
-  const n = parseInt(hex, 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
-}
-
-export function isIntraday(points) {
-  return (points || []).some((p) => p.time % 86400 !== 0);
-}
-
-export function precisionFor(values) {
-  let max = 0;
-  for (const v of values) if (Number.isFinite(v) && Math.abs(v) > max) max = Math.abs(v);
-  return max < 1 ? 4 : max < 10 ? 3 : 2;
-}
-
-export function makeChart(el, { intraday = false, height, panes = true } = {}) {
-  const c = colors();
-  const L = LWC();
-  const chart = L.createChart(el, {
-    autoSize: true,
-    height,
-    layout: {
-      background: { type: 'solid', color: c.surface },
-      textColor: c.text3,
-      fontFamily: c.font,
-      fontSize: 11,
-      attributionLogo: false,
-      panes: panes ? { separatorColor: c.border, separatorHoverColor: alpha(c.accent, 0.3), enableResize: true } : undefined,
-    },
-    grid: { vertLines: { visible: false }, horzLines: { color: c.grid, style: L.LineStyle.Solid } },
-    rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.08 } },
-    timeScale: { borderVisible: false, timeVisible: intraday, secondsVisible: false, rightOffset: 6, barSpacing: 7 },
-    crosshair: {
-      mode: L.CrosshairMode.Normal,
-      vertLine: { color: c.crosshair, width: 1, style: L.LineStyle.Dashed, labelBackgroundColor: c.border2 },
-      horzLine: { color: c.crosshair, width: 1, style: L.LineStyle.Dashed, labelBackgroundColor: c.border2 },
-    },
-    localization: { locale: 'en-US', dateFormat: 'yyyy-MM-dd' },
+  rect(0, 0, gross, 'var(--ghost)');
+  figure(0, 0, gross, fmt(gross), 17, 'var(--ink2)');
+  level = gross;
+  steps.forEach((st, k) => {
+    connector(k, level);
+    rect(k + 1, level, level - st.value, st.stamp ? 'var(--stamp)' : 'var(--taken)');
+    figure(k + 1, level, level - st.value, fmt(-st.value), 14, st.stamp ? 'var(--stamp)' : 'var(--ink2)', 500);
+    level -= st.value;
   });
-  return chart;
+  connector(4, level);
+  rect(5, 0, net, 'var(--ink)');
+  figure(5, 0, net, fmt(net), 26, 'var(--ink)', 700);
+  const dx = (xs[5][0] + xs[5][1] + xs[6][0]) / 2;
+  g.append(svg('line', { x1: dx, x2: dx, y1: top - 26, y2: base + negRoom, stroke: 'var(--ink3)', 'stroke-width': 1, 'stroke-dasharray': '1 4', 'stroke-linecap': 'round' }));
+  rect(6, 0, hold, 'var(--hold)');
+  figure(6, 0, hold, fmt(hold), 17, 'var(--ink2)');
+
+  const names = [labels.gross, ...steps.map((st) => st.label), labels.net, labels.hold];
+  const ly = base + negRoom + 26;
+  names.forEach((name, i) => {
+    const [x0, w] = xs[i];
+    const isNet = i === 5;
+    const stamp = i > 0 && i < 5 && steps[i - 1].stamp;
+    g.append(svg('text', {
+      class: 'lab', x: x0 + w / 2, y: ly, 'text-anchor': 'middle', 'font-size': 13,
+      'font-weight': isNet ? 600 : 400, fill: stamp ? 'var(--stamp)' : isNet ? 'var(--ink)' : 'var(--ink3)',
+    }, name));
+    if (sub && sub[i]) {
+      g.append(svg('text', {
+        x: x0 + w / 2, y: ly + 18, 'text-anchor': 'middle', 'font-size': 12, fill: 'var(--ink3)',
+      }, sub[i]));
+    }
+  });
+  return g;
 }
 
-function setStretch(chart, factors) {
-  const panes = chart.panes();
-  factors.forEach((f, i) => { if (panes[i]) panes[i].setStretchFactor(f); });
+/** The same statement as rows, for a phone: one line per step, read top to bottom. */
+function waterfallRows({ gross, steps, net, hold, labels, fmt, sub }) {
+  const W = 360;
+  const R = sub ? 42 : 30;
+  const SEP = 22;
+  const names = [labels.gross, ...steps.map((st) => st.label), labels.net, labels.hold];
+  const labelW = Math.ceil(Math.max(...names.map((n) => textWidth(n, 13)))) + 14;
+  const valueW = 74;
+  const bx0 = labelW;
+  const bx1 = W - valueW - 8;
+  const levels = [0, gross];
+  let level = gross;
+  for (const st of steps) { level -= st.value; levels.push(level); }
+  const lo = Math.min(0, net, hold, ...levels);
+  const hi = Math.max(0, net, hold, ...levels);
+  const x = (v) => bx0 + ((v - lo) / (hi - lo || 1)) * (bx1 - bx0);
+  const rowTop = (i) => 6 + i * R + (i === 6 ? SEP : 0);
+  const H = rowTop(6) + R + 2;
+  const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': labels.aria || '', class: 'rows' });
+  g.append(svg('line', { x1: x(0), x2: x(0), y1: 2, y2: rowTop(5) + 22, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
+  g.append(svg('line', { x1: x(0), x2: x(0), y1: rowTop(6) - 2, y2: rowTop(6) + 22, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
+  const sy = rowTop(6) - SEP / 2 - 4;
+  g.append(svg('line', { x1: 0, x2: W, y1: sy, y2: sy, stroke: 'var(--ink3)', 'stroke-width': 1, 'stroke-dasharray': '1 4', 'stroke-linecap': 'round' }));
+
+  const spans = [[0, gross]];
+  level = gross;
+  for (const st of steps) { spans.push([level, level - st.value]); level -= st.value; }
+  spans.push([0, net], [0, hold]);
+  const fills = ['var(--ghost)', ...steps.map((st) => (st.stamp ? 'var(--stamp)' : 'var(--taken)')), 'var(--ink)', 'var(--hold)'];
+  const values = [gross, ...steps.map((st) => -st.value), net, hold];
+  spans.forEach(([a, b], i) => {
+    const t = rowTop(i);
+    const isNet = i === 5;
+    const stamp = i > 0 && i < 5 && steps[i - 1].stamp;
+    const bh = isNet ? 16 : 12;
+    const by = t + 9 - bh / 2;
+    g.append(svg('rect', { x: Math.min(x(a), x(b)), y: by, width: Math.max(Math.abs(x(b) - x(a)), 1.5), height: bh, fill: fills[i] }));
+    if (i > 0 && i < 5) {
+      g.append(svg('line', { x1: x(a), x2: x(a), y1: rowTop(i - 1) + 15, y2: by, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.7 }));
+    }
+    if (i === 5) {
+      g.append(svg('line', { x1: x(level), x2: x(level), y1: rowTop(4) + 15, y2: by, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.7 }));
+    }
+    g.append(svg('text', {
+      class: 'lab', x: 0, y: t + 14, 'font-size': 13, 'font-weight': isNet ? 600 : 400,
+      fill: stamp ? 'var(--stamp)' : isNet ? 'var(--ink)' : 'var(--ink3)',
+    }, names[i]));
+    g.append(svg('text', {
+      x: W, y: t + 14 + (isNet ? 1 : 0), 'text-anchor': 'end', 'font-size': isNet ? 17 : 14,
+      'font-weight': isNet ? 700 : i === 0 || i === 6 ? 600 : 500,
+      fill: stamp ? 'var(--stamp)' : isNet ? 'var(--ink)' : 'var(--ink2)',
+    }, fmt(values[i])));
+    if (sub && sub[i]) {
+      g.append(svg('text', { x: W, y: t + 31, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink3)' }, sub[i]));
+    }
+  });
+  return g;
 }
 
-// --------------------------------------------------------------------------- candles
+/** Weekly account: after costs, before costs and just holding, with the gap costs took. */
+export function curves({ dates, net, gross, hold }, labels, readout, { small = false } = {}) {
+  const W = small ? 360 : 840;
+  const H = small ? 220 : 300;
+  const right = small ? 4 : 132;
+  const left = small ? 40 : 52;
+  const fs = small ? 11 : 12;
+  const pw = W - right - left;
+  const all = [...net, ...gross, ...hold];
+  let lo = Math.min(0, ...all);
+  let hi = Math.max(0, ...all);
+  const step = niceStep(hi - lo || 1, 4);
+  lo = Math.floor(lo / step) * step;
+  hi = Math.ceil(hi / step) * step;
+  const n = dates.length;
+  const x = (i) => left + (n > 1 ? (i / (n - 1)) * pw : 0);
+  const y = (v) => 12 + ((hi - v) / (hi - lo || 1)) * (H - 44);
+  const path = (vals) => vals.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
 
-/**
- * Candles (pane 0) + volume (pane 1) + indicator lines (price overlays on pane 0, "lower"
- * lines/histograms on pane 2) + fill markers. Returns {chart, setData(payload)}.
- * payload: {candles, lines, markers, symbol, name}
- */
-export function candleChart(el, payload, { onDispose } = {}) {
-  const c = colors();
-  const L = LWC();
-  const intraday = isIntraday(payload.candles);
-  const chart = makeChart(el, { intraday });
-  const prec = precisionFor(payload.candles.map((k) => k.close));
-  const priceFormat = { type: 'price', precision: prec, minMove: 1 / 10 ** prec };
-  const candle = chart.addSeries(L.CandlestickSeries, {
-    upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down,
-    wickUpColor: c.up, wickDownColor: c.down, priceFormat, priceLineVisible: true, priceLineStyle: 2, priceLineWidth: 1,
-  }, 0);
-  const volume = chart.addSeries(L.HistogramSeries, {
-    priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false,
-  }, 1);
-  volume.priceScale().applyOptions({ scaleMargins: { top: 0.15, bottom: 0 } });
-  const lineSeries = new Map();
-  let slot = 0;
-  const hasLower = (payload.lines || []).some((l) => l.pane !== 'price');
-  for (const line of payload.lines || []) {
-    const pane = line.pane === 'price' ? 0 : 2;
-    let s;
-    if (line.kind === 'histogram') {
-      s = chart.addSeries(L.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, title: '', priceFormat: { type: 'price', precision: 3, minMove: 0.001 } }, pane);
-    } else {
-      const color = c.series[slot++ % c.series.length];
-      s = chart.addSeries(L.LineSeries, {
-        color, lineWidth: 2, priceLineVisible: false, lastValueVisible: pane !== 0,
-        crosshairMarkerRadius: 3, priceFormat: pane === 0 ? priceFormat : { type: 'price', precision: 2, minMove: 0.01 },
-      }, pane);
-      s._color = color;
-    }
-    lineSeries.set(line.column, { series: s, spec: line });
+  const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': labels.aria || '' });
+  for (let v = lo; v <= hi + step / 2; v += step) {
+    const yy = y(v);
+    g.append(svg('line', {
+      x1: left, x2: left + pw, y1: yy, y2: yy, stroke: 'var(--ghost)', 'stroke-width': 1,
+      opacity: Math.abs(v) < step / 2 ? 1 : 0.55,
+    }));
+    g.append(svg('text', { x: 0, y: yy + 4, 'font-size': fs, fill: 'var(--ink3)' }, pctShort(v)));
   }
-  setStretch(chart, hasLower ? [5, 1, 1.7] : [5, 1.1]);
-  const markersApi = L.createSeriesMarkers(candle, []);
+  let lastYear = null;
+  const years = [];
+  dates.forEach((d, i) => {
+    const yr = d.slice(0, 4);
+    if (yr !== lastYear) { years.push([yr, i]); lastYear = yr; }
+  });
+  const every = years.length > (small ? 5 : 8) ? (small && years.length > 10 ? 3 : 2) : 1;
+  years.forEach(([yr, i], k) => {
+    if (k === 0 && i > 0) return;
+    if (k % every) return;
+    g.append(svg('text', { x: x(i), y: H - 6, 'text-anchor': k === 0 ? 'start' : 'middle', 'font-size': fs, fill: 'var(--ink3)' }, yr));
+  });
 
-  // Legend overlay (OHLC + indicator values at the crosshair).
-  const legend = h('div', { class: 'chart-legend' });
-  (el.parentElement || el).insertBefore(legend, el);
-  const narrow = el.clientWidth < 600;
-  let current = payload;
-  const byTime = new Map();
+  const band = `${path(gross)}${[...net].reverse().map((v, k) => `L${x(n - 1 - k).toFixed(1)},${y(v).toFixed(1)}`).join('')}Z`;
+  g.append(svg('path', { d: band, fill: 'var(--taken)', opacity: 0.22 }));
+  g.append(svg('path', { d: path(hold), fill: 'none', stroke: 'var(--hold)', 'stroke-width': 1.6, 'stroke-linejoin': 'round' }));
+  g.append(svg('path', { d: path(gross), fill: 'none', stroke: 'var(--taken)', 'stroke-width': 1.2, 'stroke-linejoin': 'round' }));
+  g.append(svg('path', { d: path(net), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
 
-  function renderLegend(time) {
-    const k = time != null ? byTime.get(time) : current.candles[current.candles.length - 1];
-    if (!k) { legend.replaceChildren(); return; }
-    const idx = current.candles.indexOf(k);
-    const prev = idx > 0 ? current.candles[idx - 1] : null;
-    const chg = prev ? k.close / prev.close - 1 : null;
-    const item = (label, value, cls) => h('span', { class: 'lg-item' }, h('span', { class: 'lg-k' }, label), h('span', { class: ['lg-v', cls] }, value));
-    const values = [];
-    for (const { series, spec } of lineSeries.values()) {
-      const d = series.data();
-      // binary search last point <= time
-      let lo = 0; let hi = d.length - 1; let found = null;
-      while (lo <= hi) { const mid = (lo + hi) >> 1; if (d[mid].time <= k.time) { found = d[mid]; lo = mid + 1; } else hi = mid - 1; }
-      if (found && found.time === k.time) values.push(h('span', { class: 'lg-item' }, h('span', { class: 'lg-swatch', style: { background: series._color || alpha(c.up, 0.6) } }), h('span', { class: 'lg-k' }, spec.label), h('span', { class: 'lg-v' }, fmtPrice(found.value, 2, spec.pane === 'price' ? prec : 2))));
-    }
-    mount(legend,
-      h('div', { class: 'lg-row' },
-        current.symbol ? h('span', { class: 'lg-title' }, current.symbol) : null,
-        h('span', { class: 'lg-time' }, fmtChartTime(k.time, intraday)),
-            item('O', fmtPrice(k.open, 2, prec)), item('H', fmtPrice(k.high, 2, prec)), item('L', fmtPrice(k.low, 2, prec)), item('C', fmtPrice(k.close, 2, prec), signCls(chg)),
-        chg != null ? h('span', { class: ['lg-v', signCls(chg)] }, fmtPct(chg)) : null,
-        item('Vol', fmtCompact(k.volume))),
-      values.length ? h('div', { class: 'lg-row' }, values) : null);
-  }
-  chart.subscribeCrosshairMove((param) => renderLegend(param.time ?? null));
-
-  function setData(p, { fit = false } = {}) {
-    current = p;
-    byTime.clear();
-    for (const k of p.candles) byTime.set(k.time, k);
-    candle.setData(p.candles.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
-    volume.setData(p.candles.map((k) => ({ time: k.time, value: k.volume ?? 0, color: alpha(k.close >= k.open ? c.up : c.down, 0.32) })));
-    for (const line of p.lines || []) {
-      const entry = lineSeries.get(line.column);
-      if (!entry) continue;
-      if (line.kind === 'histogram') {
-        entry.series.setData(line.data.map((d) => ({ time: d.time, value: d.value, color: alpha(d.value >= 0 ? c.up : c.down, 0.6) })));
-      } else entry.series.setData(line.data);
-    }
-    const valid = new Set(p.candles.map((k) => k.time));
-    const times = p.candles.map((k) => k.time);
-    const snap = (t) => {
-      if (valid.has(t)) return t;
-      // place on the bar that contains the fill (first bar time >= t), else the last bar
-      let lo = 0; let hi = times.length - 1; let ans = times[times.length - 1];
-      while (lo <= hi) { const mid = (lo + hi) >> 1; if (times[mid] >= t) { ans = times[mid]; hi = mid - 1; } else lo = mid + 1; }
-      return ans;
-    };
-    const marks = (p.markers || []).filter((m) => times.length && m.time >= times[0] - 86400).map((m) => {
-      const buy = String(m.side).toUpperCase() === 'BUY';
-      return {
-        time: snap(m.time), position: buy ? 'belowBar' : 'aboveBar', shape: buy ? 'arrowUp' : 'arrowDown',
-        color: buy ? c.up : c.down, text: p.markerText === false || narrow ? '' : `${buy ? 'B' : 'S'} ${fmtInt(m.quantity)}`, size: 1,
-      };
-    }).sort((a, b) => a.time - b.time);
-    markersApi.setMarkers(marks);
-    if (fit) chart.timeScale().fitContent();
-    renderLegend(null);
+  const ends = [
+    { text: `${labels.net} ${pctShort(net[n - 1])}`, v: net[n - 1], fill: 'var(--ink)', weight: 600 },
+    { text: `${labels.gross} ${pctShort(gross[n - 1])}`, v: gross[n - 1], fill: 'var(--ink3)', weight: 400 },
+    { text: `${labels.hold} ${pctShort(hold[n - 1])}`, v: hold[n - 1], fill: 'var(--ink3)', weight: 400 },
+  ].map((e) => ({ ...e, y: y(e.v) })).sort((a, b) => a.y - b.y);
+  for (let k = 1; k < ends.length; k++) ends[k].y = Math.max(ends[k].y, ends[k - 1].y + 18);
+  for (const e of small ? [] : ends) {
+    g.append(svg('text', { class: 'lab', x: left + pw + 12, y: e.y + 4, 'font-size': 13, 'font-weight': e.weight, fill: e.fill }, e.text));
   }
 
-  setData(payload, { fit: true });
-  const bars = payload.candles.length;
-  const show = Math.max(40, Math.min(160, Math.round(el.clientWidth / 7)));
-  if (bars > show) chart.timeScale().setVisibleLogicalRange({ from: bars - show, to: bars + 3 });
-  return { chart, setData, candle, dispose: () => { onDispose?.(); legend.remove(); chart.remove(); } };
-}
-
-// --------------------------------------------------------------------------- equity / drawdown
-
-/**
- * lines: [{name, data:[{time,value}], color, style, width}] on pane 0, optional drawdown
- * (fraction values) as a baseline area on pane 1. Legend with visibility toggles.
- */
-export function equityChart(el, { lines, drawdown, valueFormat = (v) => fmtCompact(v, 2), baseline, legend: showLegend = true } = {}) {
-  const c = colors();
-  const L = LWC();
-  const all = lines.flatMap((l) => l.data);
-  const chart = makeChart(el, { intraday: isIntraday(all) });
-  const fmt = { type: 'custom', formatter: valueFormat, minMove: 0.01 };
-  const series = [];
-  for (const [i, line] of lines.entries()) {
-    if (!line.data?.length) continue;
-    const color = line.color || c.series[i % c.series.length];
-    let s;
-    if (baseline != null && i === 0) {
-      s = chart.addSeries(L.BaselineSeries, {
-        baseValue: { type: 'price', price: baseline },
-        topLineColor: c.up, topFillColor1: alpha(c.up, 0.16), topFillColor2: alpha(c.up, 0.01),
-        bottomLineColor: c.down, bottomFillColor1: alpha(c.down, 0.01), bottomFillColor2: alpha(c.down, 0.16),
-        lineWidth: 2, priceFormat: fmt, priceLineVisible: true, priceLineStyle: 2, priceLineWidth: 1, priceLineColor: c.border2,
-      }, 0);
-    } else {
-      s = chart.addSeries(L.LineSeries, {
-        color, lineWidth: line.width || 2, lineStyle: line.style || 0,
-        priceFormat: fmt, priceLineVisible: false, lastValueVisible: i === 0, crosshairMarkerRadius: 3,
-      }, 0);
-    }
-    s.setData(line.data);
-    series.push({ s, line, color: baseline != null && i === 0 ? c.up : color });
-  }
-  let dd = null;
-  if (drawdown?.length) {
-    dd = chart.addSeries(L.BaselineSeries, {
-      baseValue: { type: 'price', price: 0 },
-      topLineColor: 'transparent', topFillColor1: 'transparent', topFillColor2: 'transparent',
-      bottomLineColor: alpha(c.down, 0.8), bottomFillColor1: alpha(c.down, 0.06), bottomFillColor2: alpha(c.down, 0.28),
-      lineWidth: 1, priceFormat: { type: 'custom', formatter: (v) => `${v.toFixed(1)}%`, minMove: 0.01 },
-      priceLineVisible: false, lastValueVisible: false,
-    }, 1);
-    dd.setData(drawdown.map((d) => ({ time: d.time, value: (d.value ?? 0) * 100 })));
-    setStretch(chart, [3, 1]);
-  }
-  chart.timeScale().fitContent();
-
-  const legend = h('div', { class: 'chart-legend chart-legend-interactive', hidden: !showLegend });
-  (el.parentElement || el).insertBefore(legend, el);
-  const valueEls = new Map();
-  mount(legend, h('div', { class: 'lg-row' }, series.map(({ s, line, color }) => {
-    const v = h('span', { class: 'lg-v' });
-    valueEls.set(s, v);
-    const b = h('button', {
-      type: 'button', class: 'lg-toggle', 'aria-pressed': 'true', title: `Show/hide ${line.name}`,
-      onclick: () => {
-        const on = b.getAttribute('aria-pressed') !== 'true';
-        b.setAttribute('aria-pressed', String(on));
-        s.applyOptions({ visible: on });
-      },
-    }, h('span', { class: ['lg-swatch', line.style ? 'lg-swatch-dashed' : ''], style: { background: line.style ? 'transparent' : color, borderColor: color } }), h('span', { class: 'lg-k' }, line.name), v);
-    return b;
-  }), dd ? h('span', { class: 'lg-item' }, h('span', { class: 'lg-swatch', style: { background: alpha(c.down, 0.5) } }), h('span', { class: 'lg-k' }, 'Drawdown'), h('span', { class: 'lg-v' })) : null));
-  const ddEl = dd ? legend.querySelector('.lg-item:last-child .lg-v') : null;
-  const update = (param) => {
-    for (const { s } of series) {
-      const d = param?.time != null ? param.seriesData.get(s) : s.data()[s.data().length - 1];
-      valueEls.get(s).textContent = d ? valueFormat(d.value) : '';
-    }
-    if (dd && ddEl) {
-      const d = param?.time != null ? param.seriesData.get(dd) : dd.data()[dd.data().length - 1];
-      ddEl.textContent = d ? `${d.value.toFixed(2)}%` : '';
-    }
+  const rule = svg('line', { y1: 12, y2: H - 32, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0 });
+  const dot = svg('circle', { r: 3.5, fill: 'var(--ink)', opacity: 0 });
+  g.append(rule, dot);
+  const hit = svg('rect', { x: left, y: 0, width: pw, height: H - 30, fill: 'transparent' });
+  const show = (ev) => {
+    const box = g.getBoundingClientRect();
+    const px = ((ev.clientX - box.left) / box.width) * W - left;
+    const i = Math.max(0, Math.min(n - 1, Math.round((px / pw) * (n - 1))));
+    rule.setAttribute('x1', x(i)); rule.setAttribute('x2', x(i)); rule.setAttribute('opacity', 0.6);
+    dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(net[i])); dot.setAttribute('opacity', 1);
+    readout(dates[i], net[i], gross[i], hold[i]);
   };
-  chart.subscribeCrosshairMove(update);
-  update(null);
-  return { chart, series, dd, dispose: () => { legend.remove(); chart.remove(); }, update };
+  hit.addEventListener('pointermove', show);
+  hit.addEventListener('pointerleave', () => { rule.setAttribute('opacity', 0); dot.setAttribute('opacity', 0); readout(null); });
+  g.append(hit);
+  return g;
 }
 
-// --------------------------------------------------------------------------- histogram (SVG)
-
-function niceStep(raw) {
-  const p = 10 ** Math.floor(Math.log10(raw));
-  const n = raw / p;
-  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+/** Each calendar year: the strategy after costs beside just holding. */
+export function years(rows, partial, { small = false } = {}) {
+  const W = small ? 360 : 840;
+  const H = small ? 190 : 210;
+  const fs = small ? 10 : 12;
+  const lo = Math.min(0, ...rows.flatMap((r) => [r.strategy, r.hold]));
+  const hi = Math.max(0, ...rows.flatMap((r) => [r.strategy, r.hold]));
+  const top = 22;
+  const plot = H - 64;
+  const y = (v) => top + ((hi - v) / (hi - lo || 1)) * plot;
+  const slot = W / rows.length;
+  const bw = Math.min(16, slot * (small ? 0.3 : 0.26));
+  const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img' });
+  g.append(svg('line', { x1: 0, x2: W, y1: y(0), y2: y(0), stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
+  rows.forEach((r, i) => {
+    const cx = slot * i + slot / 2;
+    const part = partial.includes(r.year);
+    const bar = (v, x0, fill) => {
+      const y0 = Math.min(y(0), y(v));
+      g.append(svg('rect', { x: x0, y: y0, width: bw, height: Math.max(Math.abs(y(v) - y(0)), 1), fill, opacity: part ? 0.42 : 1 }));
+    };
+    bar(r.strategy, cx - bw - 1.5, 'var(--ink)');
+    bar(r.hold, cx + 1.5, 'var(--hold)');
+    const up = r.strategy >= 0;
+    g.append(svg('text', {
+      x: cx - bw / 2 - 1.5, y: up ? y(r.strategy) - 6 : y(r.strategy) + 15, 'text-anchor': 'middle',
+      'font-size': fs, fill: part ? 'var(--ink3)' : 'var(--ink2)',
+    }, pctShort(r.strategy)));
+    const label = small && rows.length > 6 ? `’${String(r.year).slice(2)}` : String(r.year);
+    g.append(svg('text', { x: cx, y: H - 8, 'text-anchor': 'middle', 'font-size': fs + (small ? 1 : 0), fill: 'var(--ink3)' }, label));
+  });
+  return g;
 }
 
-/**
- * Distribution of values (fractions, e.g. trade returns) in bins aligned on zero; bars below
- * zero use the down colour, above the up colour. Hover shows the bin and its count.
- * Returns {dispose}. Redraws on resize.
- */
-export function histogram(el, values, { fmt = (v) => fmtPct(v, 1), height = 220, unit = 'trades' } = {}) {
-  const NS = 'http://www.w3.org/2000/svg';
-  const vals = values.filter((v) => Number.isFinite(v));
-  const tip = h('div', { class: 'viz-tip', hidden: true });
-  const host = h('div', { class: 'viz' });
-  el.replaceChildren(host, tip);
-  if (!vals.length) return { dispose() {} };
-  let lo = Math.min(...vals, 0); let hi = Math.max(...vals, 0);
-  if (lo === hi) { lo -= 0.01; hi += 0.01; }
-  const step = niceStep((hi - lo) / 16);
-  const start = Math.floor(lo / step) * step;
-  const nb = Math.max(1, Math.ceil((hi - start) / step + 1e-9));
-  const bins = Array.from({ length: nb }, (_, i) => ({ from: start + i * step, to: start + (i + 1) * step, n: 0 }));
-  for (const v of vals) bins[Math.min(nb - 1, Math.floor((v - start) / step + 1e-9))].n += 1;
-  const maxN = Math.max(...bins.map((b) => b.n));
-  const yStep = Math.max(1, niceStep(maxN / 4));
-  const yMax = Math.ceil(maxN / yStep) * yStep;
-
-  function draw() {
-    const W = Math.max(240, host.clientWidth || el.clientWidth || 480);
-    const H = height;
-    const m = { l: 34, r: 8, t: 10, b: 24 };
-    const pw = W - m.l - m.r; const ph = H - m.t - m.b;
-    const slot = pw / nb;
-    const bw = Math.min(24, Math.max(2, slot - 2));
-    const x = (i) => m.l + i * slot + (slot - bw) / 2;
-    const y = (n) => m.t + ph - (n / yMax) * ph;
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    svg.setAttribute('height', H);
-    svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', `Distribution of ${vals.length} ${unit}`);
-    const mk = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
-    for (let n = 0; n <= yMax; n += yStep) {
-      mk('line', { x1: m.l, x2: W - m.r, y1: y(n), y2: y(n), class: n === 0 ? 'viz-base' : 'viz-grid' });
-      mk('text', { x: m.l - 8, y: y(n) + 3.5, 'text-anchor': 'end', class: 'viz-axis' }, String(n));
-    }
-    const every = Math.max(1, Math.ceil(nb / Math.max(2, Math.floor(pw / 64))));
-    for (let i = 0; i <= nb; i++) {
-      const edge = start + i * step;
-      if (Math.abs(edge) > 1e-12 && i % every !== 0) continue;
-      mk('text', { x: m.l + i * slot, y: H - 6, 'text-anchor': 'middle', class: 'viz-axis' }, fmt(Math.abs(edge) < 1e-12 ? 0 : edge));
-    }
-    const css = getComputedStyle(document.documentElement);
-    const up = css.getPropertyValue('--up').trim(); const down = css.getPropertyValue('--down').trim();
-    bins.forEach((b, i) => {
-      const mid = (b.from + b.to) / 2;
-      const hit = mk('rect', { x: m.l + i * slot, y: m.t, width: slot, height: ph, class: 'viz-hit' });
-      let bar = null;
-      if (b.n) {
-        const top = y(b.n); const bh = m.t + ph - top; const r = Math.min(4, bw / 2, bh);
-        bar = mk('path', {
-          d: `M${x(i)},${m.t + ph} V${top + r} Q${x(i)},${top} ${x(i) + r},${top} H${x(i) + bw - r} Q${x(i) + bw},${top} ${x(i) + bw},${top + r} V${m.t + ph} Z`,
-          fill: mid < 0 ? down : up, class: 'viz-bar',
-        });
-      }
-      const show = () => {
-        bar?.classList.add('hover');
-        mount(tip, h('b', {}, `${b.n} ${unit}`), h('div', {}, `${fmt(b.from)} to ${fmt(b.to)}`));
-        tip.hidden = false;
-        tip.style.left = `${m.l + (i + 0.5) * slot}px`;
-        tip.style.top = `${b.n ? y(b.n) : m.t + ph}px`;
-      };
-      const hide = () => { bar?.classList.remove('hover'); tip.hidden = true; };
-      hit.addEventListener('mouseenter', show);
-      hit.addEventListener('mouseleave', hide);
-    });
-    host.replaceChildren(svg);
-  }
-  draw();
-  let last = host.clientWidth;
-  const ro = new ResizeObserver(() => { if (Math.abs(host.clientWidth - last) > 4) { last = host.clientWidth; draw(); } });
-  ro.observe(host);
-  return { dispose() { ro.disconnect(); } };
+/** One row's marks in the multi-stock ranking, on a scale shared by every row. */
+export function minibar(row, lo, hi) {
+  const W = 300;
+  const x = (v) => ((v - lo) / (hi - lo || 1)) * W;
+  const g = svg('svg', { viewBox: `0 0 ${W} 14`, preserveAspectRatio: 'none' });
+  const span = (a, b, yy, h, fill) => g.append(svg('rect', { x: Math.min(x(a), x(b)), y: yy, width: Math.max(Math.abs(x(b) - x(a)), 1), height: h, fill }));
+  g.append(svg('line', { x1: x(0), x2: x(0), y1: -3, y2: 17, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
+  span(0, row.gross, 0, 14, 'var(--ghost)');
+  span(0, row.net, 4, 6, 'var(--ink)');
+  g.append(svg('rect', { x: x(row.hold) - 1, y: -2, width: 2, height: 18, fill: 'var(--ink3)' }));
+  return g;
 }
+
+export function costSteps(costs, L) {
+  const other = Math.max((costs.statutory || 0) - (costs.stamp_duty || 0), 0);
+  return [
+    { key: 'stamp', label: L.stamp, value: costs.stamp_duty || 0, stamp: true },
+    { key: 'other', label: L.other, value: other },
+    { key: 'broker', label: L.broker, value: costs.broker || 0 },
+    { key: 'slippage', label: L.slippage, value: costs.slippage || 0 },
+  ];
+}
+
+export const holdNote = () => s('v.partial');

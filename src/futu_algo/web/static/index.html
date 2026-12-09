@@ -1,54 +1,33 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-Hans" data-theme="paper">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark light">
+  <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
-  <title>futu_algo</title>
+  <title>futu-algo</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/static/fonts/GeistMono-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/futu-algo-Figures-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/app.css">
-  <script src="/static/js/boot.js"></script>
-  <script src="/static/vendor/lightweight-charts.standalone.production.js" defer></script>
-  <script type="module" src="/static/app.js"></script>
+  <script type="module" src="/static/js/app.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#view">Skip to content</a>
-  <div class="app">
-    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
-      <div class="brand">
-        <img class="brand-mark" src="/static/favicon.svg" alt="" width="26" height="26">
-        <span class="brand-name">futu<span>_</span>algo</span>
-        <span class="brand-tag">HK</span>
+  <header class="top">
+    <a class="mark" href="#/verify">futu-algo</a>
+    <nav class="views" aria-label="Views">
+      <a href="#/verify" data-view="verify"></a>
+      <a href="#/run" data-view="run"></a>
+    </nav>
+    <div class="prefs">
+      <div class="langs" role="group">
+        <button type="button" data-lang="zh-Hans">简</button>
+        <button type="button" data-lang="zh-Hant">繁</button>
+        <button type="button" data-lang="en">EN</button>
       </div>
-      <button class="side-search" id="side-search" type="button" aria-label="Search pages, symbols and actions">
-        <span>Search…</span>
-      </button>
-      <nav class="nav" id="nav"></nav>
-      <div class="sidebar-foot">
-        <div class="engine-card" id="engine-card"></div>
-        <div class="foot-line">
-          <span class="conn" id="conn" title="Live event stream"><span class="dot" aria-hidden="true"></span><span class="conn-text">Connecting…</span></span>
-          <span class="version mono" id="version"></span>
-        </div>
-      </div>
-    </aside>
-    <div class="nav-scrim" id="nav-scrim" hidden></div>
-    <div class="main">
-      <header class="topbar">
-        <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"></button>
-        <div class="crumbs" id="crumbs"></div>
-        <div class="topbar-right" id="topbar-right"></div>
-      </header>
-      <div id="banners"></div>
-      <main id="view" class="view" tabindex="-1"></main>
+      <button type="button" class="theme" id="theme"></button>
     </div>
-  </div>
-  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
-  <noscript><p style="padding:24px">The futu_algo console needs JavaScript.</p></noscript>
+  </header>
+  <main id="view" tabindex="-1"></main>
+  <noscript><p class="noscript">futu-algo needs JavaScript.</p></noscript>
 </body>
 </html>
