@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hans" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>港股策略榜 · futu-algo</title>
+  <meta name="description" content="每个策略都在恒指成分股上（按当时的名单）扣完印花税、佣金和滑点后验证，和拿着不动放在一起比。">
+  <meta property="og:title" content="港股策略榜">
+  <meta property="og:description" content="扣完港股的印花税、佣金和滑点，还有几个策略跑赢拿着不动。">
+  <meta property="og:image" content="https://billpwchan.github.io/futu_algo/static/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="static/fonts/futu-algo-Figures-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="static/app.css">
+  <link rel="stylesheet" href="static/site.css">
+  <script type="module" src="static/board.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="mark" href="./">futu-algo</a>
+    <nav class="views" aria-label="Pages">
+      <a href="./" data-view="board"></a>
+      <a href="bill/" data-view="bill"></a>
+    </nav>
+    <div class="prefs">
+      <div class="langs" role="group">
+        <button type="button" data-lang="zh-Hans">简</button>
+        <button type="button" data-lang="zh-Hant">繁</button>
+        <button type="button" data-lang="en">EN</button>
+      </div>
+      <button type="button" class="theme" id="theme"></button>
+      <a class="code" href="https://github.com/billpwchan/futu_algo">GitHub</a>
+    </div>
+  </header>
+  <main id="view" class="page" tabindex="-1"></main>
+  <noscript><p class="noscript">这个页面需要 JavaScript。榜单也在 <a href="https://github.com/billpwchan/futu_algo/tree/master/board">GitHub</a> 上。</p></noscript>
+</body>
+</html>

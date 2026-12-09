@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hans" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>港股交易账单 · futu-algo</title>
+  <meta name="description" content="把富途导出的成交记录放进来，看一年的港股交易交了多少印花税、交易所收费和券商收费。文件只在浏览器里计算，不上传。">
+  <meta property="og:title" content="港股交易账单">
+  <meta property="og:description" content="一年的港股交易交了多少印花税、交易所收费和券商收费。文件只在浏览器里计算。">
+  <meta property="og:image" content="https://billpwchan.github.io/futu_algo/static/og-bill.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../static/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="../static/fonts/futu-algo-Figures-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../static/app.css">
+  <link rel="stylesheet" href="../static/site.css">
+  <script type="module" src="../static/bill.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="mark" href="../">futu-algo</a>
+    <nav class="views" aria-label="Pages">
+      <a href="../" data-view="board"></a>
+      <a href="./" data-view="bill"></a>
+    </nav>
+    <div class="prefs">
+      <div class="langs" role="group">
+        <button type="button" data-lang="zh-Hans">简</button>
+        <button type="button" data-lang="zh-Hant">繁</button>
+        <button type="button" data-lang="en">EN</button>
+      </div>
+      <button type="button" class="theme" id="theme"></button>
+      <a class="code" href="https://github.com/billpwchan/futu_algo">GitHub</a>
+    </div>
+  </header>
+  <main id="view" class="page" tabindex="-1"></main>
+  <noscript><p class="noscript">这个页面需要 JavaScript：文件在你的浏览器里计算。</p></noscript>
+</body>
+</html>

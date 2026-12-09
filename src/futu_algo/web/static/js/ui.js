@@ -179,8 +179,9 @@ export function pct(x, digits = 1) {
 export function pctShort(x) {
   const v = x * 100;
   const a = Math.abs(v);
-  const text = a >= 10 || a === 0 ? a.toFixed(0) : a.toFixed(1).replace(/\.0$/, '');
-  if (text === '0') return '0%';
+  // A small cost still shows as one: -0.04%, not 0%.
+  const text = a >= 10 ? a.toFixed(0) : a >= 0.1 ? a.toFixed(1).replace(/\.0$/, '') : a.toFixed(2);
+  if (Number(text) === 0) return '0%';
   return `${v < 0 ? MINUS : '+'}${text}%`;
 }
 

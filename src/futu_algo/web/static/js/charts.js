@@ -3,7 +3,6 @@
 
 import { svg, pctShort, s } from './ui.js';
 
-const UNITS = [1, 0.8, 0.8, 0.8, 0.8, 1.45];
 const GAP = 18;
 const GAP_HOLD = 44;
 
@@ -31,8 +30,8 @@ export function waterfall({ gross, steps, net, hold, labels, fmt = pctShort, sub
   const levels = [0, gross];
   let level = gross;
   for (const st of steps) { level -= st.value; levels.push(level); }
-  const lo = Math.min(0, net, hold, ...levels);
-  const hi = Math.max(0, net, hold, ...levels);
+  const lo = Math.min(0, net, hold ?? 0, ...levels);
+  const hi = Math.max(0, net, hold ?? 0, ...levels);
   const span = hi - lo || 1;
 
   const labelLines = sub ? 2 : 1;
@@ -42,16 +41,20 @@ export function waterfall({ gross, steps, net, hold, labels, fmt = pctShort, sub
   const base = top + plot;
   const height = base + negRoom + 22 + labelLines * 18 + 6;
   const y = (v) => top + ((hi - v) / span) * (plot - (lo < 0 ? 0 : 0));
-  const unit = (width - GAP * 5 - GAP_HOLD) / (UNITS.reduce((a, b) => a + b, 0) + 1);
+  // Columns: before costs, one per cost, after costs (widest), then holding apart on the right.
+  const units = [1, ...steps.map(() => 0.8), 1.45];
+  const N = steps.length + 1;
+  const withHold = hold != null;
+  const unit = (width - GAP * N - (withHold ? GAP_HOLD : 0)) / (units.reduce((a, b) => a + b, 0) + (withHold ? 1 : 0));
   const xs = [];
   let x = 0;
-  for (const u of UNITS) { xs.push([x, u * unit]); x += u * unit + GAP; }
-  xs.push([width - unit, unit]);
+  for (const u of units) { xs.push([x, u * unit]); x += u * unit + GAP; }
+  if (withHold) xs.push([width - unit, unit]);
 
   const g = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': labels.aria || '' });
   const zero = y(0);
-  g.append(svg('line', { x1: 0, x2: xs[5][0] + xs[5][1], y1: zero, y2: zero, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
-  g.append(svg('line', { x1: xs[6][0], x2: width, y1: zero, y2: zero, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
+  g.append(svg('line', { x1: 0, x2: xs[N][0] + xs[N][1], y1: zero, y2: zero, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
+  if (withHold) g.append(svg('line', { x1: xs[N + 1][0], x2: width, y1: zero, y2: zero, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
 
   const rect = (i, a, b, fill) => {
     const [x0, w] = xs[i];
@@ -82,20 +85,22 @@ export function waterfall({ gross, steps, net, hold, labels, fmt = pctShort, sub
     figure(k + 1, level, level - st.value, fmt(-st.value), 14, st.stamp ? 'var(--stamp)' : 'var(--ink2)', 500);
     level -= st.value;
   });
-  connector(4, level);
-  rect(5, 0, net, 'var(--ink)');
-  figure(5, 0, net, fmt(net), 26, 'var(--ink)', 700);
-  const dx = (xs[5][0] + xs[5][1] + xs[6][0]) / 2;
-  g.append(svg('line', { x1: dx, x2: dx, y1: top - 26, y2: base + negRoom, stroke: 'var(--ink3)', 'stroke-width': 1, 'stroke-dasharray': '1 4', 'stroke-linecap': 'round' }));
-  rect(6, 0, hold, 'var(--hold)');
-  figure(6, 0, hold, fmt(hold), 17, 'var(--ink2)');
+  connector(N - 1, level);
+  rect(N, 0, net, 'var(--ink)');
+  figure(N, 0, net, fmt(net), 26, 'var(--ink)', 700);
+  if (withHold) {
+    const dx = (xs[N][0] + xs[N][1] + xs[N + 1][0]) / 2;
+    g.append(svg('line', { x1: dx, x2: dx, y1: top - 26, y2: base + negRoom, stroke: 'var(--ink3)', 'stroke-width': 1, 'stroke-dasharray': '1 4', 'stroke-linecap': 'round' }));
+    rect(N + 1, 0, hold, 'var(--hold)');
+    figure(N + 1, 0, hold, fmt(hold), 17, 'var(--ink2)');
+  }
 
-  const names = [labels.gross, ...steps.map((st) => st.label), labels.net, labels.hold];
+  const names = [labels.gross, ...steps.map((st) => st.label), labels.net, ...(withHold ? [labels.hold] : [])];
   const ly = base + negRoom + 26;
   names.forEach((name, i) => {
     const [x0, w] = xs[i];
-    const isNet = i === 5;
-    const stamp = i > 0 && i < 5 && steps[i - 1].stamp;
+    const isNet = i === N;
+    const stamp = i > 0 && i < N && steps[i - 1].stamp;
     g.append(svg('text', {
       class: 'lab', x: x0 + w / 2, y: ly, 'text-anchor': 'middle', 'font-size': 13,
       'font-weight': isNet ? 600 : 400, fill: stamp ? 'var(--stamp)' : isNet ? 'var(--ink)' : 'var(--ink3)',
@@ -114,43 +119,49 @@ function waterfallRows({ gross, steps, net, hold, labels, fmt, sub }) {
   const W = 360;
   const R = sub ? 42 : 30;
   const SEP = 22;
-  const names = [labels.gross, ...steps.map((st) => st.label), labels.net, labels.hold];
+  const N = steps.length + 1;
+  const withHold = hold != null;
+  const names = [labels.gross, ...steps.map((st) => st.label), labels.net, ...(withHold ? [labels.hold] : [])];
   const labelW = Math.ceil(Math.max(...names.map((n) => textWidth(n, 13)))) + 14;
-  const valueW = 74;
+  const shown = [gross, ...steps.map((st) => -st.value), net, ...(withHold ? [hold] : [])];
+  const valueW = Math.max(74, ...shown.map((v, i) => Math.ceil(textWidth(fmt(v), i === N ? 17 : 14) * 0.9) + 10));
   const bx0 = labelW;
   const bx1 = W - valueW - 8;
   const levels = [0, gross];
   let level = gross;
   for (const st of steps) { level -= st.value; levels.push(level); }
-  const lo = Math.min(0, net, hold, ...levels);
-  const hi = Math.max(0, net, hold, ...levels);
+  const lo = Math.min(0, net, hold ?? 0, ...levels);
+  const hi = Math.max(0, net, hold ?? 0, ...levels);
   const x = (v) => bx0 + ((v - lo) / (hi - lo || 1)) * (bx1 - bx0);
-  const rowTop = (i) => 6 + i * R + (i === 6 ? SEP : 0);
-  const H = rowTop(6) + R + 2;
+  const rowTop = (i) => 6 + i * R + (i === N + 1 ? SEP : 0);
+  const H = rowTop(withHold ? N + 1 : N) + R + 2;
   const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': labels.aria || '', class: 'rows' });
-  g.append(svg('line', { x1: x(0), x2: x(0), y1: 2, y2: rowTop(5) + 22, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
-  g.append(svg('line', { x1: x(0), x2: x(0), y1: rowTop(6) - 2, y2: rowTop(6) + 22, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
-  const sy = rowTop(6) - SEP / 2 - 4;
-  g.append(svg('line', { x1: 0, x2: W, y1: sy, y2: sy, stroke: 'var(--ink3)', 'stroke-width': 1, 'stroke-dasharray': '1 4', 'stroke-linecap': 'round' }));
+  g.append(svg('line', { x1: x(0), x2: x(0), y1: 2, y2: rowTop(N) + 22, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
+  if (withHold) {
+    g.append(svg('line', { x1: x(0), x2: x(0), y1: rowTop(N + 1) - 2, y2: rowTop(N + 1) + 22, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.6 }));
+    const sy = rowTop(N + 1) - SEP / 2 - 4;
+    g.append(svg('line', { x1: 0, x2: W, y1: sy, y2: sy, stroke: 'var(--ink3)', 'stroke-width': 1, 'stroke-dasharray': '1 4', 'stroke-linecap': 'round' }));
+  }
 
   const spans = [[0, gross]];
   level = gross;
   for (const st of steps) { spans.push([level, level - st.value]); level -= st.value; }
-  spans.push([0, net], [0, hold]);
+  spans.push([0, net]);
+  if (withHold) spans.push([0, hold]);
   const fills = ['var(--ghost)', ...steps.map((st) => (st.stamp ? 'var(--stamp)' : 'var(--taken)')), 'var(--ink)', 'var(--hold)'];
   const values = [gross, ...steps.map((st) => -st.value), net, hold];
   spans.forEach(([a, b], i) => {
     const t = rowTop(i);
-    const isNet = i === 5;
-    const stamp = i > 0 && i < 5 && steps[i - 1].stamp;
+    const isNet = i === N;
+    const stamp = i > 0 && i < N && steps[i - 1].stamp;
     const bh = isNet ? 16 : 12;
     const by = t + 9 - bh / 2;
     g.append(svg('rect', { x: Math.min(x(a), x(b)), y: by, width: Math.max(Math.abs(x(b) - x(a)), 1.5), height: bh, fill: fills[i] }));
-    if (i > 0 && i < 5) {
+    if (i > 0 && i < N) {
       g.append(svg('line', { x1: x(a), x2: x(a), y1: rowTop(i - 1) + 15, y2: by, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.7 }));
     }
-    if (i === 5) {
-      g.append(svg('line', { x1: x(level), x2: x(level), y1: rowTop(4) + 15, y2: by, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.7 }));
+    if (i === N) {
+      g.append(svg('line', { x1: x(level), x2: x(level), y1: rowTop(N - 1) + 15, y2: by, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0.7 }));
     }
     g.append(svg('text', {
       class: 'lab', x: 0, y: t + 14, 'font-size': 13, 'font-weight': isNet ? 600 : 400,
@@ -158,7 +169,7 @@ function waterfallRows({ gross, steps, net, hold, labels, fmt, sub }) {
     }, names[i]));
     g.append(svg('text', {
       x: W, y: t + 14 + (isNet ? 1 : 0), 'text-anchor': 'end', 'font-size': isNet ? 17 : 14,
-      'font-weight': isNet ? 700 : i === 0 || i === 6 ? 600 : 500,
+      'font-weight': isNet ? 700 : i === 0 || i === N + 1 ? 600 : 500,
       fill: stamp ? 'var(--stamp)' : isNet ? 'var(--ink)' : 'var(--ink2)',
     }, fmt(values[i])));
     if (sub && sub[i]) {

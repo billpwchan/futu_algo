@@ -39,3 +39,6 @@ FutuOpenD.xml
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Site build output
+/_site/
