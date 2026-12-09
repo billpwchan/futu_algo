@@ -305,7 +305,7 @@ function statement(result, row, view, { withStrategy }) {
   const acts = h('div', { class: 'acts' },
     h('button', {
       type: 'button',
-      onclick: () => download(`/api/verify/${result.id}/card.png?symbol=${encodeURIComponent(row.symbol)}&theme=${theme}&lang=${lang}`, `${sv.code}.png`),
+      onclick: () => saveCard(row.symbol, sv.code),
     }, theme === 'ink' ? s('v.card_dark') : s('v.card')),
     withStrategy ? copyButton() : null,
     withStrategy ? runLink() : null,
@@ -354,6 +354,18 @@ function statement(result, row, view, { withStrategy }) {
   parts.push(more);
   if (state.detail) parts.push(h('div', { class: 'block', style: 'margin-top:28px' }, ticketRow(row, ticket), facts(sv.details)));
   return parts;
+}
+
+async function saveCard(symbol, code) {
+  const path = () => `/api/verify/${state.result.id}/card.png?symbol=${encodeURIComponent(symbol)}&theme=${document.documentElement.dataset.theme}&lang=${lang}`;
+  try {
+    await download(path(), `${code}.png`);
+  } catch (err) {
+    // Results live in the server's memory; after a restart, verify again and save that.
+    if (!(err instanceof ApiError && err.status === 404)) throw err;
+    await run();
+    if (state.result && !state.error) await download(path(), `${code}.png`);
+  }
 }
 
 function key(cls, text) {

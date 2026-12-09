@@ -120,6 +120,21 @@ def test_verify_from_the_slip_and_switch_language(console, browser):
     ctx.close()
 
 
+def test_errors_sit_where_they_can_be_fixed(console, browser):
+    ctx, page, errors = _open(browser, f"{console}/#/verify")
+    page.wait_for_selector(".hero .figure", timeout=60_000)
+    stocks = page.get_by_label("Stocks")
+    stocks.fill("")
+    page.get_by_role("button", name="Verify").click()
+    playwright_api.expect(page.locator(".slip [role=alert]")).to_have_text("Add at least one stock.")
+    assert page.evaluate("document.activeElement.name") == "codes"
+    assert page.locator(".sheet-error").count() == 0  # the statement stays as it was
+    stocks.fill("12x")
+    playwright_api.expect(page.locator(".slip [role=alert]")).to_have_count(0)
+    assert not errors, errors
+    ctx.close()
+
+
 def test_run_shows_the_demo_statement(console, browser):
     ctx, page, errors = _open(browser, f"{console}/#/run")
     page.wait_for_selector(".state", timeout=60_000)
