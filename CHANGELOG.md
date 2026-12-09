@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.1 (2026-12)
+
+- The PyPI page shows the README's images, and its links lead to the files in the repository
+  instead of to missing pages on pypi.org.
+
 ## 3.0.0 (2026-12)
 
 futu_algo now starts from one question: what does a strategy keep on Hong Kong stocks after

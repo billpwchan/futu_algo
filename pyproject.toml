@@ -1,12 +1,12 @@
 [build-system]
-requires = ["hatchling>=1.24"]
+requires = ["hatchling>=1.24", "hatch-fancy-pypi-readme>=25.1"]
 build-backend = "hatchling.build"
 
 [project]
 name = "futu-algo"
-version = "3.0.0"
+version = "3.0.1"
 description = "See what a trading strategy keeps on Hong Kong stocks after stamp duty, fees and slippage, beside just holding. TDX formulas, the Hang Seng Index as it was, and paper trading on Futu OpenAPI."
-readme = "README.md"
+dynamic = ["readme"]
 license = "Apache-2.0"
 authors = [{ name = "Bill Chan", email = "billpwchan@hotmail.com" }]
 requires-python = ">=3.11"
@@ -60,6 +60,21 @@ Homepage = "https://billpwchan.github.io/futu_algo/"
 Source = "https://github.com/billpwchan/futu_algo"
 Changelog = "https://github.com/billpwchan/futu_algo/blob/master/CHANGELOG.md"
 Issues = "https://github.com/billpwchan/futu_algo/issues"
+
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+# PyPI shows the README away from the repository, so its images and relative links point back to it.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(\]\(|src=")(docs/images/[^)"]+)'
+replacement = '\1https://raw.githubusercontent.com/billpwchan/futu_algo/master/\2'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#|mailto:)([^)\s]+)\)'
+replacement = '](https://github.com/billpwchan/futu_algo/blob/master/\1)'
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/futu_algo"]
