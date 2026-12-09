@@ -135,3 +135,51 @@ def test_source_caches_and_falls_back(monkeypatch: pytest.MonkeyPatch, tmp_path:
 )
 def test_user_symbol(text: str, symbol: str) -> None:
     assert user_symbol(text) == symbol
+
+
+def _hkex_xlsx(rows: list[tuple[str, str, str, str, str]], title: str) -> bytes:
+    import io
+
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.append([title])
+    ws.append(["Updated as at 09/12/2026"])
+    ws.append(["Stock Code", "Name of Securities", "Category", "Sub-Category", "Board Lot", "ISIN"])
+    for r in rows:
+        ws.append([*r, "X"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_board_lots_and_names_come_from_hkex(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    en = _hkex_xlsx(
+        [("00700", "TENCENT", "Equity", "Equity Securities (Main Board)", "100"),
+         ("02800", "TRACKER FUND", "Exchange Traded Products", "Exchange Traded Funds", "500"),
+         ("12345", "XX#TENCTRC2701A", "Callable Bull/Bear Contracts", "CBBC", "10,000")],
+        "List of Securities",
+    )
+    hant = _hkex_xlsx([("00700", "騰訊控股", "股本", "股本證券(主板)", "100")], "證券名單")
+
+    def fake_get(url: str, **kw: object) -> bytes:
+        if "ListOfSecurities.xlsx" in url:
+            return en
+        if "ListOfSecurities_c.xlsx" in url:
+            return hant
+        raise public.DataError("offline")
+
+    monkeypatch.setattr(public, "_get", fake_get)
+    src = PublicSource(tmp_path)
+    info = src.info(["HK.00700", "HK.02800", "HK.12345", "US.AAPL"])
+    assert info["HK.00700"].lot_size == 100 and info["HK.00700"].name("zh-Hant") == "騰訊控股"
+    assert info["HK.00700"].name("en") == "TENCENT"
+    assert info["HK.02800"].security_type == "ETF" and info["HK.02800"].lot_size == 500
+    assert "HK.12345" not in info
+    assert info["US.AAPL"].lot_size == 1
+    # Cached for the day: no network on the second call.
+    monkeypatch.setattr(public, "_get", lambda url, **kw: (_ for _ in ()).throw(AssertionError(url)))
+    src.offline = True
+    assert src.info(["HK.00700"])["HK.00700"].lot_size == 100

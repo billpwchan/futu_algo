@@ -17,6 +17,7 @@ by them, so returns computed on it drift. It is affine between two corporate act
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 import time
@@ -24,7 +25,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -316,13 +317,63 @@ def yahoo_daily(market: str, code: str, start: date, end: date) -> pd.DataFrame:
 class SecurityInfo:
     symbol: str
     lot_size: int
-    name: str
-    name_en: str
-    security_type: str
+    name_en: str = ""
+    name_hant: str = ""
+    name_hans: str = ""
+    security_type: str = "STOCK"
+
+    def name(self, lang: str) -> str:
+        order = {
+            "zh-Hant": (self.name_hant, self.name_hans, self.name_en),
+            "zh-Hans": (self.name_hans, self.name_hant, self.name_en),
+        }.get(lang, (self.name_en, self.name_hant, self.name_hans))
+        return next((n for n in order if n), "")
+
+
+HKEX_LISTS = (
+    "https://www.hkex.com.hk/eng/services/trading/securities/securitieslists/ListOfSecurities.xlsx",
+    "https://www.hkex.com.hk/chi/services/trading/securities/securitieslists/ListOfSecurities_c.xlsx",
+)
+
+
+# Warrants, CBBCs and bonds make up most of the list and are not what anyone verifies here.
+KEPT_CATEGORIES = frozenset({"Equity", "Exchange Traded Products", "Real Estate Investment Trusts"})
+
+
+def _read_hkex(content: bytes) -> pd.DataFrame:
+    # Columns by position, the same in both languages: code, name, category, sub-category, lot.
+    frame = pd.read_excel(io.BytesIO(content), header=2, dtype=str, engine="openpyxl")
+    frame = frame.iloc[:, :5]
+    frame.columns = ["code", "name", "category", "sub", "lot"]
+    return frame.dropna(subset=["code", "lot"])
+
+
+def hkex_securities() -> dict[str, SecurityInfo]:
+    """Every security listed on HKEX today, from the exchange's own list (about 1.4 MB each)."""
+    en = _read_hkex(_get(HKEX_LISTS[0], timeout=60))
+    hant: dict[str, str] = {}
+    try:
+        cn = _read_hkex(_get(HKEX_LISTS[1], timeout=60))
+        hant = {str(c).strip().zfill(5): str(n) for c, n in zip(cn["code"], cn["name"], strict=True)}
+    except DataError:
+        pass
+    out: dict[str, SecurityInfo] = {}
+    for code, name, category, _sub, lot in en.itertuples(index=False):
+        if str(category) not in KEPT_CATEGORIES:
+            continue
+        try:
+            lot_size = int(str(lot).replace(",", ""))
+        except ValueError:
+            continue
+        code = str(code).strip().zfill(5)
+        kind = "ETF" if "Exchange Traded" in str(category) else "STOCK"
+        sym = f"HK.{code}"
+        out[sym] = SecurityInfo(sym, max(lot_size, 1), str(name).strip(), hant.get(code, "").strip(), "", kind)
+    return out
 
 
 def tencent_info(symbols: list[str]) -> dict[str, SecurityInfo]:
-    """Board lot and names for HK symbols, one request per 60 symbols."""
+    """Board lot and simplified-Chinese name for HK symbols, one request per 60 symbols."""
     out: dict[str, SecurityInfo] = {}
     hk = [s for s in symbols if parse_symbol(s)[0] == "HK"]
     for k in range(0, len(hk), 60):
@@ -339,11 +390,9 @@ def tencent_info(symbols: list[str]) -> dict[str, SecurityInfo]:
                 lot = int(float(f[60]))
             except (ValueError, IndexError):
                 continue
-            kind = "ETF" if code.startswith(("02", "03")) and ("基金" in f[1] or "ETF" in f[1].upper()) else "STOCK"
-            out[sym] = SecurityInfo(sym, max(lot, 1), f[1].strip(), f[46].strip() if len(f) > 46 else "", kind)
-    for s in symbols:
-        if parse_symbol(s)[0] == "US" and s not in out:
-            out[s] = SecurityInfo(s, 1, parse_symbol(s)[1], parse_symbol(s)[1], "STOCK")
+            kind = "ETF" if "基金" in f[1] or "ETF" in f[1].upper() else "STOCK"
+            name_en = f[46].strip() if len(f) > 46 else ""
+            out[sym] = SecurityInfo(sym, max(lot, 1), name_en, "", f[1].strip(), kind)
     return out
 
 
@@ -424,35 +473,78 @@ class PublicSource:
         return frame[(d >= start) & (d <= end)]
 
     def instruments(self, symbols: list[str]) -> dict[str, Instrument]:
+        from futu_algo.i18n import current
+
         info = self.info(symbols)
         out = {}
         for s in symbols:
             i = info.get(s)
-            out[s] = Instrument(s, lot_size=i.lot_size if i else 1, name=(i.name if i else ""),
-                                security_type=i.security_type if i else "STOCK")
+            out[s] = Instrument(
+                s,
+                lot_size=i.lot_size if i else 1,
+                name=i.name(current()) if i else "",
+                security_type=i.security_type if i else "STOCK",
+            )
         return out
 
-    def info(self, symbols: list[str]) -> dict[str, SecurityInfo]:
-        path = self.cache_dir / "info.json"
-        cached: dict[str, Any] = {}
-        if path.exists():
-            try:
-                cached = json.loads(path.read_text())
-            except ValueError:
-                cached = {}
-        stamp = cached.get("_day")
+    def _cached_json(self, name: str) -> dict[str, Any]:
+        path = self.cache_dir / name
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _write_json(self, name: str, data: dict[str, Any]) -> None:
+        path = self.cache_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    def _hkex(self) -> dict[str, dict[str, Any]]:
+        cached = self._cached_json("hkex.json")
         today = date.today().isoformat()
-        missing = [s for s in symbols if s not in cached or stamp != today]
-        if missing and not self.offline:
-            try:
-                fresh = tencent_info(missing)
-            except DataError as exc:
-                log.warning("board lots unavailable: %s", exc)
-                fresh = {}
-            for s, v in fresh.items():
-                cached[s] = v.__dict__
-            if fresh:
-                cached["_day"] = today
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps(cached, ensure_ascii=False))
-        return {s: SecurityInfo(**cached[s]) for s in symbols if s in cached and isinstance(cached[s], dict)}
+        if cached.get("_day") == today or self.offline:
+            return {k: v for k, v in cached.items() if isinstance(v, dict)}
+        try:
+            fresh = hkex_securities()
+        except Exception as exc:
+            log.warning("HKEX securities list unavailable: %s", exc)
+            return {k: v for k, v in cached.items() if isinstance(v, dict)}
+        data: dict[str, Any] = {k: asdict(v) for k, v in fresh.items()}
+        data["_day"] = today
+        self._write_json("hkex.json", data)
+        return {k: v for k, v in data.items() if isinstance(v, dict)}
+
+    def info(self, symbols: list[str]) -> dict[str, SecurityInfo]:
+        """Board lots and names: HKEX's list first; Tencent adds simplified names and fills gaps."""
+        out: dict[str, SecurityInfo] = {}
+        hk = [s for s in symbols if parse_symbol(s)[0] == "HK"]
+        if hk:
+            table = self._hkex()
+            extra = self._cached_json("tencent.json")
+            today = date.today().isoformat()
+            need = [s for s in hk if s not in extra or extra.get("_day") != today]
+            if need and not self.offline:
+                try:
+                    fresh = tencent_info(need)
+                except DataError as exc:
+                    log.warning("Tencent quote unavailable: %s", exc)
+                    fresh = {}
+                if fresh:
+                    for k, v in fresh.items():
+                        extra[k] = asdict(v)
+                    extra["_day"] = today
+                    self._write_json("tencent.json", extra)
+            for s in hk:
+                base, tq = table.get(s), extra.get(s)
+                if base:
+                    info = SecurityInfo(**base)
+                    if isinstance(tq, dict):
+                        info = replace(info, name_hans=tq.get("name_hans", ""))
+                    out[s] = info
+                elif isinstance(tq, dict):
+                    out[s] = SecurityInfo(**tq)
+        for s in symbols:
+            if parse_symbol(s)[0] == "US":
+                out[s] = SecurityInfo(s, 1, parse_symbol(s)[1])
+        return out
