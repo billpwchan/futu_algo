@@ -1,0 +1,14 @@
+name: 建议 / Idea
+description: 想做的事现在做不到 / Something you want to do that you can't yet
+labels: [enhancement]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 你想做什么，卡在哪里 / What you want to do, and what stops you
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 你希望它怎样 / What you'd like it to do
