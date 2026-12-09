@@ -470,10 +470,12 @@ class Program:
         return [s.name for s in self.statements if s.output and s.name]
 
     def _named(self, names: set[str]) -> str | None:
-        for st in self.statements:
-            if st.name and st.output and st.name.upper() in names:
-                return st.name
-        for st in self.statements:
+        # A `:=` line is a working variable; it is read as a signal only when no output line is one.
+        named = [st for st in self.statements if st.name]
+        outputs = [st for st in named if st.output]
+        signals = BUY_NAMES | SELL_NAMES | HOLD_NAMES
+        pool = outputs if any(st.name.upper() in signals for st in outputs if st.name) else named
+        for st in pool:
             if st.name and st.name.upper() in names:
                 return st.name
         return None

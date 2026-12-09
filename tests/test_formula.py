@@ -68,6 +68,13 @@ def test_xg_line_is_a_holding_state() -> None:
     assert strat.has_exit
 
 
+def test_working_variable_named_like_a_signal_is_not_one() -> None:
+    program = compile_formula("HOLD:=C>MA(C,20);\nBUY: CROSS(HOLD,0.5);\nSELL: CROSS(0.5,HOLD);")
+    program.validate_signals()
+    assert (program.buy_line, program.sell_line, program.hold_line) == ("BUY", "SELL", None)
+    assert compile_formula("BUY:=C>MA(C,5);\nSELL:=C<MA(C,5);").buy_line == "BUY"
+
+
 def test_formula_strategy_is_causal() -> None:
     bars = synthetic_bars(260)
     strat = FormulaStrategy({"source": "DIF:EMA(C,12)-EMA(C,26); DEA:EMA(DIF,9); BUY:CROSS(DIF,DEA); SELL:CROSS(DEA,DIF);"})
