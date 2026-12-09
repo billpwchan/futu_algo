@@ -1,0 +1,26 @@
+name: 数字不对 / A number looks wrong
+description: 策略榜、verify 结单或账单页上，你认为算错的一个数 / A figure on the board, in a verify statement or on the bill page that you think is wrong
+labels: [bug]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: 哪个数 / Which figure
+      placeholder: 策略榜 · KDJ 超卖金叉 · 2021 年收益 / Board · KDJ cross · 2021 return
+    validations:
+      required: true
+  - type: input
+    id: shown
+    attributes:
+      label: 显示的是 / Shown
+    validations:
+      required: true
+  - type: textarea
+    id: should
+    attributes:
+      label: 应该是多少，依据是什么 / What it should be, and why
+      description: >-
+        例如富途结单上的实际收费、港交所或证监会的收费表、另一家数据源当天的价格 /
+        For example the fee on your Futu statement, the HKEX or SFC fee schedule, another source's price that day
+    validations:
+      required: true

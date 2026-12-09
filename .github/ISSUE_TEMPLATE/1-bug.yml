@@ -1,0 +1,27 @@
+name: 出错了 / Something broke
+description: 命令报错，或者账单页读不了你的导出文件 / A command fails, or the bill page can't read your export
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 你做了什么 / What you did
+      description: 跑的命令，或者在哪个页面做了什么 / The command you ran, or what you did on which page
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: 结果 / What happened
+      description: >-
+        完整的报错或输出。账单页读不了文件时，贴页面上那句「文件里的列：……」就够了，不要贴交易记录。 /
+        The full error or output. If the bill page can't read your file, paste its "Columns in this file: …" line, never the trades.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / Version
+      description: "`futu-algo --version`、系统和 Python 版本；网页的问题写浏览器 / plus OS and Python; for a page, your browser"
+      placeholder: futu-algo 3.0.0 · macOS 15 · Python 3.12

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 把你的策略放上榜 / Put your strategy on the board
+    url: https://github.com/billpwchan/futu_algo/tree/master/board/strategies
+    about: "不用开 issue：在这个文件夹加一个 YAML 文件，开一个 PR / No issue needed: add a YAML file to this folder and open a pull request"
