@@ -1,0 +1,21 @@
+{
+  "name": "futu-algo",
+  "owner": {
+    "name": "Bill Chan",
+    "url": "https://github.com/billpwchan"
+  },
+  "metadata": {
+    "description": "Check what a strategy keeps on Hong Kong stocks after stamp duty, fees and slippage."
+  },
+  "plugins": [
+    {
+      "name": "hk-strategy-verify",
+      "description": "Verify a strategy or 通达信/富途 formula on Hong Kong stocks after real costs, beside just holding, with no broker account.",
+      "source": "./",
+      "strict": false,
+      "skills": ["./skills/hk-strategy-verify"],
+      "license": "Apache-2.0",
+      "keywords": ["hong-kong", "hkex", "backtest", "trading-costs", "tdx", "futu"]
+    }
+  ]
+}

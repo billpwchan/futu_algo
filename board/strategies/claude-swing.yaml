@@ -1,0 +1,30 @@
+name: Claude：回调或放量突破，四种卖法
+author: Claude（AI）
+formula: |
+  LC:=REF(C,1);
+  RSV:=(C-LLV(L,9))/(HHV(H,9)-LLV(L,9)+0.001)*100;
+  K:=SMA(RSV,3,1);
+  D:=SMA(K,3,1);
+  RSI6:=SMA(MAX(C-LC,0),6,1)/(SMA(ABS(C-LC),6,1)+0.001)*100;
+  TR1:=MAX(MAX(H-L,ABS(H-LC)),ABS(L-LC));
+  ATR14:=MA(TR1,14);
+  E5:=EMA(C,5);
+  E20:=EMA(C,20);
+  E60:=EMA(C,60);
+  MID:=MA(C,20);
+  UPB:=MID+2*STD(C,20);
+  LIQ:=C>=1 AND MA(C*V,20)>20000000;
+  TREND:=E20>E60 AND E20>REF(E20,3) AND C>E60;
+  PULL:=COUNT(K<30 OR RSI6<30,5)>=1 AND LLV(L,5)<=E20*1.02;
+  TRIG:=C>REF(H,1) AND C>O AND C>E5 AND V>MA(V,5);
+  BRK:=CROSS(C,REF(HHV(H,20),1)) AND V>MA(V,20)*1.5 AND (C-O)>0.5*(H-L) AND C>E60 AND E20>=REF(E20,1);
+  B0:=LIQ AND ((TREND AND PULL AND TRIG) OR BRK);
+  STOPL:=HHV(H,10)-2.5*ATR14;
+  S1:=COUNT(H>=UPB,3)>=1 AND C<REF(L,1);
+  S2:=CROSS(D,K) AND REF(K,1)>80;
+  S3:=CROSS(STOPL,C);
+  S4:=CROSS(E20,C) AND V>MA(V,5);
+  S0:=(S1 OR S2 OR S3 OR S4) AND COUNT(B0,30)>=1;
+  BUY:B0 AND COUNT(B0,5)=1;
+  SELL:S0 AND COUNT(S0,5)=1;
+note: 让 Claude 写「一个港股短线波段的通达信公式」，原样放上来，一个字没改。

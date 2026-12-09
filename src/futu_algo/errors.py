@@ -39,3 +39,11 @@ class BrokerError(FutuAlgoError):
 
 class RiskRejected(FutuAlgoError):
     """A pre-trade risk check blocked an order."""
+
+
+class FormulaError(StrategyError):
+    """A 通达信/富途 formula could not be parsed or evaluated."""
+
+    def __init__(self, message: str, *, line: int | None = None) -> None:
+        super().__init__(message)
+        self.line = line

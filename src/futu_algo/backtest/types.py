@@ -20,6 +20,8 @@ class Fill:
     fees: FeeBreakdown
     reason: str
     bar_index: int
+    # Adverse slippage paid on this fill, in currency (already inside ``price``).
+    slippage: float = 0.0
 
     @property
     def value(self) -> float:
@@ -42,6 +44,7 @@ class Fill:
             "fees": self.fees.total,
             **{f"fee_{k}": v for k, v in self.fees.as_dict().items() if k != "total"},
             "reason": self.reason,
+            "slippage": self.slippage,
         }
 
 
@@ -70,6 +73,10 @@ class Trade:
     # Shares still held when an open trade is marked (may be less than ``quantity`` after
     # partial, volume-capped exits).
     open_quantity: int = 0
+    # Cash dividends and distributions received while held.
+    dividends: float = 0.0
+    # Adverse slippage paid on entry and exit fills, already inside the values.
+    slippage: float = 0.0
 
     @property
     def entry_price(self) -> float:
@@ -87,7 +94,9 @@ class Trade:
 
     @property
     def pnl(self) -> float:
-        realised = self.exit_value - self.exit_fees - self.entry_value - self.entry_fees
+        realised = (
+            self.exit_value - self.exit_fees - self.entry_value - self.entry_fees + self.dividends
+        )
         if self.is_open:
             assert self.mark_price is not None
             return realised + self.open_quantity * self.mark_price
@@ -122,6 +131,7 @@ class Trade:
             "pnl": self.pnl,
             "return_pct": self.return_pct,
             "fees": self.fees,
+            "dividends": self.dividends,
             "bars_held": self.bars_held,
             "days_held": self.days_held,
             "exit_reason": self.exit_reason if not self.is_open else "open",

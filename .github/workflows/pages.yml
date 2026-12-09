@@ -1,0 +1,72 @@
+name: Pages
+
+# Runs every board entry on the published data and deploys the site: the board and the bill page.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "site/**"
+      - "board/**"
+      - "src/futu_algo/**"
+      - ".github/workflows/pages.yml"
+  workflow_run:
+    workflows: [Data]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  FUTU_ALGO_CACHE: ${{ github.workspace }}/.cache
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e .
+      - name: Data
+        run: |
+          mkdir -p "$FUTU_ALGO_CACHE/futu_algo/public"
+          curl -fsSL "https://github.com/${{ github.repository }}/releases/download/data/hsi-daily.tar.gz" \
+            | tar -xz -C "$FUTU_ALGO_CACHE/futu_algo/public"
+      - name: Run the board
+        run: |
+          set +e
+          futu-algo board board --offline
+          rc=$?
+          set -e
+          # 2: some entries failed; the rest are ranked and the failures are listed above.
+          if [ "$rc" -eq 2 ]; then echo "::warning::Some board entries failed; see the log."; elif [ "$rc" -ne 0 ]; then exit "$rc"; fi
+      - name: Build
+        run: site/build.sh _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

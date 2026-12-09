@@ -1,0 +1,5 @@
+name: 创 60 日新高，持有 20 天
+author: billpwchan
+formula: |
+  BUY: C>REF(HHV(H,60),1);
+hold: 20

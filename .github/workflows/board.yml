@@ -1,0 +1,45 @@
+name: Board
+
+# A pull request that adds or changes a strategy gets its full statement in the check summary,
+# run on the same data and terms as the board. The ranking itself is built by the Pages workflow.
+on:
+  pull_request:
+    paths: ["board/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: board-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  FUTU_ALGO_CACHE: ${{ github.workspace }}/.cache
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e .
+      - name: Data
+        run: |
+          mkdir -p "$FUTU_ALGO_CACHE/futu_algo/public"
+          curl -fsSL "https://github.com/${{ github.repository }}/releases/download/data/hsi-daily.tar.gz" \
+            | tar -xz -C "$FUTU_ALGO_CACHE/futu_algo/public"
+      - name: Verify the strategies this pull request adds or changes
+        run: |
+          slugs=$(git diff --name-only --diff-filter=AM "origin/${{ github.base_ref }}...HEAD" -- 'board/strategies/*.yaml' \
+            | xargs -r -n1 basename | sed 's/\.yaml$//')
+          if [ -z "$slugs" ]; then
+            echo "No strategy file added or changed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          futu-algo board board --only $slugs --summary "$GITHUB_STEP_SUMMARY" --offline

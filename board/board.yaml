@@ -1,0 +1,7 @@
+# The terms every strategy on the board is verified on. Changing them re-ranks everything.
+universe: hsi          # Hang Seng Index members as they were at the time, delisted ones included
+start: 2016-01-01
+end: 2025-12-31
+ticket: 100000         # HKD per stock, all in, one position at a time
+plan: futu             # Futu HK fixed plan: 0.03% (min HK$3) + HK$15 platform fee per order
+slippage_ticks: 1      # one tick lost on each fill

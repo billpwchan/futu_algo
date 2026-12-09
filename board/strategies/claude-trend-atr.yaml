@@ -1,0 +1,17 @@
+name: Claude：EMA 20/60 趋势 + ATR 止损
+author: Claude（AI）
+formula: |
+  N1:=20;
+  N2:=60;
+  N3:=22;
+  K:=3;
+  TR1:=MAX(MAX(H-L,ABS(H-REF(C,1))),ABS(L-REF(C,1)));
+  ATR1:=MA(TR1,N3);
+  FAST:=EMA(C,N1);
+  SLOW:=EMA(C,N2);
+  STOPL:=HHV(H,N3)-K*ATR1;
+  UPT:=FAST>SLOW AND SLOW>REF(SLOW,5);
+  HOLD:=UPT AND C>STOPL AND C>SLOW;
+  BUY:CROSS(HOLD,0.5);
+  SELL:CROSS(0.5,HOLD);
+note: 让 Claude 写「一个港股趋势跟踪的通达信公式」，原样放上来，一个字没改。

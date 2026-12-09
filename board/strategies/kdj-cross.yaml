@@ -1,0 +1,4 @@
+name: KDJ 超卖金叉
+author: billpwchan
+strategy: kdj
+note: D 在 20 以下 K 上穿 D 买入，D 在 80 以上 K 下穿 D 卖出。

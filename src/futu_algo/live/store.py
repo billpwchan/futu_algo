@@ -276,6 +276,16 @@ class StateStore:
             return self._rows("SELECT * FROM fills WHERE time >= ? ORDER BY id DESC LIMIT ?", (since_iso, limit))
         return self._rows("SELECT * FROM fills ORDER BY id DESC LIMIT ?", (limit,))
 
+    def fills_with_reference(self, env: str | None = None) -> list[dict[str, Any]]:
+        """Every fill, oldest first, with the close of the bar whose signal sent it."""
+        return self._rows(
+            "SELECT f.*, i.bar_time, i.reason, (SELECT s.close FROM signals s WHERE s.symbol = f.symbol "
+            "AND s.bar_time = i.bar_time ORDER BY s.id DESC LIMIT 1) AS reference "
+            "FROM fills f LEFT JOIN orders o ON o.order_id = f.order_id LEFT JOIN intents i ON i.id = o.intent_id "
+            "WHERE ? IS NULL OR f.env = ? ORDER BY f.id",
+            (env, env),
+        )
+
     # ------------------------------------------------------------------- equity
 
     def add_equity(self, when: datetime, equity: float, cash: float, market_value: float, env: str) -> None:

@@ -1,5 +1,6 @@
 """``futu-algo`` command line.
 
+    futu-algo verify "<formula>" 00700     what a strategy keeps after HK costs (no account needed)
     futu-algo init config.yaml             write a commented starter config (+ .env.example)
     futu-algo check -c config.yaml         validate config and test the OpenD connection
     futu-algo web -c config.yaml           web console (add --engine to start trading)
@@ -351,6 +352,11 @@ def cmd_web(args: argparse.Namespace) -> int:
         print(f"Demo mode: simulated OpenD, synthetic prices, virtual clock x{args.speed}. Workspace: {work}")
     else:
         cfg = _load(args)
+        if not args.config:
+            # Verify needs no account; keep the console's own files out of the current folder.
+            from futu_algo.data.public import default_cache_dir
+
+            cfg.base_dir = default_cache_dir()
         app = App(cfg)
         token = secret(cfg.web.token_env)
     host = args.host or cfg.web.host
@@ -440,6 +446,121 @@ def cmd_account(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_verify(args: argparse.Namespace) -> int:
+    from futu_algo.data.public import PublicSource
+    from futu_algo.errors import FormulaError
+    from futu_algo.i18n import set_lang, t
+    from futu_algo.market.costs import HKBrokerFees
+    from futu_algo.verify import VerifyEngine, VerifyRequest
+    from futu_algo.verify.card import render
+
+    set_lang(args.lang)
+    if bool(args.symbols) == bool(args.universe):
+        key = "universe.with_symbols" if args.symbols else "universe.no_symbols"
+        print(f"{t('verify.error')}{t(key)}", file=sys.stderr)
+        return 2
+    strategy = sys.stdin.read() if args.strategy == "-" else args.strategy
+    params = _parse_params(args.param)
+    broker = None
+    if any(x is not None for x in (args.commission, args.min_commission, args.platform_fee)):
+        base = HKBrokerFees()
+        broker = HKBrokerFees(
+            commission_rate=base.commission_rate if args.commission is None else args.commission / 100,
+            commission_min=base.commission_min if args.min_commission is None else args.min_commission,
+            platform_fee=base.platform_fee if args.platform_fee is None else args.platform_fee,
+        )
+    req = VerifyRequest(
+        strategy=strategy,
+        symbols=tuple(args.symbols),
+        ticket=args.ticket,
+        start=args.start,
+        end=args.end,
+        plan=args.plan,
+        broker=broker,
+        slippage_ticks=args.slippage_ticks,
+        params=params,
+        hold=args.hold,
+        name=args.name,
+        universe=args.universe,
+    )
+    try:
+        verdict = VerifyEngine(PublicSource(offline=args.offline)).run(req)
+    except (FormulaError, FutuAlgoError) as exc:
+        print(f"{t('verify.error')}{exc}", file=sys.stderr)
+        return 2
+    payload = verdict.to_dict()
+    if args.out:
+        Path(args.out).write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    else:
+        render(verdict, detail=args.detail)
+    if args.card is not None:
+        from futu_algo.verify.share import card_name, save_png
+
+        if len(verdict.symbols) != 1 or verdict.pooled is not None:
+            print(f"{t('verify.error')}{t('share.one_stock')}", file=sys.stderr)
+            return 2
+        path = Path(args.card) if args.card else Path.cwd() / card_name(verdict)
+        save_png(verdict, path, theme=args.theme)
+        print(t("share.saved", path=str(path)), file=sys.stderr if args.json else sys.stdout)
+    return 0
+
+
+def cmd_board(args: argparse.Namespace) -> int:
+    from futu_algo.data.public import PublicSource
+    from futu_algo.i18n import set_lang
+    from futu_algo.verify import board
+
+    set_lang(args.lang or "zh-Hans")
+    folder = Path(args.folder)
+    source = PublicSource(offline=args.offline)
+    if args.summary is not None:
+        return _board_summary(folder, source, args.only or [], Path(args.summary))
+    results = board.run(folder, source, only=args.only)
+    for slug, error in results["failed"].items():
+        print(f"{slug}: {error}", file=sys.stderr)
+    if results["terms"] is None:
+        return 2
+    if not args.only:
+        board.write(folder, results)
+    for i, r in enumerate(results["entries"], 1):
+        print(f"{i:>3}  {r['net'] * 100:+6.1f}%  {r['name']}")
+    return 2 if results["failed"] else 0
+
+
+def _board_summary(folder: Path, source: Any, slugs: list[str], out: Path) -> int:
+    """Each named entry's full statement, as Markdown for a pull request's check summary."""
+    import io
+
+    from rich.console import Console
+
+    from futu_algo.errors import FormulaError
+    from futu_algo.verify import VerifyEngine, board
+    from futu_algo.verify.card import render
+
+    terms = board.load_terms(folder)
+    engine = VerifyEngine(source)
+    parts: list[str] = []
+    failed = False
+    for slug in slugs:
+        path = folder / "strategies" / f"{slug}.yaml"
+        try:
+            entry = board.load_entry(path)
+            verdict = board.verify_entry(entry, terms, engine)
+        except (FormulaError, FutuAlgoError, OSError) as exc:
+            failed = True
+            parts.append(f"### {slug}\n\n**没有通过：** {exc}\n")
+            continue
+        buf = io.StringIO()
+        render(verdict, Console(file=buf, width=80, color_system=None, highlight=False))
+        parts.append(f"### {entry.name}\n\n```\n{buf.getvalue().strip()}\n```\n")
+    with out.open("a", encoding="utf-8") as fh:
+        fh.write("\n".join(parts) + "\n")
+    print("\n".join(parts))
+    return 1 if failed else 0
+
+
 # --------------------------------------------------------------------------- parser
 
 
@@ -453,6 +574,52 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--set", action="append", metavar="KEY=VALUE", help="override a config value (repeatable)")
         sp.add_argument("-v", "--verbose", action="store_true")
         return sp
+
+    s = sub.add_parser(
+        "verify",
+        help="what a strategy keeps after Hong Kong costs; public data, no account",
+        description="Run a strategy or a 通达信/富途 formula on public daily data and show what it keeps "
+        "after stamp duty, fees and slippage, against simply holding the stock.",
+    )
+    s.add_argument("strategy", help="built-in name (macd, ma_cross, ...), a formula file, formula text, or - for stdin")
+    s.add_argument("symbols", nargs="*", help="00700, 0700.HK, HK.00700 ...")
+    s.add_argument("--universe", choices=["hsi"],
+                   help="every Hang Seng Index member while it was in the index, in place of symbols")
+    s.add_argument("--ticket", type=float, default=100_000, help="money put in, HKD (default 100000)")
+    s.add_argument("--start", type=date.fromisoformat,
+                   help="default: ten years ago; with --universe, the last ten full years")
+    s.add_argument("--end", type=date.fromisoformat, help="default: the last full day")
+    s.add_argument("--plan", choices=["futu", "statutory"], default="futu",
+                   help="broker fees: Futu HK fixed plan, or none (statutory costs only)")
+    s.add_argument("--commission", type=float, metavar="PCT", help="custom commission, percent of value")
+    s.add_argument("--min-commission", type=float, metavar="HKD", help="custom minimum commission per order")
+    s.add_argument("--platform-fee", type=float, metavar="HKD", help="custom platform fee per order")
+    s.add_argument("--slippage-ticks", type=float, default=1.0, help="ticks lost on each fill (default 1)")
+    s.add_argument("-p", "--param", action="append", metavar="NAME=VALUE", help="formula or strategy parameter")
+    s.add_argument("--hold", type=int, metavar="N", help="sell N bars after buying (for formulas without SELL)")
+    s.add_argument("--name", help="what to call the strategy on the statement and the share image")
+    s.add_argument("--detail", action="store_true", help="also show year by year, other tickets and the fee schedule")
+    s.add_argument("--card", nargs="?", const="", metavar="PNG",
+                   help="also save a share image (one stock); default name in the current folder")
+    s.add_argument("--theme", choices=["paper", "ink"], default="paper", help="share image ground (default paper)")
+    s.add_argument("--json", action="store_true", help="print every number as JSON")
+    s.add_argument("--out", help="also write the JSON to this file")
+    s.add_argument("--lang", help="en, zh-Hans or zh-Hant (default: system language)")
+    s.add_argument("--offline", action="store_true", help="use cached data only")
+    s.set_defaults(func=cmd_verify)
+
+    s = sub.add_parser(
+        "board",
+        help="verify every strategy in a board folder on one universe and rank them",
+        description="Verify every strategy in FOLDER/strategies/*.yaml on the terms in FOLDER/board.yaml "
+        "and write FOLDER/results.json and FOLDER/README.md.",
+    )
+    s.add_argument("folder", nargs="?", default="board")
+    s.add_argument("--only", nargs="+", metavar="SLUG", help="verify just these entries (file names without .yaml)")
+    s.add_argument("--summary", metavar="MD", help="append each --only entry's statement to this Markdown file")
+    s.add_argument("--offline", action="store_true", help="use cached data only")
+    s.add_argument("--lang", help="language of the statements (default zh-Hans)")
+    s.set_defaults(func=cmd_board)
 
     s = sub.add_parser("init", help="write a starter config")
     s.add_argument("path", nargs="?", default="config.yaml")
@@ -525,8 +692,6 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command == "web" and not args.demo and not args.config:
-        parser.error("web needs -c/--config (or --demo)")
     try:
         return int(args.func(args) or 0)
     except FutuAlgoError as exc:

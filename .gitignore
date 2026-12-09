@@ -39,3 +39,10 @@ FutuOpenD.xml
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Site build output
+/_site/
+
+# Board results, built by the Pages workflow
+/board/results.json
+/board/README.md

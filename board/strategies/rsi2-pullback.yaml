@@ -1,0 +1,8 @@
+name: RSI(2) 回调买入，200 日线之上
+author: billpwchan
+formula: |
+  LC:=REF(C,1);
+  RSI2:=SMA(MAX(C-LC,0),2,1)/SMA(ABS(C-LC),2,1)*100;
+  BUY: RSI2<10 AND C>MA(C,200);
+  SELL: C>MA(C,5);
+note: Larry Connors 的短线回调规则：长期向上时，等两天的超卖再买，回到 5 日线就卖。

@@ -129,6 +129,7 @@ class App:
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.cfg = cfg
+        self.demo = False
         self.bus = bus or EventBus(clock=clock)
         self._quote_factory = quote_factory
         self._trade_factory = trade_factory

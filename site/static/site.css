@@ -1,0 +1,102 @@
+/* The site's pages, on top of the console's statement language (app.css). */
+
+.top .code { color: var(--ink3); transition: color .2s var(--ease); }
+.top .code:hover { color: var(--ink2); }
+
+.page .sheet { max-width: 1040px; }
+.page .hero { margin-top: 36px; }
+.page .hero .basis { max-width: 40em; }
+
+/* board */
+.rank.board { margin-top: 56px; }
+.rank.board th.n, .rank.board td.n { width: 28px; text-align: left; padding-left: 0; color: var(--ink3); }
+.rank.board th.txt, .rank.board td.txt { text-align: left; padding-left: 12px; white-space: normal; }
+.rank.board td.txt .name { display: block; color: var(--ink); font-weight: 500; }
+.rank.board td.txt .by { display: block; font-size: 12px; color: var(--ink3); margin-top: 1px; }
+.rank.board td { vertical-align: top; padding-top: 12px; padding-bottom: 12px; }
+.rank.board td.bar { vertical-align: middle; width: 30%; }
+.rank.board th.bar { text-align: left; padding-left: 28px; }
+.rank.board td.cost { color: var(--ink3); }
+.rank.board tbody tr[aria-expanded="true"] td { color: var(--ink); }
+.rank.board tbody tr[aria-expanded="true"] .name { font-weight: 600; }
+.rank.board tr.ahead td.net::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--ink); vertical-align: 2px; }
+.rank.board tr.detail { cursor: default; }
+.rank.board tr.detail td { padding: 8px 0 56px 40px; white-space: normal; text-align: left; }
+.entry { max-width: 840px; }
+.entry .say { margin: 6px 0 0; font-size: 19px; line-height: 1.45; font-weight: 600; max-width: 32em; }
+.entry .note { margin: 8px 0 0; font-size: 14px; color: var(--ink2); }
+.entry .rule.mono { margin-top: 14px; }
+.entry .fall { margin-top: 28px; }
+.entry .basis { margin: 14px 0 0; font-size: 15px; color: var(--ink2); max-width: 44em; }
+.entry .block { margin-top: 44px; }
+
+.join, .use { max-width: 680px; }
+.join p, .use p { margin: 0 0 14px; font-size: 15px; color: var(--ink2); }
+.use .cmd { margin-bottom: 8px; }
+.use .cmd + p { margin-top: 22px; }
+.join pre.cmd { margin: 0 0 14px; }
+.foot p + p { margin-top: 4px; }
+
+@media (max-width: 900px) {
+  .rank.board th.bar, .rank.board td.bar, .rank.board th.trips, .rank.board td.trips { display: none; }
+}
+@media (max-width: 640px) {
+  .rank.board th, .rank.board td { padding-left: 10px; font-size: 14px; }
+  .rank.board th.n, .rank.board td.n { width: 20px; }
+  .rank.board th.txt, .rank.board td.txt { padding-left: 6px; }
+  .rank.board td.txt .name { font-size: 14px; }
+  .rank.board tr.detail td { padding-left: 0; }
+  .entry .say { font-size: 17px; }
+  .top .code { display: none; }
+}
+
+/* bill */
+.bill-sheet { max-width: 840px; }
+.lead { margin: 14px 0 0; font-size: 17px; line-height: 1.6; color: var(--ink2); max-width: 36em; }
+.drop {
+  margin-top: 40px; padding: 40px 36px 34px; border-radius: 3px; background: var(--field);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 16px;
+  transition: box-shadow .2s var(--ease);
+}
+.drop p { margin: 0; font-size: 17px; }
+body.dragging .drop { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.go.pick { position: static; box-shadow: none; width: auto; margin: 0; padding: 0 26px; justify-content: center; }
+.drop .more { margin-top: 4px; }
+.private { margin: 14px 0 0; font-size: 13px; color: var(--ink3); }
+.how .steps { margin-top: 0; }
+.how .steps li { margin-top: 18px; }
+.bill-sheet .sheet-error { margin: 28px 0 0; }
+.years-pick { margin: 26px 0 0; }
+.bill-sheet .hero .figure { font-size: 104px; }
+.trips .say, .bill-sheet .say { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+.trips .fall { margin-top: 22px; }
+.trips .basis { margin: 14px 0 0; font-size: 15px; color: var(--ink2); }
+.ledger.stocks th.txt, .ledger.stocks td.txt { text-align: left; }
+.ledger.stocks th.num, .ledger.stocks td.num { text-align: right; }
+.ledger.stocks td { border-top: 1px solid var(--ghost); padding-top: 9px; padding-bottom: 9px; }
+.ledger.stocks tr.rest td { color: var(--ink3); }
+@media (max-width: 640px) {
+  .bill-sheet .hero .figure { font-size: min(76px, 17vw); }
+  .drop { padding: 28px 22px 24px; }
+  .ledger.stocks th:nth-child(3), .ledger.stocks td:nth-child(3) { display: none; }
+}
+
+/* type that wraps well in Chinese: no last line of one character */
+.page .hero .caption, .lead, .entry .say, .trips .say, .rank.board td.txt .name, .join p, .use p { text-wrap: pretty; }
+
+@media (max-width: 640px) {
+  .top { gap: 18px; white-space: nowrap; }
+  .views { gap: 16px; }
+  .views a { font-size: 15px; }
+  .prefs { gap: 14px; }
+  .langs { gap: 10px; }
+  .use .cmd code { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+}
+@media (max-width: 370px) {
+  .top .mark { display: none; }
+}
+.page .bill-sheet { max-width: 840px; }
+.trips .fall { max-width: 720px; }
+@media (max-width: 640px) { .trips .fall { max-width: none; } }
+.rank.board td.txt .by a { color: inherit; text-decoration: none; }
+.rank.board td.txt .by a:hover { color: var(--ink2); text-decoration: underline; text-underline-offset: 2px; }

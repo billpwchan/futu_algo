@@ -20,33 +20,38 @@ import asyncio
 import hmac
 import json
 import logging
-import math
 import queue
-import shutil
+import uuid
+from collections import OrderedDict
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
-from urllib.parse import urlsplit
+from typing import Any, Literal
+from urllib.parse import quote, urlsplit
 
 import pandas as pd
-import yaml
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from futu_algo import __version__
-from futu_algo.app import App, Job
-from futu_algo.backtest.runner import _epoch, _num, run_backtest, save_result
-from futu_algo.config import BacktestConfig, secret, validate_yaml_text
-from futu_algo.data.store import SeriesKey
-from futu_algo.errors import ConfigError, FutuAlgoError
-from futu_algo.events import BACKTEST, Event
+from futu_algo.app import App
+from futu_algo.backtest.runner import _num, build_cost_model
+from futu_algo.config import secret
+from futu_algo.data.public import PublicSource
+from futu_algo.errors import ConfigError, FormulaError, FutuAlgoError
+from futu_algo.events import Event
+from futu_algo.i18n import t, using
+from futu_algo.live.statement import build_statement
 from futu_algo.market.calendar import minutes_to_close
-from futu_algo.screener.engine import list_results, load_result
-from futu_algo.strategy.registry import available, create_strategy
-from futu_algo.timeframe import FUTU_KTYPES, Timeframe
+from futu_algo.market.costs import HKBrokerFees
+from futu_algo.strategy.registry import available
+from futu_algo.verify import VerifyEngine, VerifyRequest
+from futu_algo.verify.card import chart_labels, judge, present
+from futu_algo.verify.engine import Verdict, user_symbol
+from futu_algo.verify.share import THEMES, card_name, png
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).with_name("static")
@@ -65,31 +70,21 @@ class FlattenBody(BaseModel):
     symbol: str | None = None
 
 
-class BacktestBody(BaseModel):
-    """Overrides on top of the configured ``backtest`` section."""
-
-    overrides: dict[str, Any] = Field(default_factory=dict)
-    offline: bool | None = None
-
-
-class ScreenBody(BaseModel):
-    preset: str
-    notify: bool = False
-
-
-class FetchBody(BaseModel):
-    symbols: list[str]
-    timeframe: str = "DAY"
-    start: date
+class VerifyBody(BaseModel):
+    strategy: str
+    symbols: list[str] = Field(min_length=1, max_length=40)
+    ticket: float = Field(100_000, gt=0)
+    start: date | None = None
     end: date | None = None
-
-
-class ConfigBody(BaseModel):
-    text: str
-
-
-class NotifyBody(BaseModel):
-    message: str = "Test notification from the futu_algo console"
+    plan: Literal["futu", "statutory", "custom"] = "futu"
+    commission: float | None = Field(None, ge=0, description="percent of value")
+    min_commission: float | None = Field(None, ge=0)
+    platform_fee: float | None = Field(None, ge=0)
+    slippage_ticks: float = Field(1.0, ge=0, le=20)
+    params: dict[str, Any] = Field(default_factory=dict)
+    hold: int | None = Field(None, ge=1)
+    name: str | None = Field(None, max_length=60)
+    lang: str | None = None
 
 
 # --------------------------------------------------------------------------- helpers
@@ -102,13 +97,6 @@ def _clean(obj: Any) -> Any:
 
 def _json(obj: Any, status: int = 200) -> JSONResponse:
     return JSONResponse(_clean(obj), status_code=status)
-
-
-def _deep_merge(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
-    out = dict(base)
-    for k, v in extra.items():
-        out[k] = _deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
-    return out
 
 
 def _loads(text: Any) -> Any:
@@ -128,44 +116,11 @@ def _url_host(url: str) -> str | None:
         return None
 
 
-def _job_payload(job: Job) -> dict[str, Any]:
-    return job.to_dict()
-
-
-def list_backtests(root: Path, limit: int = 100) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
-    if not root.is_dir():
-        return out
-    for path in sorted(root.glob("*/result.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]:
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        main = data.get("books", {}).get(data.get("primary"), {})
-        m = main.get("metrics", {})
-        cfg = data.get("config", {})
-        out.append({
-            "id": path.parent.name,
-            "strategy": data.get("strategy", {}).get("name"),
-            "params": data.get("strategy", {}).get("params"),
-            "symbols": cfg.get("symbols"),
-            "timeframe": cfg.get("timeframe"),
-            "start": cfg.get("start"),
-            "end": cfg.get("end"),
-            "mode": cfg.get("mode"),
-            "finished_at": data.get("finished_at"),
-            "total_return": m.get("total_return"),
-            "sharpe": m.get("sharpe"),
-            "max_drawdown": m.get("max_drawdown"),
-            "trades": m.get("trades"),
-        })
-    return out
-
-
 # --------------------------------------------------------------------------- app factory
 
 
-def create_app(app: App, *, token: str | None = None, allowed_hosts: Iterable[str] = ()) -> FastAPI:
+def create_app(app: App, *, token: str | None = None, allowed_hosts: Iterable[str] = (),
+               source: PublicSource | None = None) -> FastAPI:
     """``allowed_hosts`` adds host names to the local ones, ``web.host`` and ``web.allowed_hosts``."""
     cfg = app.cfg
     api = FastAPI(title="futu_algo console", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
@@ -350,255 +305,170 @@ def create_app(app: App, *, token: str | None = None, allowed_hosts: Iterable[st
 
         return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
-    # --------------------------------------------------------------- strategies
+    # ------------------------------------------------------------------ verify
 
-    @api.get("/api/strategies")
-    def strategies() -> JSONResponse:
-        out = []
-        for name, cls in available().items():
-            inst = cls()
-            out.append({
-                "name": name,
-                "title": cls.title,
-                "description": cls.description,
-                "params": inst.params.model_dump(),
-                "schema": cls.param_schema(),
-                "warmup_bars": inst.warmup_bars(),
-                "plots": [{"column": p.column, "pane": p.pane, "kind": p.kind, "label": p.label} for p in cls.plots],
-            })
+    verdicts: OrderedDict[str, Verdict] = OrderedDict()
+    source = source or PublicSource(offline=cfg.data.offline)
+
+    @api.get("/api/verify/strategies")
+    def verify_strategies(lang: str | None = None) -> JSONResponse:
+        with using(lang):
+            out = []
+            for name, cls in available().items():
+                if name == "formula":
+                    continue
+                inst = cls()
+                schema = cls.param_schema().get("properties", {})
+                out.append({
+                    "name": name,
+                    "title": t(f"strategy.{name}"),
+                    "params": [
+                        {"name": k, "value": val, "label": t(f"param.{name}.{k}")}
+                        for k, val in inst.params.model_dump().items()
+                        if isinstance(val, (int, float)) and not isinstance(val, bool) and k in schema
+                    ],
+                })
         return _json(out)
 
-    # -------------------------------------------------------------------- chart
-
-    @api.get("/api/chart/{symbol}")
-    def chart(symbol: str, timeframe: str | None = None, bars: int = 400, strategy: str | None = None) -> JSONResponse:
-        from futu_algo.market.instrument import normalize_symbol
-
-        symbol = normalize_symbol(symbol)
-        engine = app.engine
-        tf = Timeframe.parse(timeframe or cfg.trading.timeframe)
-        spec = cfg.trading.strategy_for(symbol)
-        strat = create_strategy(strategy or spec.name, spec.params if not strategy or strategy == spec.name else {})
-        frame: pd.DataFrame | None = None
-        source = "cache"
-        if engine is not None and symbol in engine.windows and str(tf) == str(engine.tf) and not strategy:
-            frame = engine.windows[symbol]
-            strat = engine.strategies[symbol]
-            source = "live"
-        if frame is None or frame.empty:
-            dm = app.fresh_data()
-            end = date.today()
-            lookback = tf.calendar_days_for(bars + strat.warmup_bars(), app.market)
+    @api.get("/api/verify/stocks")
+    def verify_stocks(codes: str, lang: str | None = None) -> JSONResponse:
+        rows: list[dict[str, Any]] = []
+        for part in codes.replace(",", " ").replace("，", " ").split():
             try:
-                frame = dm.load_bars(symbol, tf, end - timedelta(days=lookback), end)
+                sym = user_symbol(part)
+            except ConfigError:
+                rows.append({"text": part, "symbol": None, "name": None, "lot": None, "reason": "unknown"})
+                continue
+            if not sym.startswith("HK."):
+                rows.append({"text": part, "symbol": None, "name": None, "lot": None, "reason": "hk_only"})
+                continue
+            rows.append({"text": sym, "symbol": sym, "name": None, "lot": None, "reason": None})
+        symbols = [r["symbol"] for r in rows if r["symbol"]]
+        with using(lang) as chosen:
+            try:
+                info = source.info(symbols) if symbols else {}
+                listed = source.has_listing()
+            except FutuAlgoError:
+                info, listed = {}, False
+            for r in rows:
+                si = info.get(r["symbol"]) if r["symbol"] else None
+                if si:
+                    r["name"], r["lot"] = si.name(chosen), si.lot_size
+                elif r["symbol"] and listed:
+                    r["reason"] = "unlisted"
+        return _json(rows)
+
+    @api.post("/api/verify")
+    def verify(body: VerifyBody) -> JSONResponse:
+        broker = None
+        if body.plan == "custom":
+            base = HKBrokerFees()
+            broker = HKBrokerFees(
+                commission_rate=base.commission_rate if body.commission is None else body.commission / 100,
+                commission_min=base.commission_min if body.min_commission is None else body.min_commission,
+                platform_fee=base.platform_fee if body.platform_fee is None else body.platform_fee,
+            )
+        with using(body.lang):
+            try:
+                req = VerifyRequest(
+                    strategy=body.strategy,
+                    symbols=tuple(user_symbol(s) for s in body.symbols),
+                    ticket=body.ticket,
+                    start=body.start,
+                    end=body.end,
+                    plan="futu" if body.plan == "custom" else body.plan,
+                    broker=broker,
+                    slippage_ticks=body.slippage_ticks,
+                    params=body.params,
+                    hold=body.hold,
+                    name=body.name or None,
+                )
+                verdict = VerifyEngine(source).run(req)
+            except FormulaError as exc:
+                return _json({"detail": str(exc), "field": "formula", "line": getattr(exc, "line", None)}, 422)
             except FutuAlgoError as exc:
-                raise HTTPException(404, f"No bars for {symbol} {tf}: {exc}") from exc
-        if frame is None or frame.empty:
-            raise HTTPException(404, f"No bars for {symbol} {tf}")
-        ind, sig = strat.run(frame)
-        frame, ind, sig = frame.iloc[-bars:], ind.iloc[-bars:], sig.iloc[-bars:]
-        t = _epoch(pd.DatetimeIndex(frame.index))
-        candles = [
-            {"time": ts, "open": o, "high": h, "low": lo, "close": c, "volume": v}
-            for ts, o, h, lo, c, v in zip(t, frame["open"], frame["high"], frame["low"], frame["close"], frame["volume"], strict=True)
-        ]
-        lines = []
-        for p in strat.plots:
-            if p.column in ind.columns:
-                vals = ind[p.column].to_numpy(float)
-                lines.append({"column": p.column, "label": p.label or p.column, "pane": p.pane, "kind": p.kind,
-                              "data": [{"time": ts, "value": float(v)} for ts, v in zip(t, vals, strict=True) if not math.isnan(v)]})
-        signals_ = [{"time": ts, "value": float(v)} for ts, v in zip(t, sig.to_numpy(float), strict=True) if not math.isnan(v)]
-        first = frame.index[0]
-        fills_ = [
-            f for f in app.state.fills(limit=500)
-            if f["symbol"] == symbol and pd.Timestamp(f["time"]) >= first
-        ]
-        markers = []
-        for f in fills_:
-            ts = pd.Timestamp(f["time"]).tz_convert(app.market.tz)
-            # Place each fill on the bar that contains it (end-labelled bars).
-            pos = min(int(frame.index.searchsorted(ts)), len(frame) - 1)
-            markers.append({"time": t[pos], "side": f["side"], "price": f["price"], "quantity": f["quantity"]})
-        return _json({
-            "symbol": symbol, "timeframe": str(tf), "strategy": strat.describe(), "source": source,
-            "candles": candles, "lines": lines, "signals": signals_, "markers": markers,
+                return _json({"detail": str(exc)}, 422)
+            key = uuid.uuid4().hex[:12]
+            verdicts[key] = verdict
+            while len(verdicts) > 24:
+                verdicts.popitem(last=False)
+            return _json({"id": key, "verdict": verdict.to_dict(), "view": present(verdict)})
+
+    @api.get("/api/verify/{key}/card.png")
+    def verify_card(key: str, symbol: str | None = None, theme: str = "paper", lang: str | None = None) -> Response:
+        verdict = verdicts.get(key)
+        if verdict is None:
+            raise HTTPException(404, "This result has expired; verify again.")
+        rows = [r for r in verdict.symbols if symbol in (None, r.symbol)]
+        if not rows or theme not in THEMES:
+            raise HTTPException(404, "No such stock or theme in this result")
+        one = replace(verdict, symbols=rows[:1])
+        with using(lang):
+            image = png(one, theme)
+            name = card_name(one)
+        return Response(image, media_type="image/png", headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+            "Cache-Control": "no-store",
         })
 
-    # ----------------------------------------------------------------- backtest
+    # --------------------------------------------------------------------- run
 
-    reports_root = cfg.path(cfg.backtest.output_dir)
-
-    @api.get("/api/backtests")
-    def backtests() -> JSONResponse:
-        return _json(list_backtests(reports_root))
-
-    @api.get("/api/backtests/defaults")
-    def backtest_defaults() -> JSONResponse:
-        return _json(cfg.backtest.model_dump(mode="json"))
-
-    @api.get("/api/backtests/{run_id}")
-    def backtest(run_id: str) -> Response:
-        path = reports_root / run_id / "result.json"
-        if not path.resolve().is_relative_to(reports_root.resolve()) or not path.is_file():
-            raise HTTPException(404, "Backtest not found")
-        return Response(path.read_text(encoding="utf-8"), media_type="application/json")
-
-    @api.delete("/api/backtests/{run_id}")
-    def delete_backtest(run_id: str) -> JSONResponse:
-        target = (reports_root / run_id).resolve()
-        if not target.is_relative_to(reports_root.resolve()) or not (target / "result.json").is_file():
-            raise HTTPException(404, "Backtest not found")
-        shutil.rmtree(target)
-        return _json({"deleted": run_id})
-
-    @api.post("/api/backtests")
-    def run_backtest_job(body: BacktestBody) -> JSONResponse:
-        base = cfg.backtest.model_dump(mode="json")
-        if "strategy" in body.overrides:
-            base.pop("strategy")  # a different strategy must not inherit the old one's params
-        merged = _deep_merge(base, body.overrides)
-        try:
-            bt = BacktestConfig.model_validate(merged)
-        except Exception as exc:
-            raise HTTPException(422, f"Invalid backtest settings: {exc}") from exc
-
-        def work(job: Job) -> dict[str, Any]:
-            job.message = "loading data"
-            result = run_backtest(cfg, app.fresh_data(body.offline), bt)
-            job.message = "saving report"
-            out = save_result(result, reports_root)
-            app.bus.emit(BACKTEST, f"Backtest {bt.strategy.name} on {len(bt.symbols)} symbol(s) finished: "
-                         f"{(result.main.metrics.get('total_return') or 0):+.2%}", run_id=out.name)
-            return {"id": out.name}
-
-        job = app.jobs.submit("backtest", f"{bt.strategy.name} {bt.timeframe} {','.join(bt.symbols)}", work)
-        return _json(_job_payload(job))
-
-    @api.get("/api/jobs")
-    def jobs() -> JSONResponse:
-        return _json([_job_payload(j) for j in app.jobs.list()])
-
-    @api.get("/api/jobs/{job_id}")
-    def job(job_id: str) -> JSONResponse:
-        j = app.jobs.get(job_id)
-        if j is None:
-            raise HTTPException(404, "Job not found")
-        return _json(j.to_dict(with_result=True))
-
-    # ----------------------------------------------------------------- screener
-
-    screen_root = cfg.path(cfg.screener.results_dir)
-
-    @api.get("/api/screener/presets")
-    def screener_presets() -> JSONResponse:
-        return _json({name: p.model_dump(mode="json") for name, p in cfg.screener.presets.items()})
-
-    @api.post("/api/screener/run")
-    def screener_run(body: ScreenBody) -> JSONResponse:
-        preset = cfg.screener.presets.get(body.preset)
-        if preset is None:
-            raise HTTPException(404, f"Unknown preset {body.preset}")
-
-        def work(job: Job) -> dict[str, Any]:
-            job.message = "screening"
-            result = app.screener().run(body.preset, preset, notify=body.notify)
-            return {"id": Path(result.path or "").stem, "count": len(result.rows)}
-
-        return _json(_job_payload(app.jobs.submit("screener", f"screen {body.preset}", work)))
-
-    @api.get("/api/screener/results")
-    def screener_results() -> JSONResponse:
-        return _json(list_results(screen_root))
-
-    @api.get("/api/screener/results/{result_id}")
-    def screener_result(result_id: str) -> JSONResponse:
-        try:
-            return _json(load_result(screen_root, result_id))
-        except (FileNotFoundError, OSError) as exc:
-            raise HTTPException(404, "Result not found") from exc
-
-    # --------------------------------------------------------------------- data
-
-    @api.get("/api/data/series")
-    def data_series() -> JSONResponse:
-        return _json(app.store.list_series())
-
-    @api.get("/api/data/quota")
-    def data_quota() -> JSONResponse:
-        if cfg.data.offline:
-            return _json({"offline": True})
-        q = app.data.source.quota()
-        return _json({"used": q.used, "remaining": q.remaining, "symbols": sorted(q.codes)} if q else {"error": "quota unavailable"})
-
-    @api.post("/api/data/fetch")
-    def data_fetch(body: FetchBody) -> JSONResponse:
-        from futu_algo.market.instrument import normalize_symbol
-
-        tf = Timeframe.parse(body.timeframe)
-        symbols = [normalize_symbol(s) for s in body.symbols]
-        end = body.end or date.today()
-
-        def work(job: Job) -> dict[str, Any]:
-            dm = app.fresh_data(False)
-            done = {}
-            dm.instruments(symbols, cfg.data.lot_sizes)
-            for i, sym in enumerate(symbols, 1):
-                job.message = f"{sym} ({i}/{len(symbols)})"
-                bars = dm.load_bars(sym, tf, body.start, end)
-                done[sym] = len(bars)
-            return {"bars": done, "warnings": dm.warnings}
-
-        return _json(_job_payload(app.jobs.submit("data", f"fetch {tf} {','.join(symbols)}", work)))
-
-    @api.get("/api/data/bars/{symbol}")
-    def data_bars(symbol: str, ktype: str = "K_DAY") -> JSONResponse:
-        from futu_algo.market.instrument import normalize_symbol
-
-        if ktype not in FUTU_KTYPES:
-            raise HTTPException(400, f"Unknown ktype; use one of {', '.join(sorted(FUTU_KTYPES))}")
-        key = SeriesKey(normalize_symbol(symbol), ktype, cfg.data.adjust)
-        frame = app.store.read(key)
-        if frame is None:
-            raise HTTPException(404, "Series not cached")
-        return _json({"rows": len(frame), "meta": app.store.read_meta(key), "tail": frame.tail(20).reset_index().to_dict("records")})
-
-    # ------------------------------------------------------------------- config
-
-    @api.get("/api/config")
-    def get_config() -> JSONResponse:
-        path = cfg.source_path
-        text = path.read_text(encoding="utf-8") if path and path.is_file() else yaml.safe_dump(cfg.public_dict(), sort_keys=False, allow_unicode=True)
-        return _json({"path": str(path) if path else None, "editable": bool(path), "text": text, "effective": cfg.public_dict()})
-
-    @api.post("/api/config/validate")
-    def validate_config(body: ConfigBody) -> JSONResponse:
-        try:
-            parsed = validate_yaml_text(body.text, cfg.base_dir)
-        except ConfigError as exc:
-            return _json({"ok": False, "error": str(exc)})
-        return _json({"ok": True, "effective": parsed.public_dict()})
-
-    @api.put("/api/config")
-    def put_config(body: ConfigBody) -> JSONResponse:
-        path = cfg.source_path
-        if path is None:
-            raise HTTPException(409, "No config file to write (started without --config)")
-        try:
-            validate_yaml_text(body.text, cfg.base_dir)
-        except ConfigError as exc:
-            raise HTTPException(422, str(exc)) from exc
-        backup = path.with_suffix(path.suffix + f".bak-{datetime.now():%Y%m%d%H%M%S}")
-        shutil.copy2(path, backup)
-        path.write_text(body.text, encoding="utf-8")
-        return _json({"saved": str(path), "backup": str(backup), "restart_required": True})
-
-    @api.post("/api/notify/test")
-    def notify_test(body: NotifyBody) -> JSONResponse:
-        if not app.notifier.channels:
-            raise HTTPException(409, "No notification channel is enabled in the config")
-        errors = app.notifier.send_now("[futu_algo] Test", body.message)
-        return _json({"ok": not errors, "errors": errors})
+    @api.get("/api/run")
+    def run_view(lang: str | None = None) -> JSONResponse:
+        engine = app.engine
+        env = engine.env if engine else cfg.trading.env
+        fills = app.state.fills_with_reference(env)
+        prices: dict[str, float] = {}
+        for row in reversed(app.state.signals(limit=2000)):
+            if row.get("close"):
+                prices[row["symbol"]] = float(row["close"])
+        if engine:
+            prices.update({s: p.last_price for s, p in engine.positions.items() if p.last_price})
+        symbols = sorted({f["symbol"] for f in fills} | set(cfg.trading.symbols))
+        instruments = app.instruments(symbols) if symbols else {}
+        statement = build_statement(fills, build_cost_model(cfg.costs), lambda s: instruments[s], prices)
+        names: dict[str, str] = {}
+        with using(lang) as chosen:
+            try:
+                info = source.info(symbols) if symbols else {}
+                names = {s: i.name(chosen) for s, i in info.items()}
+            except FutuAlgoError:
+                pass
+            strategy = cfg.trading.strategy
+            title = t(f"strategy.{strategy.name}")
+            formula = None
+            if strategy.name == "formula":
+                title = str(strategy.params.get("title") or title)
+                formula = str(strategy.params.get("source", "")).strip() or None
+            labels = chart_labels()
+            if not statement.trades:
+                judgment = None
+            elif not statement.round_trips:
+                judgment = t("run.open_only")
+            else:
+                judgment = judge(statement.gross, statement.net, statement.hold)
+            halt = None
+            if engine and engine.halted:
+                reason = engine.halt_reason or ""
+                halt = (t("run.halt.loss") if reason.startswith("daily loss")
+                        else t("run.halt.console") if reason == "paused from the console" else reason)
+        working = [o for o in app.state.orders(limit=50, open_only=True) if o.get("env") in (None, env)]
+        return _json({
+            "labels": labels,
+            "judgment": judgment,
+            "configured": cfg.source_path is not None or bool(cfg.trading.symbols),
+            "env": env,
+            "demo": app.demo,
+            "mode": cfg.trading.mode,
+            "timeframe": cfg.trading.timeframe,
+            "strategy": {"name": strategy.name, "title": title, "formula": formula},
+            "symbols": cfg.trading.symbols,
+            "names": names,
+            "engine": engine.status() if engine else None,
+            "halt": halt,
+            "working": working,
+            "statement": statement.to_dict(),
+        })
 
     # ------------------------------------------------------------------- static
 
