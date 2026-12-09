@@ -16,7 +16,7 @@ import json
 import math
 import re
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -483,7 +483,13 @@ class VerifyEngine:
             pb = frames[sym]
             # Per-window notes (warm-up, gaps) would bury the statement under a hundred lines.
             notes: list[str] = [] if win is not None else warnings
-            if isinstance(pb, DataError):
+            # A member's prices must reach back to its first day in the window: Hong Kong reuses
+            # codes, and a later company under the same code would splice in other prices.
+            reused = (
+                win is not None and not isinstance(pb, DataError)
+                and (pb.bars.empty or pb.bars.index[0].date() > a + timedelta(days=7))
+            )
+            if isinstance(pb, DataError) or reused:
                 if win is None:
                     warnings.append(f"{sym}: {pb}")
                 if sym not in missing:

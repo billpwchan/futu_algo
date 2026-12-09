@@ -159,7 +159,7 @@ def run(folder: Path, source: PublicSource, only: list[str] | None = None) -> di
     engine = VerifyEngine(source)
     rows: list[dict[str, Any]] = []
     failed: dict[str, str] = {}
-    first: Verdict | None = None
+    verdicts: list[Verdict] = []
     for entry in entries(folder):
         if only and entry.slug not in only:
             continue
@@ -168,12 +168,17 @@ def run(folder: Path, source: PublicSource, only: list[str] | None = None) -> di
         except FutuAlgoError as exc:
             failed[entry.slug] = str(exc)
             continue
-        first = first or v
+        verdicts.append(v)
         rows.append(row(entry, v))
     rows.sort(key=lambda r: r["net"], reverse=True)
-    if first is None or first.pooled is None:
+    pooled = [v for v in verdicts if v.pooled is not None]
+    if not pooled:
         return {"terms": None, "entries": rows, "failed": failed}
+    # A long warm-up shortens a recently listed stock's first window, so the page's yardstick is
+    # holding as measured by the entry that covers the most stock-years.
+    first = max(pooled, key=lambda v: v.pooled.stock_years if v.pooled else 0.0)
     p = first.pooled
+    assert p is not None
     members = load_universe(terms.universe)
     return {
         "terms": {

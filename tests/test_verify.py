@@ -322,6 +322,16 @@ def test_missing_members_are_named(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert any("1 只成分股在公开数据里没有日线" in w for w in v.warnings)
 
 
+def test_a_code_given_to_a_later_company_counts_as_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _members(monkeypatch)
+    later = synthetic_bars(600, seed=3, start="2021-01-04", price=30.0)
+    later["adj"], later["dividend"], later["split"] = 1.0, 0.0, 1.0
+    v = _engine(tmp_path, _00700=_bars(seed=1), _00005=_bars(seed=2), _01999=later).run(
+        VerifyRequest(strategy=MA_CROSS, symbols=(), universe="hsi"))
+    assert v.pooled is not None and v.pooled.missing == ["HK.01999"]
+    assert all(r.symbol != "HK.01999" for r in v.symbols)
+
+
 def test_board_ranks_entries_and_writes_the_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from futu_algo.verify import board
 
