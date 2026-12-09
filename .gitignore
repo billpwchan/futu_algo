@@ -42,3 +42,7 @@ Thumbs.db
 
 # Site build output
 /_site/
+
+# Board results, built by the Pages workflow
+/board/results.json
+/board/README.md

@@ -34,8 +34,8 @@ and the Futu integration are unchanged underneath; everything a user sees is new
 ### The strategy board
 
 - `board/` holds the shared terms and one YAML file per strategy. A pull request that adds one
-  gets its full statement in the check summary; on master the `Board` workflow reruns everything
-  and commits the ranking. It starts with the seven built-ins, six classic formulas and three
+  gets its full statement in the check summary; on master the `Pages` workflow reruns every entry
+  on the published data and deploys the ranking. It starts with the seven built-ins, six classic formulas and three
   formulas written by Claude and entered unedited.
 - `futu-algo board` runs it locally.
 
@@ -69,6 +69,8 @@ and the Futu integration are unchanged underneath; everything a user sees is new
 - A formula's working variable named like a signal (`HOLD:=...`) is no longer read as one when the
   formula has `BUY`/`SELL` output lines.
 - Small percentages in charts show their value (−0.04%) instead of 0%.
+- A stock whose prices start after its first day in a study window (Hong Kong reuses codes) is
+  counted as missing instead of being dropped without a word.
 
 ## 2.1.0 (2026-10)
 

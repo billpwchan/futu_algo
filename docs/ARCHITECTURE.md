@@ -85,9 +85,10 @@ judged against it, not against zero.
 
 `board/board.yaml` fixes the terms (universe, period, ticket, plan, slippage) and each file in
 `board/strategies/` is one entry. On a pull request the `Board` workflow verifies the entries it
-adds or changes and writes their statements into the check summary; on master it reruns every
-entry and commits `board/results.json` and `board/README.md`. The `Pages` workflow builds `site/`
-with the console's own stylesheet and chart code into the GitHub Pages site: the board, and a
+adds or changes and writes their statements into the check summary. On master the `Pages`
+workflow reruns every entry on the published archive (`futu-algo board --offline`, which writes
+`board/results.json`) and builds `site/` with the console's own stylesheet and chart code into the
+GitHub Pages site, so nothing is committed back to the branch: the board, and a
 trading bill that reads a Futu fills export in the browser (`site/static/bill-core.js`, with the
 fee schedule ported to `hkfees.js` and tested against `market/costs.py`). The bill page uploads
 nothing.

@@ -84,7 +84,10 @@ def main() -> int:
             stocks[symbol] = {"source": source, "from": str(frame.index[0].date()), "to": str(frame.index[-1].date())}
             print(f"[{i}/{len(first)}] {symbol} {source} {stocks[symbol]['from']} → {stocks[symbol]['to']}", flush=True)
         manifest["stocks"] = stocks
-        cache.info([MARKET_REFERENCE])  # board lots and names, so an offline run sizes the fund right
+        # Board lots and names, so an offline run sizes the fund in whole lots.
+        if MARKET_REFERENCE not in cache.info([MARKET_REFERENCE]) or not (cache.cache_dir / "hkex.json").exists():
+            print("HKEX securities list unavailable; not publishing an archive without board lots")
+            return 1
         with tarfile.open(a.out, "w:gz") as tar:
             for path in [*sorted(cache.cache_dir.glob("HK_*.parquet")), *sorted(cache.cache_dir.glob("*.json"))]:
                 tar.add(path, arcname=path.name)

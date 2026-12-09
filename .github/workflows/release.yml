@@ -14,6 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag is on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

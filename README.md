@@ -158,7 +158,7 @@ futu-algo web -c config.yaml         # 控制台，在「运行」视图开始
 | 命令 | 作用 |
 |:--|:--|
 | `futu-algo verify <公式或策略> <股票…> \| --universe hsi` | 扣完港股成本的结单，不需要账户 |
-| `futu-algo board [board]` | 跑策略榜，写出 `results.json` 和 `README.md` |
+| `futu-algo board [board]` | 在本地跑整个策略榜，写出 `results.json` 和排名表 |
 | `futu-algo web --demo` | 控制台，模拟的 OpenD 和行情 |
 | `futu-algo web -c config.yaml [--engine]` | 控制台；`--engine` 同时开始模拟盘 |
 | `futu-algo trade -c config.yaml [--dry-run]` | 无界面跑模拟盘；`--dry-run` 只在本地成交 |

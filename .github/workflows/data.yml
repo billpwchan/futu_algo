@@ -1,8 +1,13 @@
 name: Data
 
 # Builds the daily-bar archive the board and `verify --universe hsi` start from, and publishes
-# it as an asset of the `data` release. Run by hand after the index changes, and monthly.
+# it as an asset of the `data` release: when the membership file changes, monthly, or by hand.
 on:
+  push:
+    branches: [master]
+    paths:
+      - "src/futu_algo/verify/universes/**"
+      - "scripts/data_bundle.py"
   workflow_dispatch:
   schedule:
     - cron: "17 2 3 * *"
