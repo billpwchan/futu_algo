@@ -1,0 +1,5 @@
+name: 放量突破 20 日高点
+author: billpwchan
+formula: |
+  BUY: C>REF(HHV(C,20),1) AND V>MA(V,20)*2;
+  SELL: C<MA(C,10);

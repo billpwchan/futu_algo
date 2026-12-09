@@ -1,0 +1,5 @@
+name: 5 日线上穿 20 日线
+author: billpwchan
+formula: |
+  BUY: CROSS(MA(C,5), MA(C,20));
+  SELL: CROSS(MA(C,20), MA(C,5));

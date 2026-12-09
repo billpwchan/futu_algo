@@ -1,0 +1,4 @@
+name: MACD 金叉死叉
+author: billpwchan
+strategy: macd
+note: DIF 上穿 DEA 买入，下穿卖出，参数 12/26/9。

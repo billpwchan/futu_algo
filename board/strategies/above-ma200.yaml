@@ -1,0 +1,5 @@
+name: 站上 200 日线就拿着
+author: billpwchan
+formula: |
+  XG: C>MA(C,200);
+note: 收盘在 200 日均线之上就持有，跌破就卖。换手最少的一种择时。

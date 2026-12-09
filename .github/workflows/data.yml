@@ -1,0 +1,39 @@
+name: Data
+
+# Builds the daily-bar archive the board and `verify --universe hsi` start from, and publishes
+# it as an asset of the `data` release. Run by hand after the index changes, and monthly.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 3 * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e .
+      - name: Fetch every stock that was ever in the index
+        run: python scripts/data_bundle.py hsi hsi-daily.tar.gz
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view data >/dev/null 2>&1; then
+            gh release create data --title "Data for verify --universe" --latest=false \
+              --notes "Daily bars for every stock that was ever in the universe, rebuilt by the Data workflow. futu-algo downloads this on its own; nothing to install."
+          fi
+          gh release upload data hsi-daily.tar.gz --clobber

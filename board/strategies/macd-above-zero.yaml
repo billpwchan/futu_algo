@@ -1,0 +1,7 @@
+name: MACD 零轴上金叉
+author: billpwchan
+formula: |
+  DIF:=EMA(C,12)-EMA(C,26);
+  DEA:=EMA(DIF,9);
+  BUY: CROSS(DIF,DEA) AND DIF>0;
+  SELL: CROSS(DEA,DIF);
