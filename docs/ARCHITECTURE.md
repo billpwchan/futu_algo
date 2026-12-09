@@ -64,7 +64,9 @@ judged against it, not against zero.
 - **Bars.** Daily bars come from East Money, else Tencent (both give raw prices; dividends,
   splits and in-specie distributions are read from their forward-adjusted series), else Yahoo.
   Tencent comes before Yahoo because Yahoo folds rights issues and in-specie distributions into
-  its past prices and drops delisted stocks; Tencent keeps both. They are cached per stock; bars
+  its past prices and drops delisted stocks; Tencent keeps both. The board's archive asks Yahoo
+  before Tencent, because Tencent stops answering after about 500 requests (12 per stock), and
+  uses Tencent for the delisted stocks Yahoo lacks. They are cached per stock; bars
   before the day they were fetched are final, so a past period is never fetched twice.
 - **Formulas.** `formula/` parses TDX formulas into a `Strategy`. Functions that read the future
   (`BACKSET`, `ZIG`, `PEAK`, `TROUGH`, ...) and data that is not in daily bars are refused with

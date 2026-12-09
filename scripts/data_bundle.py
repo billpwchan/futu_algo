@@ -1,10 +1,12 @@
 """Build the daily-bar archive that `verify --universe` and the board start from.
 
-Every stock that was ever in the universe, plus the Tracker Fund, from East Money, then Tencent,
-then Yahoo. A series counts only if it reaches back to the stock's first day in the index: a code
-handed to a new company would otherwise splice in someone else's prices. A source that drops the
-connection for two stocks in a row is left out for the rest of the run: East Money answers a
-cloud runner once and then hangs up.
+Every stock that was ever in the universe, plus the Tracker Fund, from East Money, then Yahoo, then
+Tencent for the delisted stocks Yahoo has dropped. Tencent comes last here, unlike for a single
+stock, because it stops answering (HTTP 501) after about 500 requests and takes 12 per stock.
+A series counts only if it reaches back to the stock's first day in the index: a code handed to
+a new company would otherwise splice in someone else's prices. A source whose connection fails
+for two stocks in a row is left out for the rest of the run: East Money answers a cloud runner
+once and then hangs up.
 
     python scripts/data_bundle.py hsi hsi-daily.tar.gz
 """
@@ -31,7 +33,8 @@ from futu_algo.verify.engine import MARKET_REFERENCE
 from futu_algo.verify.universe import UNIVERSES, load
 
 FROM = date(2005, 1, 1)
-SOURCES = (("eastmoney", east_money_daily), ("tencent", tencent_daily), ("yahoo", yahoo_daily))
+SOURCES = (("eastmoney", east_money_daily), ("yahoo", yahoo_daily), ("tencent", tencent_daily))
+HOSTS = ("push2his.eastmoney.com", "query1.finance.yahoo.com", "web.ifzq.gtimg.cn")
 DOWN_AFTER = 2
 
 
@@ -48,7 +51,8 @@ def fetch(symbol: str, need_from: date, strikes: dict[str, int]) -> tuple[str, p
                 frame = fn(market, code, FROM, date.today())
             except DataError as exc:
                 tried.append(f"{name}: {exc}")
-                if "no bars" in str(exc) or "404" in str(exc):
+                # Only a failed request is worth a retry; "no bars" and 404 are answers.
+                if not str(exc).startswith(HOSTS) or "404" in str(exc):
                     strikes[name] = 0
                     break
                 continue
@@ -73,7 +77,7 @@ def main() -> int:
     a = ap.parse_args()
     public._MIN_GAP["push2his.eastmoney.com"] = a.gap
     public._MIN_GAP["query1.finance.yahoo.com"] = a.gap
-    public._MIN_GAP["web.ifzq.gtimg.cn"] = a.gap / 3
+    public._MIN_GAP["web.ifzq.gtimg.cn"] = a.gap
 
     u = load(a.universe)
     first: dict[str, date] = {}
