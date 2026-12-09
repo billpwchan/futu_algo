@@ -2,7 +2,7 @@
 
 import { api, download, ApiError } from './api.js';
 import { costSteps, curves, minibar, narrow, waterfall, years } from './charts.js';
-import { copy, h, isZh, lang, money, pct, pctShort, s, tenThousands } from './ui.js';
+import { copy, h, lang, money, pct, pctShort, s, tenThousands } from './ui.js';
 
 const EXAMPLE = 'MA5:=MA(C,5); MA20:=MA(C,20);\nBUY: CROSS(MA5,MA20);\nSELL: CROSS(MA20,MA5);';
 const TICKETS = [10000, 30000, 100000, 300000, 1000000];
@@ -44,6 +44,7 @@ const state = {
   busy: false,
   error: null,
   formulaError: null,
+  fieldError: null,
   detail: false,
   readout: null,
 };
@@ -70,7 +71,7 @@ function request() {
     platform_fee: f.plan === 'custom' ? Number(f.platform) : null,
     slippage_ticks: Number(f.slip),
     params: builtin ? (f.params[f.rule] || {}) : {},
-    name: f.name.trim() || null,
+    name: builtin ? null : f.name.trim() || null,
     lang,
   };
 }
@@ -93,12 +94,20 @@ async function run({ reveal = false } = {}) {
   const req = request();
   state.error = null;
   state.formulaError = null;
-  if (!req.symbols.length) { state.error = s('v.need_stock'); paint(); return; }
-  if (!req.strategy.trim()) { state.error = s('v.need_rule'); paint(); return; }
+  state.fieldError = null;
+  const missing = !req.strategy.trim() ? ['rule', 'v.need_rule'] : !req.symbols.length ? ['stocks', 'v.need_stock'] : null;
+  if (missing) {
+    state.fieldError = { where: missing[0], text: s(missing[1]) };
+    paintSlip();
+    root?.querySelector(missing[0] === 'rule' ? '.slip .editor, .slip .choices' : '.slip input[name=codes]')?.focus();
+    return;
+  }
   save();
   state.busy = true;
-  const slow = setTimeout(() => root?.querySelector('.sheet')?.classList.add('busy'), 200);
+  const slow = setTimeout(() => { if (state.result) root?.querySelector('.sheet')?.classList.add('busy'); }, 200);
+  const slower = setTimeout(() => { state.slow = true; paintSheet(); }, 2500);
   paintSlip();
+  if (!state.result) paintSheet();
   try {
     const out = await api('/api/verify', { method: 'POST', body: req });
     state.result = out;
@@ -106,16 +115,18 @@ async function run({ reveal = false } = {}) {
     state.chosen = [...rows].sort((a, b) => b.net - a.net)[0]?.symbol ?? null;
     state.first = false;
   } catch (err) {
-    if (err instanceof ApiError && err.status === 422 && req.strategy === state.form.formula) state.formulaError = err.message;
+    if (err instanceof ApiError && err.body?.field === 'formula') state.formulaError = err.message;
     else state.error = err.message;
   } finally {
     clearTimeout(slow);
+    clearTimeout(slower);
     state.busy = false;
+    state.slow = false;
     paint();
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    if (state.error) root?.querySelector('.sheet-error')?.scrollIntoView({ behavior, block: 'nearest' });
     // On a phone the statement sits under the slip: take the reader to it.
-    if (reveal && narrow() && state.result && !state.error && !state.formulaError) {
-      root?.querySelector('.sheet')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    }
+    else if (reveal && narrow() && state.result && !state.formulaError) root?.querySelector('.sheet')?.scrollIntoView({ behavior });
   }
 }
 
@@ -153,10 +164,15 @@ function slip() {
     body = [
       h('textarea', {
         class: 'editor', spellcheck: 'false', rows: 5, 'aria-label': s('v.formula'), placeholder: s('v.formula_hint'),
-        oninput: (e) => { f.formula = e.target.value; save(); },
+        oninput: (e) => { f.formula = e.target.value; save(); clearField(); },
         text: f.formula,
       }),
       state.formulaError ? h('p', { class: 'editor-error' }, state.formulaError) : null,
+      fieldNote('rule'),
+      h('div', { class: 'line name' }, h('input', {
+        class: 'text', value: f.name, maxlength: 60, placeholder: s('v.name'), 'aria-label': s('v.name'),
+        oninput: (e) => { f.name = e.target.value; save(); },
+      })),
     ];
   } else {
     const spec = state.strategies.find((x) => x.name === f.rule);
@@ -167,14 +183,9 @@ function slip() {
       save();
     }))));
   }
-  const name = h('div', { class: 'line', style: 'margin-top:14px' }, h('input', {
-    class: 'text', value: f.name, maxlength: 60, placeholder: `${s('v.name')} · ${s('v.name_hint')}`,
-    oninput: (e) => { f.name = e.target.value; save(); },
-  }));
-
   const codes = h('div', { class: 'line' }, h('input', {
-    value: f.codes, placeholder: s('v.stocks_hint'), 'aria-label': s('v.stocks'), autocomplete: 'off',
-    oninput: (e) => { f.codes = e.target.value; save(); clearTimeout(stockTimer); stockTimer = setTimeout(resolveStocks, 350); },
+    name: 'codes', value: f.codes, placeholder: s('v.stocks_hint'), 'aria-label': s('v.stocks'), autocomplete: 'off',
+    oninput: (e) => { f.codes = e.target.value; save(); clearField(); clearTimeout(stockTimer); stockTimer = setTimeout(resolveStocks, 350); },
   }));
 
   const ticket = h('div', { class: 'line' }, h('input', {
@@ -215,17 +226,26 @@ function slip() {
     onsubmit: (e) => { e.preventDefault(); if (!state.busy) run({ reveal: true }); },
     onkeydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!state.busy) run({ reveal: true }); } },
   },
-  h('section', null, h('h2', null, s('v.strategy')), chooser, body, name),
-  h('section', null, h('h2', null, s('v.stocks')), codes, h('ul', { class: 'found', id: 'found' })),
+  h('section', null, h('h2', null, s('v.strategy')), chooser, body),
+  h('section', null, h('h2', null, s('v.stocks')), codes, fieldNote('stocks'), h('ul', { class: 'found', id: 'found' })),
   h('section', null, h('h2', null, s('v.ticket')), ticket, ticketQuick),
   h('section', null, h('h2', null, s('v.period')), period, spans),
   h('section', null, h('h2', null, s('v.fees')), plans, custom),
   h('section', null, h('h2', null, s('v.slip')), slipLine),
   h('button', { class: 'go', type: 'submit', disabled: state.busy },
     h('span', null, state.busy ? s('v.going') : s('v.go')), h('kbd', null, navigator.platform.includes('Mac') ? '⌘ ↵' : 'Ctrl ↵')),
-  state.error ? h('p', { class: 'slip-error' }, state.error) : null,
   );
   return form;
+}
+
+function clearField() {
+  if (!state.fieldError) return;
+  state.fieldError = null;
+  root?.querySelector('.slip .editor-error[role=alert]')?.remove();
+}
+
+function fieldNote(where) {
+  return state.fieldError?.where === where ? h('p', { class: 'editor-error', role: 'alert' }, state.fieldError.text) : null;
 }
 
 function paintQuick() {
@@ -249,9 +269,13 @@ function paintSpans() {
 function paintFound() {
   const box = root?.querySelector('#found');
   if (!box) return;
-  box.replaceChildren(...state.found.map((x) => (x.symbol && x.name
-    ? h('li', null, h('span', { class: 'fig' }, x.symbol.replace('HK.', '')), h('span', null, x.name))
-    : h('li', null, h('span', { class: 'fig' }, x.text.replace('HK.', '')), h('span', { class: 'miss' }, s(x.reason === 'hk_only' ? 'v.hk_only' : 'v.not_found'))))));
+  const note = (x) => {
+    if (x.name) return h('span', null, x.name);
+    if (x.reason === 'hk_only') return h('span', { class: 'miss' }, s('v.hk_only'));
+    if (x.reason) return h('span', { class: 'miss' }, s('v.not_found'));
+    return null;
+  };
+  box.replaceChildren(...state.found.map((x) => h('li', null, h('span', { class: 'fig' }, (x.symbol || x.text).replace('HK.', '')), note(x))));
 }
 
 function paintSlip() {
@@ -293,34 +317,36 @@ function statement(result, row, view, { withStrategy }) {
     h('p', { class: 'meta' }, (withStrategy ? [view.meta[0], view.meta[1], sv.trips, ...view.meta.slice(2)] : [sv.trips]).map((x) => h('span', null, x))),
   );
 
-  const readout = h('span', { class: 'quiet' });
+  const readout = h('p', { class: 'readout', 'aria-live': 'polite' });
   const parts = [
     h('div', { class: 'sheet-head' }, who, acts),
-    h('div', { class: 'hero' }, h('span', { class: 'figure' }, sv.hero.figure), h('p', { class: 'caption' }, sv.hero.caption)),
+    h('div', { class: 'hero' }, h('span', { class: 'figure' }, sv.hero.figure), h('p', { class: 'caption' }, sv.hero.caption),
+      sv.basis ? h('p', { class: 'basis' }, sv.basis) : null),
     cautionList([...(withStrategy ? view.cautions : []), ...sv.cautions]),
     h('div', { class: 'fall' }, waterfall({
       gross: row.gross, steps, net: row.net, hold: row.hold, labels: { ...L, aria: sv.judgment }, sub: amounts, rows: narrow(),
     })),
-    sv.evidence.length ? h('div', { class: 'block' }, facts(sv.evidence)) : null,
   ];
   if (row.curves && row.curves.dates.length > 2) {
     const small = narrow();
     const c = row.curves;
     const last = c.dates.length - 1;
-    const key = (cls, name, v) => h('span', { class: cls }, h('i', { 'aria-hidden': 'true' }), `${name} ${pctShort(v)}`);
     const legend = small
-      ? h('p', { class: 'legend' }, key('net', L.net, c.net[last]), key('gross', L.gross, c.gross[last]), key('hold', L.hold, c.hold[last]))
+      ? h('p', { class: 'legend' }, key('net', `${L.net} ${pctShort(c.net[last])}`), key('gross', `${L.gross} ${pctShort(c.gross[last])}`),
+        key('hold', `${L.hold} ${pctShort(c.hold[last])}`))
       : null;
     parts.push(h('div', { class: 'block curves' },
-      h('h3', null, s('v.curves'), readout),
-      legend,
+      h('h3', null, sv.titles.curves || s('v.curves')),
+      legend || readout,
       curves(c, { net: L.net, gross: L.gross, hold: L.hold }, (d, n, g, hd) => {
         readout.textContent = d ? `${d}   ${L.net} ${pctShort(n)} · ${L.gross} ${pctShort(g)} · ${L.hold} ${pctShort(hd)}` : '';
       }, { small })));
   }
   if (row.by_year?.length > 1) {
+    const part = sv.partial_years.length ? h('span', { class: 'part' }, s('v.partial_key')) : null;
     parts.push(h('div', { class: 'block years' },
-      h('h3', null, s('v.years_t'), h('span', { class: 'quiet' }, s('v.vs_hold') + (sv.partial_years.length ? ` · ${s('v.partial')}${isZh() ? '：' : ': '}${sv.partial_years.join(isZh() ? '、' : ', ')}` : ''))),
+      h('h3', null, sv.titles.years || s('v.years_t')),
+      h('p', { class: 'legend' }, key('net', L.net), key('hold', L.hold), part),
       years(row.by_year, sv.partial_years, { small: narrow() })));
   }
   const more = h('button', { type: 'button', class: 'more', 'aria-expanded': String(state.detail), onclick: () => { state.detail = !state.detail; paintSheet(); } },
@@ -328,6 +354,10 @@ function statement(result, row, view, { withStrategy }) {
   parts.push(more);
   if (state.detail) parts.push(h('div', { class: 'block', style: 'margin-top:28px' }, ticketRow(row, ticket), facts(sv.details)));
   return parts;
+}
+
+function key(cls, text) {
+  return h('span', { class: cls }, h('i', { 'aria-hidden': 'true' }), text);
 }
 
 function strategyLine(view) {
@@ -407,12 +437,17 @@ function multi(result) {
 }
 
 function sheet() {
-  const box = h('div', { class: 'sheet' + (state.busy ? ' busy' : '') });
+  const box = h('div', { class: 'sheet' + (state.busy && state.result ? ' busy' : '') + (state.error && state.result ? ' stale' : '') });
   const result = state.result;
+  if (state.error) box.append(h('p', { class: 'sheet-error', role: 'alert' }, state.error));
   if (!result) {
-    box.append(h('p', { class: 'empty' }, state.busy || state.first ? s('v.first') : ''));
+    if (!state.error) {
+      box.append(h('p', { class: 'empty' }, state.first ? s('v.first') : state.busy ? s('v.going') : ''));
+      if (state.busy) box.append(h('p', { class: 'sheet-wait' }, state.slow ? s('v.slow') : ''));
+    }
     return box;
   }
+  if (state.busy && state.slow) box.append(h('p', { class: 'sheet-wait' }, s('v.slow')));
   const v = result.verdict;
   const parts = v.symbols.length === 1 ? statement(result, v.symbols[0], result.view, { withStrategy: true }) : multi(result);
   box.append(...parts.filter(Boolean));

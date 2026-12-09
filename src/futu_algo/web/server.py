@@ -347,12 +347,15 @@ def create_app(app: App, *, token: str | None = None, allowed_hosts: Iterable[st
         with using(lang) as chosen:
             try:
                 info = source.info(symbols) if symbols else {}
+                listed = source.has_listing()
             except FutuAlgoError:
-                info = {}
+                info, listed = {}, False
             for r in rows:
                 si = info.get(r["symbol"]) if r["symbol"] else None
                 if si:
                     r["name"], r["lot"] = si.name(chosen), si.lot_size
+                elif r["symbol"] and listed:
+                    r["reason"] = "unlisted"
         return _json(rows)
 
     @api.post("/api/verify")
@@ -382,7 +385,7 @@ def create_app(app: App, *, token: str | None = None, allowed_hosts: Iterable[st
                 )
                 verdict = VerifyEngine(source).run(req)
             except FormulaError as exc:
-                return _json({"detail": str(exc), "line": getattr(exc, "line", None)}, 422)
+                return _json({"detail": str(exc), "field": "formula", "line": getattr(exc, "line", None)}, 422)
             except FutuAlgoError as exc:
                 return _json({"detail": str(exc)}, 422)
             key = uuid.uuid4().hex[:12]
@@ -438,7 +441,18 @@ def create_app(app: App, *, token: str | None = None, allowed_hosts: Iterable[st
                 title = str(strategy.params.get("title") or title)
                 formula = str(strategy.params.get("source", "")).strip() or None
             labels = chart_labels()
-            judgment = judge(statement.gross, statement.net, statement.hold) if statement.trades else None
+            if not statement.trades:
+                judgment = None
+            elif not statement.round_trips:
+                judgment = t("run.open_only")
+            else:
+                judgment = judge(statement.gross, statement.net, statement.hold)
+            halt = None
+            if engine and engine.halted:
+                reason = engine.halt_reason or ""
+                halt = (t("run.halt.loss") if reason.startswith("daily loss")
+                        else t("run.halt.console") if reason == "paused from the console" else reason)
+        working = [o for o in app.state.orders(limit=50, open_only=True) if o.get("env") in (None, env)]
         return _json({
             "labels": labels,
             "judgment": judgment,
@@ -451,6 +465,8 @@ def create_app(app: App, *, token: str | None = None, allowed_hosts: Iterable[st
             "symbols": cfg.trading.symbols,
             "names": names,
             "engine": engine.status() if engine else None,
+            "halt": halt,
+            "working": working,
             "statement": statement.to_dict(),
         })
 

@@ -184,6 +184,11 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
     "param.rsi.lower": ("Lower line", "下限", "下限"),
     "param.rsi.upper": ("Upper line", "上限", "上限"),
     # ------------------------------------------------------------------ verify
+    "verify.no_data": (
+        "No daily prices for {symbols} in this period. Check the code and the dates, or try again later.",
+        "{symbols} 在这段期间没有日线。检查代码和期间，或稍后再试。",
+        "{symbols} 在這段期間沒有日線。檢查代碼和期間，或稍後再試。",
+    ),
     "verify.lot_unknown": (
         "{symbol}: board lot unknown (quote source unreachable); sized in single shares.",
         "{symbol}：没拿到每手股数（行情源连不上），按 1 股一手计算。",
@@ -276,6 +281,28 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "平均每個毛賺 {edge}，回本要 {cost}",
     ),
     "verify.e.without": ("Without the best {k}", "去掉最赚的 {k} 个", "去掉最賺的 {k} 個"),
+    "run.open_only": (
+        "Nothing sold yet: this is the cost of buying plus how the holdings have moved.",
+        "还没有卖出过：这里是买入的成本，加上持仓的涨跌。",
+        "還沒有賣出過：這裡是買入的成本，加上持倉的漲跌。",
+    ),
+    "run.halt.loss": (
+        "the day's loss reached its limit; entries resume next session",
+        "当日亏损到了上限，下个交易日自动恢复",
+        "當日虧損到了上限，下個交易日自動恢復",
+    ),
+    "run.halt.console": ("paused from the console", "在控制台暂停", "在控制台暫停"),
+    "verify.basis": (
+        "Per round trip, on average: {gross} before costs, {cost} in costs.",
+        "平均每个来回：不扣成本 {gross}，成本 {cost}。",
+        "平均每個來回：不扣成本 {gross}，成本 {cost}。",
+    ),
+    "verify.t.curves": ("Deepest fall {s}; just holding {h}", "最大回撤 {s}，拿着不动 {h}", "最大回撤 {s}，拿著不動 {h}"),
+    "verify.t.years": (
+        "Ahead of just holding in {a} of {b} years",
+        "{b} 年里有 {a} 年跑赢拿着不动",
+        "{b} 年裡有 {a} 年跑贏拿著不動",
+    ),
     "verify.e.years": ("Ahead of holding", "跑赢拿着不动", "跑贏拿著不動"),
     "verify.e.years_v": ("{a} of {b} years", "{b} 年里有 {a} 年", "{b} 年裡有 {a} 年"),
     "verify.e.drawdown": ("Deepest fall", "最大回撤", "最大回撤"),

@@ -47,6 +47,7 @@ function stateLine() {
   const on = e && e.state === 'running';
   const word = !on ? s('r.stopped') : e.halted ? s('r.halted') : s('r.running');
   const bits = [data.demo ? s('r.env.demo') : s(`r.env.${data.env}`)];
+  if (on && e.halted && data.halt) bits.unshift(data.halt);
   if (data.mode === 'dry_run') bits.push(s('r.mode.dry_run'));
   const phase = status?.phase;
   if (phase && phase !== 'unknown') {
@@ -57,22 +58,29 @@ function stateLine() {
     h('i', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 'word' }, word), ...bits.map((b) => h('span', null, b)));
 }
 
+function confirmRow() {
+  return h('div', { class: 'confirm' }, h('b', null, asking.text),
+    h('button', { type: 'button', onclick: () => act(asking.path) }, s('r.yes')),
+    h('button', { type: 'button', onclick: () => { asking = null; paint(); } }, s('r.no')));
+}
+
+function ask(text, path, where = 'head') {
+  asking = { text, path, where };
+  paint();
+}
+
 function controls() {
   const e = data.engine;
   const on = e && e.state === 'running';
-  if (asking) {
-    return h('div', { class: 'confirm' }, h('b', null, asking.text),
-      h('button', { type: 'button', onclick: () => act(asking.path) }, s('r.yes')),
-      h('button', { type: 'button', onclick: () => { asking = null; paint(); } }, s('r.no')));
-  }
+  if (asking?.where === 'head') return confirmRow();
   if (!on) return h('div', { class: 'controls' }, h('button', { type: 'button', class: 'solid', onclick: () => act('/api/engine/start') }, s('r.start')));
   const held = data.statement.holdings.length;
   return h('div', { class: 'controls' },
     e.halted
       ? h('button', { type: 'button', onclick: () => act('/api/engine/resume') }, s('r.resume'))
       : h('button', { type: 'button', onclick: () => act('/api/engine/halt', { reason: 'paused from the console' }) }, s('r.halt')),
-    held ? h('button', { type: 'button', onclick: () => { asking = { text: s('r.sure_flatten', { n: held }), path: '/api/engine/flatten' }; paint(); } }, s('r.flatten')) : null,
-    h('button', { type: 'button', onclick: () => { asking = { text: s('r.sure_stop'), path: '/api/engine/stop' }; paint(); } }, s('r.stop')));
+    held ? h('button', { type: 'button', onclick: () => ask(s('r.sure_flatten', { n: held }), '/api/engine/flatten') }, s('r.flatten')) : null,
+    h('button', { type: 'button', onclick: () => ask(s('r.sure_stop'), '/api/engine/stop') }, s('r.stop')));
 }
 
 function nameOf(symbol) {
@@ -101,6 +109,24 @@ function ledger(st) {
         h('td', { class: 'num fig slip', 'data-label': s('r.slip') }, slip == null ? '' : money(-slip, { cents: true })),
         h('td', { class: 'num fig fee', 'data-label': s('r.fee') }, money(-tr.fees, { cents: true })));
     })))));
+}
+
+function working() {
+  const rows = data.working || [];
+  if (!rows.length) return null;
+  const on = data.engine && data.engine.state === 'running';
+  const head = h('div', { class: 'block-head' }, h('h3', null, s('r.working')),
+    asking?.where === 'working' ? confirmRow()
+      : on ? h('button', { type: 'button', class: 'act', onclick: () => ask(s('r.sure_cancel', { n: rows.length }), '/api/engine/cancel-all', 'working') }, s('r.cancel_all')) : null);
+  const cols = [['r.when', 'txt'], ['r.stock', 'txt'], ['r.side', 'txt'], ['r.limit', 'num'], ['r.done', 'num']];
+  return h('div', { class: 'block working', style: 'margin-top:0' }, head, h('div', { class: 'ledger-wrap' }, h('table', { class: 'ledger fills' },
+    h('thead', null, h('tr', null, cols.map(([k, c]) => h('th', { class: c }, s(k))))),
+    h('tbody', null, rows.map((o) => h('tr', null,
+      h('td', { class: 'txt when fig' }, clock(o.created)),
+      stockCell(o.symbol),
+      h('td', { class: 'txt side' }, s(o.side === 'BUY' ? 'r.buy' : 'r.sell', { n: o.quantity.toLocaleString('en-US') })),
+      h('td', { class: 'num fig price' }, o.price ? price(o.price) : ''),
+      h('td', { class: 'num fig fee', 'data-label': s('r.done') }, s('r.filled_of', { a: o.filled_qty.toLocaleString('en-US'), b: o.quantity.toLocaleString('en-US') }))))))));
 }
 
 function holdings(st) {
@@ -150,7 +176,8 @@ function statementView() {
       })),
     );
   }
-  parts.push(h('div', { class: 'run-grid block' }, ledger(st) || h('div'), holdings(st)));
+  const left = [working(), ledger(st)].filter(Boolean);
+  parts.push(h('div', { class: 'run-grid block' }, left.length ? h('div', { class: 'stack' }, ...left) : h('div'), holdings(st)));
   const now = new Date().toLocaleTimeString(lang === 'en' ? 'en-GB' : lang, { hour12: false });
   parts.push(h('p', { class: 'updated' }, h('span', null, s('r.updated', { t: now })), h('button', { type: 'button', onclick: refresh }, s('r.refresh'))));
   if (error) parts.push(h('p', { class: 'slip-error' }, error));

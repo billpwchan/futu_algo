@@ -519,6 +519,10 @@ class PublicSource:
         self._write_json("hkex.json", data)
         return {k: v for k, v in data.items() if isinstance(v, dict)}
 
+    def has_listing(self) -> bool:
+        """Whether HKEX's securities list is at hand, so a code missing from it is not listed."""
+        return bool(self._hkex())
+
     def info(self, symbols: list[str]) -> dict[str, SecurityInfo]:
         """Board lots and names: HKEX's list first; Tencent adds simplified names and fills gaps."""
         out: dict[str, SecurityInfo] = {}

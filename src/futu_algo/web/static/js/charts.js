@@ -202,11 +202,16 @@ export function curves({ dates, net, gross, hold }, labels, readout, { small = f
     const yr = d.slice(0, 4);
     if (yr !== lastYear) { years.push([yr, i]); lastYear = yr; }
   });
-  const every = years.length > (small ? 5 : 8) ? (small && years.length > 10 ? 3 : 2) : 1;
+  // Every year that has room; a label never crowds the one before it.
+  const gap = small ? 44 : 52;
+  let lastX = -Infinity;
   years.forEach(([yr, i], k) => {
     if (k === 0 && i > 0) return;
-    if (k % every) return;
-    g.append(svg('text', { x: x(i), y: H - 6, 'text-anchor': k === 0 ? 'start' : 'middle', 'font-size': fs, fill: 'var(--ink3)' }, yr));
+    const xx = x(i);
+    if (xx - lastX < gap) return;
+    if (k === 0 && years[1] && x(years[1][1]) - xx < gap) return;
+    lastX = xx;
+    g.append(svg('text', { x: xx, y: H - 6, 'text-anchor': k === 0 ? 'start' : 'middle', 'font-size': fs, fill: 'var(--ink3)' }, yr));
   });
 
   const band = `${path(gross)}${[...net].reverse().map((v, k) => `L${x(n - 1 - k).toFixed(1)},${y(v).toFixed(1)}`).join('')}Z`;
@@ -223,6 +228,24 @@ export function curves({ dates, net, gross, hold }, labels, readout, { small = f
   for (let k = 1; k < ends.length; k++) ends[k].y = Math.max(ends[k].y, ends[k - 1].y + 18);
   for (const e of small ? [] : ends) {
     g.append(svg('text', { class: 'lab', x: left + pw + 12, y: e.y + 4, 'font-size': 13, 'font-weight': e.weight, fill: e.fill }, e.text));
+  }
+
+  // The deepest fall, peak to trough, marked where it happened.
+  let peak = 0;
+  let worst = { dd: 0, from: 0, to: 0 };
+  for (let i = 1; i < n; i++) {
+    if (1 + net[i] > 1 + net[peak]) peak = i;
+    const dd = (1 + net[i]) / (1 + net[peak]) - 1;
+    if (dd < worst.dd) worst = { dd, from: peak, to: i };
+  }
+  if (worst.dd < -0.02) {
+    const yPeak = y(net[worst.from]);
+    const yLow = y(net[worst.to]);
+    const dotted = { stroke: 'var(--ink3)', 'stroke-width': 1, 'stroke-dasharray': '1 3', 'stroke-linecap': 'round' };
+    g.append(svg('line', { x1: x(worst.from), x2: x(worst.to), y1: yPeak, y2: yPeak, ...dotted }));
+    g.append(svg('line', { x1: x(worst.to), x2: x(worst.to), y1: yPeak, y2: yLow, ...dotted }));
+    g.append(svg('circle', { cx: x(worst.from), cy: yPeak, r: 3, fill: 'var(--ground)', stroke: 'var(--ink)', 'stroke-width': 1.5 }));
+    g.append(svg('circle', { cx: x(worst.to), cy: yLow, r: 3, fill: 'var(--ink)' }));
   }
 
   const rule = svg('line', { y1: 12, y2: H - 32, stroke: 'var(--ink3)', 'stroke-width': 1, opacity: 0 });

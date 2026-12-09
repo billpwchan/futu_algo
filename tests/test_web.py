@@ -132,6 +132,8 @@ def test_verify_returns_the_statement_and_its_view(client):
     assert row["gross"] - row["net"] == pytest.approx(costs["total"], abs=1e-9)
     stock = out["view"]["stocks"][0]
     assert stock["hero"]["figure"] and stock["hero"]["caption"] and stock["judgment"]
+    assert stock["basis"].startswith("平均每个来回")
+    assert stock["titles"]["curves"].startswith("最大回撤") and "跑赢拿着不动" in stock["titles"]["years"]
     assert out["view"]["labels"]["stamp"] == "印花税"
     assert _verify(client, lang="en").json()["view"]["labels"]["stamp"] == "Stamp duty"
 
@@ -146,7 +148,11 @@ def test_verify_with_my_broker_costs_more_when_the_broker_does(client):
 def test_formula_errors_come_back_as_422(client):
     r = _verify(client, strategy="BUY: CROSS(MA(C,5);\nSELL: 1;")
     assert r.status_code == 422 and r.json()["detail"]
+    assert r.json()["field"] == "formula"
     assert _verify(client, symbols=[]).status_code == 422
+    missing = _verify(client, symbols=["9999"])
+    assert missing.status_code == 422 and "field" not in missing.json()
+    assert missing.json()["detail"].startswith("09999 在这段期间没有日线")
     assert _verify(client, slippage_ticks=50).status_code == 422
 
 
@@ -176,8 +182,10 @@ def test_run_view_before_and_after_the_engine_starts(client, demo):
     assert client.post("/api/engine/halt", headers=H, json={}).status_code == 409  # not running
     assert client.post("/api/engine/start", headers=H).json()["state"] == "running"
     assert wait_for(lambda: client.get("/api/account").json()["account"] is not None, 10)
-    assert client.post("/api/engine/halt", headers=H, json={"reason": "t"}).json()["halted"]
-    assert client.get("/api/run").json()["engine"]["halted"]
+    assert client.post("/api/engine/halt", headers=H, json={"reason": "paused from the console"}).json()["halted"]
+    view = client.get("/api/run?lang=zh-Hans").json()
+    assert view["engine"]["halted"] and view["halt"] == "在控制台暂停"
+    assert view["working"] == client.get("/api/orders", params={"open_only": True}).json()
     client.post("/api/engine/resume", headers=H)
     assert client.post("/api/engine/flatten", headers=H, json={}).status_code == 200
     assert client.post("/api/engine/cancel-all", headers=H).status_code == 200

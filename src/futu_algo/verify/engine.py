@@ -354,18 +354,21 @@ class VerifyEngine:
         lookahead_detail: str | None = None
         currency = instruments[symbols[0]].currency
 
+        missing: list[str] = []
         for sym in symbols:
             inst = instruments[sym]
-            if inst.market.code == "HK" and not inst.name:
-                warnings.append(t("verify.lot_unknown", symbol=sym))
             try:
                 pb = self.source.daily(sym, date(2005, 1, 1), end)
             except DataError as exc:
                 warnings.append(f"{sym}: {exc}")
+                missing.append(sym)
                 continue
             feed = make_feed(strategy, pb.bars, inst, start, end, warnings)
             if feed is None:
+                missing.append(sym)
                 continue
+            if inst.market.code == "HK" and not inst.name:
+                warnings.append(t("verify.lot_unknown", symbol=sym))
             if lookahead_ok is None:
                 report = check_lookahead(strategy, signal_bars(feed.bars), checkpoints=6)
                 lookahead_ok = report.ok
@@ -373,7 +376,7 @@ class VerifyEngine:
             rows.append(self._verdict(feed, inst, pb.source, strategy, req, costs_cfg, execution, exits))
 
         if not rows:
-            raise DataError("no_data: " + "; ".join(warnings))
+            raise DataError(t("verify.no_data", symbols=", ".join(m.split(".", 1)[-1] for m in missing)))
 
         market = self._market(rows[0], strategy, req, costs_cfg, execution, instruments, end)
         variants = _record_variant(strategy, symbols)

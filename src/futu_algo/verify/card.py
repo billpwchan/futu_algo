@@ -370,6 +370,24 @@ def evidence_rows(r: SymbolVerdict) -> list[tuple[str, str]]:
     return rows
 
 
+def basis(r: SymbolVerdict) -> str | None:
+    """What one round trip makes before costs and pays in costs: the reason under the judgment."""
+    if not r.trades or r.edge_per_trade is None or r.cost_per_trade is None:
+        return None
+    gross = f"{r.edge_per_trade * 100:+.2f}%".replace("-", "\u2212")
+    return t("verify.basis", gross=gross, cost=f"{r.cost_per_trade * 100:.2f}%")
+
+
+def chart_titles(r: SymbolVerdict) -> dict[str, str | None]:
+    """Each chart's title is what it shows."""
+    if not r.trades:
+        return {"curves": None, "years": None}
+    return {
+        "curves": t("verify.t.curves", s=pct(r.max_drawdown), h=pct(r.hold_max_drawdown)),
+        "years": t("verify.t.years", a=r.years_beat_hold, b=len(r.by_year)) if r.by_year else None,
+    }
+
+
 def evidence(r: SymbolVerdict, width: int) -> list[RenderableType]:
     return _facts([(label, Text(value)) for label, value in evidence_rows(r)], width)
 
@@ -496,7 +514,8 @@ def present(v: Verdict) -> dict[str, Any]:
             "judgment": symbol_judgment(r),
             "hero": {"figure": figure, "caption": caption},
             "trips": t("share.trips", n=r.trades),
-            "evidence": evidence_rows(r),
+            "basis": basis(r),
+            "titles": chart_titles(r),
             "cautions": caution_lines(v, r),
             "details": detail_rows(v, r),
             "partial_years": [y.year for y in r.by_year if _partial_year(r, y.year)],
