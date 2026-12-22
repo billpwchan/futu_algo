@@ -40,7 +40,7 @@ function withheld(ledger) {
  * without fees gets Futu's plan; its minimums and platform fee are per order, so they are spread
  * over the order's fills.
  */
-function charges(trades) {
+function charges(trades, toHkd) {
   const orders = new Map();
   trades.forEach((t, i) => {
     const id = t.order ?? `#${i}`;
@@ -56,11 +56,13 @@ function charges(trades) {
       return { fee: priced ? usFees(t.side, o.qty, o.value, t.day).total * share : t.fee ?? 0, hk: null, guessed };
     }
     if (t.items) return { fee: t.fee, hk: t.items, guessed };
-    const law = statutory(t.value, t.day, { fund: isFund(t.code), warrant: isWarrant(t.code) });
-    const exchange = law.exchange + law.levies + law.settlement;
-    const plan = broker(o.value, FUTU);
-    const fee = t.fee ?? law.stamp + exchange + (plan.commission + plan.platform) * share;
-    return { fee, hk: { stamp: law.stamp, exchange, broker: Math.max(fee - law.stamp - exchange, 0) }, guessed };
+    // The schedules are in Hong Kong dollars, whatever the counter trades in.
+    const x = toHkd(t);
+    const law = statutory(t.value * x, t.day, { fund: isFund(t.code), warrant: isWarrant(t.code) });
+    const [stamp, exchange] = [law.stamp / x, (law.exchange + law.levies + law.settlement) / x];
+    const plan = broker(o.value * x, FUTU);
+    const fee = t.fee ?? stamp + exchange + ((plan.commission + plan.platform) / x) * share;
+    return { fee, hk: { stamp, exchange, broker: Math.max(fee - stamp - exchange, 0) }, guessed };
   });
 }
 
@@ -123,6 +125,7 @@ export function review(ledger, table, { year = table.year } = {}) {
   let { base } = ledger;
   if (!(table.rate(base, G) > 0)) { warn('no_rate', { ccy: [base] }); base = 'USD'; }
   const fx = (ccy, g = G) => table.rate(base, g) / table.rate(ccy, g);
+  const fxAt = (from, to, day) => { const g = table.nearest(day); return table.rate(to, g) / table.rate(from, g); };
 
   const inside = [];
   let late = 0;
@@ -160,7 +163,7 @@ export function review(ledger, table, { year = table.year } = {}) {
   /** Shares at the end of the year for one share of a trade. */
   const grown = (t) => verdict(t)?.factor ?? 1;
 
-  const fees = charges(trades);
+  const fees = charges(trades, (t) => (t.ccy === 'HKD' ? 1 : fxAt(t.ccy, 'HKD', t.day) || 1));
   const guesses = fees.filter((f) => f.guessed).length;
   if (guesses) warn('fees_missing', { n: guesses });
 
@@ -235,7 +238,8 @@ export function review(ledger, table, { year = table.year } = {}) {
   // the end; held, it would have settled for something.
   for (const key of open) {
     const { t } = items[byKey.get(key)[0]];
-    if (!ledger.opening && t.option && t.side < 0 && assets.get(key).by === 'expired' && !settled(key, t.option) && intrinsic(t.option, t.market) > 0) warn('sold_option', { key });
+    const net = sum(byKey.get(key), (i) => items[i].t.side * items[i].qty);
+    if (!ledger.opening && t.option && t.side < 0 && net < 0 && assets.get(key).by === 'expired' && !settled(key, t.option) && intrinsic(t.option, t.market) > 0) warn('sold_option', { key });
   }
   const total = sum(items, (x) => x.score);
   const turnover = sum(items, (x) => x.value);

@@ -371,3 +371,25 @@ test('rows that repeat another are counted, and said', async () => {
   assert.equal(l.trades.length, 2);
   assert.equal(l.repeats, 1);
 });
+
+test('midnight is no time of day, and a zone settles whose clock it is', async () => {
+  const l = await read(`${HEAD}2025-03-04 00:00:00,buy,AAPL,10,230,1,USD\n2025-03-05T02:00:00Z,sell,AAPL,10,231,1,USD\n`);
+  assert.deepEqual(l.trades.map((t) => t.day), ['2025-03-04', '2025-03-05']);
+});
+
+test('what was filled goes before what was asked for', async () => {
+  const head = 'side,symbol,quantity,price,time,currency,total fees,status,Filled@Avg Price\n';
+  const row = (status, filled) => `BUY,AAPL,100,210,2025-02-03 10:00:00,USD,2,${status},${filled}\n`;
+  const l = await read(head + row('Cancelled', '40@200.5') + row('Filled', '') + row('Filled', '100@209') + row('Cancelled', '0@0'));
+  assert.deepEqual(l.trades.map((t) => [t.qty, t.price]), [[40, 200.5], [100, 210], [100, 209]]);
+  assert.deepEqual(why(l), ['cancelled']);
+  const part = await read('date,side,symbol,quantity,price,fee,currency,status\n2025-02-03,buy,AAPL,100,210,2,USD,Partially Filled\n2025-02-03,,,60,209,,,\n');
+  assert.deepEqual(part.trades.map((t) => t.qty), [60]);
+});
+
+test('files joined end to end repeat the header, which is no row', async () => {
+  const row = '2025-02-03,buy,AAPL,10,230,1,USD\n';
+  const l = await read(HEAD + row + HEAD + row.replace('03', '04'));
+  assert.equal(l.trades.length, 2);
+  assert.deepEqual(why(l), []);
+});

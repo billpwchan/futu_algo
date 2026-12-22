@@ -47,7 +47,7 @@ export function when(s, dayFirst = false) {
   } else if ((m = t.match(/([a-z]{3,9})\.? (\d{1,2}),? (\d{4})/i))) day = ymd(m[3], monthOf(m[1]), m[2]);
   else if ((m = t.match(/(\d{1,2})[ -]?([a-z]{3})[a-z]*[ ,-]*(\d{4}|\d{2})(?!\d)/i))) day = ymd(m[3], monthOf(m[2]), m[1]);
   if (!day) return null;
-  return { day, time: clock(t), zoned: /\b(?:[ECP][SD]?T|HKT|UTC|GMT)\b|美东|美東|香港|[+-]\d{2}:\d{2}$/.test(t) };
+  return { day, time: clock(t), zoned: /\b(?:[ECP][SD]?T|HKT|UTC|GMT)\b|美东|美東|香港|\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:z\b|[+-]\d)/i.test(t) };
 }
 
 function clock(t) {
@@ -230,7 +230,8 @@ function inOrder(trades) {
  */
 function onUsClock(ledger) {
   if (ledger.source === 'ibkr') return;
-  const us = ledger.trades.filter((t) => t.market === 'US' && t.time && !t.zoned);
+  // A file of plain dates may write them all as midnight, which is no time of day.
+  const us = ledger.trades.filter((t) => t.market === 'US' && t.time && !/^00:00(?::00)?$/.test(t.time) && !t.zoned);
   const there = us.filter((t) => t.time >= '09:30' && t.time < '16:00').length;
   const here = us.filter((t) => t.time >= '21:30' || t.time < '05:00').length;
   if (here <= there) return;
@@ -766,7 +767,8 @@ function readTableOfFills(rows, where) {
   const groups = [];
   below.forEach((cells, i) => {
     const said = cells.map((c) => plain(c)).filter(Boolean);
-    if (!said.length) return;
+    // The header again is where another file was joined on.
+    if (!said.length || cells.join('\u0000') === rows[hi].join('\u0000')) return;
     const r = { cells, row: hi + i + 2 };
     const own = cell(r, 'code') || cell(r, 'side');
     if (own ? TOTALS.test(plain(cell(r, 'code'))) || TOTALS.test(said[0]) : said.some((c) => TOTALS.test(c))) return;
@@ -797,24 +799,28 @@ function readTableOfFills(rows, where) {
     const side = sided ? sideOf(cell(o, 'side')) : minus ? Math.sign(signed) || 0 : 0;
     if (!side) { skip(dead ? 'cancelled' : 'side'); return; }
     const [all, average] = cell(o, 'summary').split('@').map(number);
+    const told = cell(o, 'summary').includes('@') && all >= 0;
+    const partly = status && !DONE.test(plain(status));
     // Nothing but the status says whether this one was filled.
-    if (status && !at.fills && !g.fills.length && !(all > 0) && !DONE.test(plain(status))) { skip(dead ? 'cancelled' : 'status'); return; }
+    if (partly && !at.fills && !g.fills.length && !told) { skip(dead ? 'cancelled' : 'status'); return; }
     let list = g.fills;
     if (list.length) {
       const own = Math.abs(num(o, 'qty'));
       const beneath = list.reduce((a, r) => a + (Math.abs(num(r, 'qty')) || 0), 0);
       // The order's own row is one more fill unless it adds up the ones below it.
-      const extra = all > 0 ? near(own + beneath, all) : !near(own, beneath);
+      // One that was not filled whole asked for more than the fills below it.
+      const extra = all > 0 ? near(own + beneath, all) : !near(own, beneath) && (at.fills || !partly);
       if (own > 0 && extra) list = [o, ...list];
     } else list = [o];
     const parts = list.map((r) => {
-      const whole = r === o && !(Math.abs(num(r, 'qty')) > 0) && all > 0;
-      const qty = whole ? all : Math.abs(num(r, 'qty'));
-      const price = whole ? average : num(r, 'price');
-      const value = Math.abs(num(r, 'value'));
+      // "100@180.5" is what was filled; without fills below, a plain quantity is only what was asked for.
+      const summed = told && !g.fills.length && !(at.fills && Math.abs(num(r, 'qty')) > 0);
+      const qty = summed ? all : Math.abs(num(r, 'qty'));
+      const price = summed ? average : num(r, 'price');
+      const value = summed ? NaN : Math.abs(num(r, 'value'));
       return { r, qty, price, value, at: moment(r) ?? moment(o) };
     }).filter((p) => p.qty > 0 && p.value !== 0 && (p.price > 0 || p.value > 0) && p.at);
-    if (!parts.length) { skip(dead ? 'cancelled' : moment(o) ? 'number' : 'date'); return; }
+    if (!parts.length) { skip(dead || (told && !all) ? 'cancelled' : moment(o) ? 'number' : 'date'); return; }
     if (parts.some((p) => Number.isNaN(multiple(k, p.value, p.qty, p.price, num(p.r, 'mult'))))) { skip('multiplier'); return; }
     for (const p of parts) {
       const line = p.r.cells.join('\u0000');
