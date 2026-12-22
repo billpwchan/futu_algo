@@ -52,7 +52,8 @@ One file a year holds the weekly closes, splits and dividends of some 16,000 US 
 stocks, ETFs and REITs. The browser downloads the whole file and looks the stocks up in it, so the
 request says nothing about what is in the account. It is rebuilt after every US close by the
 [`Prices` workflow](../.github/workflows/prices.yml) from Yahoo's data; Hong Kong year ends come from
-Tencent where it has them, because Yahoo leaves out the closing auction of a half day.
+Tencent for the 400 or so most traded stocks, because Yahoo leaves out the closing auction of a half
+day. For the others the year end can be a percent or two off.
 
 A statement's own closing prices are used before the table's.
 
@@ -65,14 +66,30 @@ A statement's own closing prices are used before the table's.
 - The review is written twice, in JavaScript and in Python. Both have to give the
   [same report](../tests/test_review_parity.py), field by field.
 
+## What is left out, and said
+
+The page and the terminal say these things right under the total, because they change it.
+
+- A price five times above or below the closes around its day is a slip in the file or a misread date.
+  That trade is left out and named. One and a half times is counted and named.
+- When none of a stock's prices fit, the ticker has passed to another company. The table is not used
+  for it.
+- Rows that could not be read, orders whose status does not say they were filled, and currencies
+  without a rate are left out and counted.
+- Dates that could be day first or month first are read as month first.
+
 ## Limits
 
 - Prices start on 31 December 2022.
-- Options and warrants have no market price in the table. Positions closed or expired within the
-  year are exact; one still open at the end is priced from the statement, or at its last trade, and
-  the page says so beside the total. An option held since the year before and sold early is compared
-  with what it was worth on its last day.
-- Stocks delisted before 2026 are missing from the table and are priced at their last trade.
+- Options and warrants have no market price in the table. With a statement, positions closed or
+  expired within the year are exact, and an option held since the year before and sold early is
+  compared with what it was worth on its last day. One still open at the end is priced from the
+  statement, or at its last trade. A list of fills cannot tell an option you wrote from one you
+  already had; it is taken as written, and the page says so when that matters.
+- Stocks that left the exchange, or changed ticker, before December 2026 are missing from the table in
+  every year. They are priced at their last trade.
+- Shares of another company handed out (a spin-off) count at their value on that day, and the page
+  names the stock. Hong Kong distributions of this kind are not in the data.
 - US dividends count after 30% tax, or at the rate the statement itself shows. Hong Kong dividends
   count in full.
 - Everything is converted at the exchange rate on the last day.
