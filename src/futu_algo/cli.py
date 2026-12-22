@@ -653,7 +653,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="read your own fills from a running Futu OpenD instead of a file (only queries, never orders)")
     s.add_argument("--host", default="127.0.0.1", help="OpenD address (default 127.0.0.1)")
     s.add_argument("--port", type=int, default=11111, help="OpenD port (default 11111)")
-    s.add_argument("--year", type=int, help="default: the latest year with trades; with --opend, this year")
+    s.add_argument("--year", type=int, help="default: the latest year with trades, in January and February the one before; "
+                        "with --opend, this year")
     s.add_argument("--detail", action="store_true", help="also show every stock and every trade")
     s.add_argument("--json", action="store_true", help="print every number as JSON")
     s.add_argument("--out", metavar="PATH", help="also write the JSON to this file")

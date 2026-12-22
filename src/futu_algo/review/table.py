@@ -48,6 +48,8 @@ class PriceTable:
                 raise ReviewError("table_format")
             self.year = int(h["year"])
             self.complete = bool(h["complete"])
+            # Late dividends still come in during the first half of January.
+            self.settled = self.complete and h.get("built", "9999") >= f"{self.year + 1}-01-15"
             self.grid = [date.fromisoformat(d) for d in h["grid"]]
             symbols = h["symbols"].split()
             n, g = len(symbols), len(self.grid)
@@ -176,7 +178,7 @@ class PriceTables:
             return PriceTable(path.read_bytes())
         path = self.cache / name
         kept = self._kept(path)
-        if kept is not None and (self.offline or kept.complete or time.time() - path.stat().st_mtime < STALE_AFTER):
+        if kept is not None and (self.offline or kept.settled or time.time() - path.stat().st_mtime < STALE_AFTER):
             return kept
         if self.offline:
             raise ReviewError("table_offline", year=year)

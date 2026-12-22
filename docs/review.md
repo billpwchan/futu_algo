@@ -48,7 +48,7 @@ score of the purchases it paid for.
 
 ## Prices
 
-One file a year holds the weekly closes, splits and dividends of some 16,000 US and Hong Kong
+One file a year holds the weekly closes, splits and dividends of 10,000 to 16,000 US and Hong Kong
 stocks, ETFs and REITs. The browser downloads the whole file and looks the stocks up in it, so the
 request says nothing about what is in the account. It is rebuilt after every US close by the
 [`Prices` workflow](../.github/workflows/prices.yml) from Yahoo's data; Hong Kong year ends come from

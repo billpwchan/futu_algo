@@ -73,7 +73,8 @@ def reports(table: PriceTable) -> dict[str, Report]:
 
 def make_table(rows: dict[str, list[float | None]], *, year: int = 2025, grid: list[str] | None = None,
                splits: dict[str, Any] | None = None, dividends: dict[str, Any] | None = None,
-               complete: bool = True, stale: dict[str, str] | None = None, spins: dict[str, Any] | None = None) -> bytes:
+               complete: bool = True, stale: dict[str, str] | None = None, spins: dict[str, Any] | None = None,
+               built: str = "2099-01-01") -> bytes:
     """A small price table in the layout scripts/price_tables.py documents."""
     grid = grid or [f"{year - 1}-12-31", f"{year}-03-31", f"{year}-06-30", f"{year}-09-30", f"{year}-12-31"]
     n, g = len(rows), len(grid)
@@ -86,7 +87,7 @@ def make_table(rows: dict[str, list[float | None]], *, year: int = 2025, grid: l
                 codes[i, j] = now if level is None else now - level
                 level = now
     head = {
-        "v": 1, "year": year, "complete": complete, "grid": grid, "symbols": " ".join(rows), "scale": 2000,
+        "v": 1, "year": year, "built": built, "complete": complete, "grid": grid, "symbols": " ".join(rows), "scale": 2000,
         "splits": splits or {}, "dividends": dividends or {}, "stale": stale or {}, "spins": spins or {},
         "fx": {"HKD": [7.8] * g, "CNY": [7.2] * g},
         "index": {k: {"days": grid, "level": [100.0 + 5 * i for i in range(g)]} for k in ("VOO", "02800.HK")},
@@ -401,7 +402,7 @@ def test_a_stopped_stock_is_named():
 
 
 def test_the_year_is_the_latest_with_trades():
-    ledger = fills("BUY,AAA,1,110,2024-02-03,USD,0", "BUY,AAA,1,110,2025-02-03,USD,0")
+    ledger = fills("BUY,AAA,1,110,2024-02-03,USD,0", "BUY,AAA,1,110,2025-05-06,USD,0")
     asked: list[int] = []
 
     def load(year: int) -> PriceTable:
@@ -465,6 +466,27 @@ def test_tables_are_fetched_once_and_the_current_year_again_after_a_day(tmp_path
     tables.load(2025)
     assert asked[2:] == ["prices-2025.bin"]
     assert sorted(p.name for p in tmp_path.iterdir()) == ["prices-2024.bin", "prices-2025.bin"]
+
+
+def test_last_years_table_is_fetched_again_until_the_middle_of_january(tmp_path):
+    built = "2026-01-02"
+    tables = PriceTables(cache=tmp_path, fetch=lambda url: make_table({"AAA": [1.0] * 5}, built=built))
+    assert not tables.load(2025).settled
+    os.utime(tmp_path / "prices-2025.bin", (0, 0))
+    built = "2026-01-15"
+    assert tables.load(2025).settled
+
+
+def test_without_a_year_january_opens_on_the_one_just_finished():
+    def opened(*days: str) -> int:
+        ledger = fills(*(f"BUY,AAA,1,10,{d} 10:00:00,USD,0" for d in days))
+        return review_year(ledger, lambda y: PriceTable(make_table({"AAA": [10.0] * 5}, year=y))).year
+
+    assert opened("2024-05-06", "2025-01-06") == 2024
+    assert opened("2024-05-06", "2025-02-27") == 2024
+    assert opened("2024-05-06", "2025-03-03") == 2025
+    assert opened("2025-01-06") == 2025
+    assert opened("2023-05-08", "2025-01-06") == 2025
 
 
 def test_without_a_connection_the_cached_table_is_used(tmp_path):

@@ -234,7 +234,7 @@ def grid_of(year: int, latest: date) -> list[date]:
 
 def spun_off(ratio: float) -> bool:
     """Whether a split is really another company's shares handed out. Yahoo writes GE Vernova leaving GE
-    as 1281:1000, the fall in GE's price, though nobody was given 0.281 of a GE share."""
+    as 1253:1000, the fall in GE's price, though nobody was given 0.253 of a GE share."""
     return ratio > 1 and Fraction(ratio).limit_denominator(1000).denominator > 20
 
 

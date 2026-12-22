@@ -26,6 +26,17 @@ export function years(ledger) {
   return [...seen].sort((a, b) => a - b);
 }
 
+/**
+ * The year to open a file on: its latest, or in January and February the one just finished, when the
+ * file has both. `have` are the years with prices.
+ */
+export function opening(ledger, have) {
+  const priced = years(ledger).filter((y) => have.includes(y));
+  const last = priced.at(-1);
+  const early = !ledger.trades.some((t) => t.day >= `${last}-03`);
+  return early && priced.includes(last - 1) ? last - 1 : last;
+}
+
 /** The share of US dividends withheld: the statement's own when it shows both, else the usual rate. */
 function withheld(ledger) {
   const us = ledger.flows.filter((f) => f.ccy === 'USD' && !f.key?.endsWith('.HK'));

@@ -19,7 +19,7 @@ Did your trading beat doing nothing? 3.1 asks of your own trades what `verify` a
   without a market price, rows that could not be read, dates that could be read two ways.
 - The review is written twice, in JavaScript and in Python. The tests hold both to each other and to
   invented accounts lived through day by day beside a twin that makes no trades.
-- The file is read in the page and never uploaded. Prices are one file a year for all 16,000 US and
+- The file is read in the page and never uploaded. Prices are one file a year with 10,000 to 16,000 US and
   Hong Kong stocks, rebuilt after every US close, so the request says nothing about the holdings.
 - `futu-algo review FILE` prints the same statement in a terminal, with `--json` and `--detail`;
   `--opend` reads the year's fills from a running Futu OpenD, read-only.

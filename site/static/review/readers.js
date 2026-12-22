@@ -86,7 +86,7 @@ function feeOf(s) {
 
 // ------------------------------------------------------------------ what was traded
 
-const US_VENUE = /^(US|USA|NASDAQ|NYSE|ARCA|AMEX|BATS|BYX|BEX|CBOE|EDGX|IEX|PINK|OTC|ISLAND|SMART|NMS|NCM|NGM|NSDQ)|美/;
+const US_VENUE = /^(US|NASDAQ|NYSE|ARCA|AMEX|BATS|BYX|BEX|CBOE|EDGX|IEX|PINK|OTC|ISLAND|SMART|NMS|NCM|NGM|NSDQ)|美/;
 const OTHER_VENUE = /^(SH|SZ|SS|CN|SG|SI|JP|TSE|AU|ASX|AX|CA|TSX|MY|LSE|IBIS|AEB|SBF|EBS|SWX|BVME|KR|TW)|沪|深|A股|新加坡|日本|澳|加拿大|马来/;
 
 /** 'HK', 'US', 'other', or null when the cell does not say. */

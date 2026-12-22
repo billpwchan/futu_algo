@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { review, years } from '../../site/static/review/review.js';
+import { opening, review, years } from '../../site/static/review/review.js';
 import { readTable } from '../../site/static/review/table.js';
 import { fixture, ledger, near, QUARTERS as grid, random, table, trade } from './helpers.mjs';
 
@@ -210,6 +210,18 @@ test('only trades inside the table count, and early tables say what they miss', 
   assert.throws(() => review(ledger([]), t, { year: 2024 }), { code: 'year' });
   assert.deepEqual(years(ledger([trade('2026-01-05', 'A', 1, 1, 1), trade('2024-01-05', 'A', 1, 1, 1)])), [2024, 2026]);
   assert.deepEqual(years(ledger([], { end: E })), [2025]);
+});
+
+test('in January a file opens on the year just finished', () => {
+  const on = (have, ...days) => opening(ledger(days.map((d) => trade(d, 'A', 1, 1, 1))), have);
+  const all = [2023, 2024, 2025];
+  assert.equal(on(all, '2024-05-06', '2025-01-06'), 2024);
+  assert.equal(on(all, '2024-05-06', '2025-02-27'), 2024);
+  assert.equal(on(all, '2024-05-06', '2025-03-03'), 2025);
+  assert.equal(on(all, '2025-01-06'), 2025);
+  assert.equal(on(all, '2023-05-08', '2025-01-06'), 2025);
+  assert.equal(on([2023, 2024], '2024-05-06', '2025-01-06'), 2024);
+  assert.equal(on(all, '2021-05-06'), undefined);
 });
 
 test('an empty ledger gives an empty report', () => {

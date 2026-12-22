@@ -28,8 +28,9 @@ account minus the same account with none of the trades in it.
 - **Fees**, with Hong Kong stamp duty on its own.
 - **A share image** without amounts, unless you turn them on.
 
-The file is read in the page and never uploaded. Prices come as one file for all 16,000 US and Hong
-Kong stocks, so even the request says nothing about what you hold.
+The file is read in the page and never uploaded. Prices come as one file a year, the same
+for everyone, with 10,000 to 16,000 US and Hong Kong stocks, so even the request says nothing about
+what you hold.
 
 ## Which file
 
