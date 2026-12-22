@@ -1,0 +1,118 @@
+﻿Statement,Header,Field Name,Field Value
+Statement,Data,Title,Activity Statement
+Statement,Data,Period,"January 1, 2025 - December 31, 2025"
+Account Information,Header,Field Name,Field Value
+Account Information,Data,Base Currency,HKD
+Mark-to-Market Performance Summary,Header,Asset Category,Symbol,Prior Quantity,Current Quantity,Prior Price,Current Price
+Mark-to-Market Performance Summary,Data,Stocks,5,1200,1200,75.8000,122.4000
+Mark-to-Market Performance Summary,Data,Stocks,700,300,200,417.0000,599.0000
+Mark-to-Market Performance Summary,Data,Stocks,981,4000,1000,31.8000,71.4500
+Mark-to-Market Performance Summary,Data,Stocks,1211,500,1500,266.6000,95.3500
+Mark-to-Market Performance Summary,Data,Stocks,9992,1200,600,89.6500,187.7000
+Mark-to-Market Performance Summary,Data,Stocks,AAPL,40,0,250.4200,271.8600
+Mark-to-Market Performance Summary,Data,Stocks,NFLX,0,40,891.3200,93.7600
+Mark-to-Market Performance Summary,Data,Stocks,NVDA,120,100,134.2900,186.5000
+Mark-to-Market Performance Summary,Data,Stocks,PLTR,150,0,75.6300,177.7500
+Cash Report,Header,Currency Summary,Currency,Total,Securities,Futures
+Cash Report,Data,Starting Cash,HKD,86400.0,86400.0,0
+Cash Report,Data,Ending Cash,HKD,374835.9,374835.9,0
+Cash Report,Data,Starting Cash,USD,5200.0,5200.0,0
+Cash Report,Data,Ending Cash,USD,19689.77,19689.77,0
+Open Positions,Header,DataDiscriminator,Asset Category,Currency,Symbol,Quantity,Mult,Cost Price,Cost Basis,Close Price,Value,Unrealized P/L,Code
+Open Positions,Data,Summary,Stocks,HKD,700,200,1,599.0,119800.0,599.0,119800.0,0,
+Open Positions,Data,Summary,Stocks,HKD,9992,600,1,187.7,112620.0,187.7,112620.0,0,
+Open Positions,Data,Summary,Stocks,HKD,981,1000,1,71.45,71450.0,71.45,71450.0,0,
+Open Positions,Data,Summary,Stocks,HKD,5,1200,1,122.4,146880.0,122.4,146880.0,0,
+Open Positions,Data,Summary,Stocks,HKD,1211,1500,1,95.35,143025.0,95.35,143025.0,0,
+Open Positions,Data,Summary,Stocks,USD,NVDA,100,1,186.5,18650.0,186.5,18650.0,0,
+Open Positions,Data,Summary,Stocks,USD,NFLX,40,1,93.76,3750.4,93.76,3750.4,0,
+Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,C. Price,Proceeds,Comm/Fee,Basis,Realized P/L,MTM P/L,Code
+Trades,Data,Order,Stocks,USD,PLTR,"2025-01-08, 15:53:30",-50,68.28,68.28,3414.0,-2.24,0,0,0,C
+Trades,Data,Order,Stocks,USD,TSLA,"2025-01-14, 14:00:23",15,398.49,398.49,-5977.35,-2.03,0,0,0,O
+Trades,Data,Order,Stocks,USD,TSLA,"2025-01-23, 14:14:04",-15,414.72,414.72,6220.8,-2.21,0,0,0,C
+Trades,Data,Order,Stocks,USD,NVDA,"2025-01-28, 10:02:07",30,128.81,128.81,-3864.3,-2.08,0,0,0,O
+Trades,Data,Order,Stocks,HKD,9992,"2025-02-07, 11:06:26",-400,101.4,101.4,40560.0,-73.62,0,0,0,C
+Trades,Data,Order,Stocks,HKD,981,"2025-02-13, 10:35:32","-1,500",45.75,45.75,68625.0,-112.42,0,0,0,C
+Trades,Data,Order,Stocks,USD,PLTR,"2025-02-19, 11:49:12",-100,111.48,111.48,11148.0,-2.62,0,0,0,C
+Trades,Data,Order,Stocks,USD,TSLA,"2025-02-20, 11:50:50",18,352.39,352.39,-6343.02,-2.04,0,0,0,O
+Trades,Data,Order,Stocks,HKD,1810,"2025-02-24, 11:22:33","1,000",51.7,51.7,-51700.0,-88.91,0,0,0,O
+Trades,Data,Order,Equity and Index Options,USD,TSLA 21MAR25 300 C,"2025-03-03, 15:37:38",1,11.2,11.2,-1120.0,-2.64,0,0,0,O
+Trades,Data,Order,Stocks,HKD,1810,"2025-03-06, 10:34:12","-1,000",55.15,55.15,55150.0,-94.23,0,0,0,C
+Trades,Data,Order,Stocks,USD,TSLA,"2025-03-10, 11:38:02",-18,221.37,221.37,3984.66,-2.16,0,0,0,C
+Trades,Data,Order,Stocks,USD,TSLA,"2025-03-12, 11:35:23",20,246.95,246.95,-4939.0,-2.05,0,0,0,O
+Trades,Data,Order,Equity and Index Options,USD,TSLA 21MAR25 300 C,"2025-03-14, 12:48:19",-1,0.85,0.85,85.0,-2.64,0,0,0,C
+Trades,Data,Order,Stocks,HKD,1810,"2025-03-19, 11:48:17","1,200",57.9,57.9,-69480.0,-113.75,0,0,0,O
+Trades,Data,Order,Stocks,USD,TSLA,"2025-03-26, 14:11:52",-20,271.87,271.87,5437.4,-2.21,0,0,0,C
+Trades,Data,Order,Stocks,HKD,1810,"2025-04-07, 11:34:51","-1,200",36.55,36.55,43860.0,-77.89,0,0,0,C
+Trades,Data,Order,Stocks,HKD,700,"2025-04-07, 11:44:04",-200,437.0,437.0,87400.0,-138.65,0,0,0,C
+Trades,Data,Order,Stocks,USD,AAPL,"2025-04-08, 10:48:21",-40,173.24,173.24,6929.6,-2.31,0,0,0,C
+Trades,Data,Order,Stocks,USD,NVDA,"2025-04-08, 14:27:41",-100,96.6,96.6,9660.0,-2.58,0,0,0,C
+Trades,Data,Order,Stocks,HKD,3690,"2025-04-10, 10:22:14",600,146.0,146.0,-87600.0,-138.73,0,0,0,O
+Trades,Data,Order,Equity and Index Options,USD,NVDA 16MAY25 95 P,"2025-04-22, 11:43:16",-1,5.1,5.1,510.0,-2.64,0,0,0,C
+Trades,Data,Order,Stocks,HKD,700,"2025-04-25, 11:10:54",100,478.4,478.4,-47840.0,-83.41,0,0,0,O
+Trades,Data,Order,Stocks,USD,TSLA,"2025-05-02, 12:18:23",16,286.45,286.45,-4583.2,-2.04,0,0,0,O
+Trades,Data,Order,Stocks,HKD,3690,"2025-05-07, 10:42:53",-600,138.3,138.3,82980.0,-131.94,0,0,0,C
+Trades,Data,Order,Stocks,USD,NVDA,"2025-05-13, 12:36:40",50,129.58,129.58,-6479.0,-2.14,0,0,0,O
+Trades,Data,Order,Stocks,USD,TSLA,"2025-05-15, 10:22:58",-16,344.45,344.45,5511.2,-2.05,0,0,0,C
+Trades,Data,Order,Stocks,HKD,1211,"2025-05-20, 10:32:58",-500,445.8,445.8,222900.0,-328.27,0,0,0,C
+Trades,Data,Order,Stocks,HKD,9992,"2025-05-28, 11:32:15",-400,216.2,216.2,86480.0,-137.29,0,0,0,C
+Trades,Data,Order,Stocks,USD,TSLA,"2025-06-04, 10:32:57",14,331.28,331.28,-4637.92,-2.03,0,0,0,O
+Trades,Data,Order,Stocks,USD,TSLA,"2025-06-06, 15:02:13",-14,295.4,295.4,4135.6,-2.04,0,0,0,C
+Trades,Data,Order,Stocks,HKD,9992,"2025-06-12, 10:09:40",200,265.8,265.8,-53160.0,-91.47,0,0,0,O
+Trades,Data,Order,Stocks,USD,PLTR,"2025-06-23, 14:48:09",40,139.83,139.83,-5593.2,-2.11,0,0,0,O
+Trades,Data,Order,Stocks,HKD,3690,"2025-07-04, 10:06:37",500,120.4,120.4,-60200.0,-101.71,0,0,0,O
+Trades,Data,Order,Stocks,HKD,1211,"2025-07-15, 10:11:54","1,500",123.3,123.3,-184950.0,-278.97,0,0,0,O
+Trades,Data,Order,Stocks,HKD,9992,"2025-07-22, 11:16:43",-200,251.2,251.2,50240.0,-87.46,0,0,0,C
+Trades,Data,Order,Stocks,USD,PLTR,"2025-08-05, 11:46:40",-40,174.12,174.12,6964.8,-2.12,0,0,0,C
+Trades,Data,Order,Stocks,HKD,3690,"2025-08-13, 11:09:25",-500,124.0,124.0,62000.0,-103.46,0,0,0,C
+Trades,Data,Order,Stocks,HKD,9992,"2025-08-20, 10:38:48",200,317.6,317.6,-63520.0,-106.14,0,0,0,O
+Trades,Data,Order,Equity and Index Options,USD,NVDA 29AUG25 185 C,"2025-08-26, 14:17:12",2,3.95,3.95,-790.0,-3.29,0,0,0,O
+Trades,Data,Order,Stocks,HKD,9992,"2025-08-27, 10:04:59",200,322.0,322.0,-64400.0,-107.5,0,0,0,O
+Trades,Data,Order,Stocks,HKD,981,"2025-09-10, 10:42:26","-1,500",60.35,60.35,90525.0,-144.65,0,0,0,C
+Trades,Data,Order,Stocks,USD,TSLA,"2025-09-18, 15:51:55",12,415.93,415.93,-4991.16,-2.03,0,0,0,O
+Trades,Data,Order,Stocks,USD,TSLA,"2025-09-29, 14:35:14",-12,444.14,444.14,5329.68,-2.04,0,0,0,C
+Trades,Data,Order,Stocks,HKD,981,"2025-10-03, 11:46:45","1,000",90.35,90.35,-90350.0,-144.57,0,0,0,O
+Trades,Data,Order,Stocks,USD,NFLX,"2025-10-10, 12:23:33",3,1226.0,1226.0,-3678.0,-2.0,0,0,0,O
+Trades,Data,Order,Stocks,HKD,981,"2025-10-14, 11:04:59","-1,000",73.35,73.35,73350.0,-120.31,0,0,0,C
+Trades,Data,Order,Stocks,USD,NFLX,"2025-10-22, 15:32:29",-3,1111.67,1111.67,3335.01,-2.01,0,0,0,C
+Trades,Data,Order,Stocks,USD,NVDA,"2025-10-29, 14:39:26",30,207.33,207.33,-6219.9,-2.08,0,0,0,O
+Trades,Data,Order,Stocks,USD,NVDA,"2025-11-07, 10:49:40",-30,187.77,187.77,5633.1,-2.09,0,0,0,C
+Trades,Data,Order,Stocks,USD,PLTR,"2025-11-13, 14:09:16",30,173.09,173.09,-5192.7,-2.08,0,0,0,O
+Trades,Data,Order,Stocks,USD,PLTR,"2025-11-20, 12:14:47",-30,156.42,156.42,4692.6,-2.09,0,0,0,C
+Trades,Data,Order,Stocks,USD,NFLX,"2025-11-24, 15:11:44",40,106.52,106.52,-4260.8,-2.11,0,0,0,O
+Trades,Data,Order,Stocks,HKD,9992,"2025-12-04, 10:06:11",-200,215.4,215.4,43080.0,-77.38,0,0,0,C
+Trades,Data,Order,Stocks,USD,TSLA,"2025-12-10, 14:03:54",10,450.16,450.16,-4501.6,-2.02,0,0,0,O
+Trades,Data,Order,Stocks,USD,TSLA,"2025-12-17, 14:07:51",-10,469.09,469.09,4690.9,-2.03,0,0,0,C
+Trades,SubTotal,,Stocks,USD,TSLA,,0,,,0,0,0,0,0,
+Deposits & Withdrawals,Header,Currency,Settle Date,Description,Amount
+Deposits & Withdrawals,Data,HKD,2025-04-09,Electronic Fund Transfer,80000.0
+Deposits & Withdrawals,Data,HKD,2025-10-02,Electronic Fund Transfer,-30000.0
+Deposits & Withdrawals,Data,Total,,,0
+Dividends,Header,Currency,Date,Description,Amount
+Dividends,Data,USD,2025-02-10,AAPL(US0000000000) Cash Dividend,10.0
+Dividends,Data,HKD,2025-03-06,5(US0000000000) Cash Dividend,3349.21
+Dividends,Data,USD,2025-03-12,NVDA(US0000000000) Cash Dividend,1.5
+Dividends,Data,HKD,2025-05-08,5(US0000000000) Cash Dividend,940.77
+Dividends,Data,HKD,2025-05-16,700(US0000000000) Cash Dividend,900.0
+Dividends,Data,HKD,2025-05-29,9992(US0000000000) Cash Dividend,355.24
+Dividends,Data,USD,2025-06-11,NVDA(US0000000000) Cash Dividend,1.0
+Dividends,Data,HKD,2025-08-14,5(US0000000000) Cash Dividend,933.21
+Dividends,Data,USD,2025-09-11,NVDA(US0000000000) Cash Dividend,1.0
+Dividends,Data,HKD,2025-11-06,5(US0000000000) Cash Dividend,933.27
+Dividends,Data,USD,2025-12-04,NVDA(US0000000000) Cash Dividend,1.0
+Withholding Tax,Header,Currency,Date,Description,Amount
+Withholding Tax,Data,USD,2025-02-10,AAPL(US0000000000) Cash Dividend,-3.0
+Withholding Tax,Data,USD,2025-03-12,NVDA(US0000000000) Cash Dividend,-0.45
+Withholding Tax,Data,USD,2025-06-11,NVDA(US0000000000) Cash Dividend,-0.3
+Withholding Tax,Data,USD,2025-09-11,NVDA(US0000000000) Cash Dividend,-0.3
+Withholding Tax,Data,USD,2025-12-04,NVDA(US0000000000) Cash Dividend,-0.3
+Interest,Header,Currency,Date,Description,Amount
+Interest,Data,USD,2025-12-31,Credit interest,41.27
+Fees,Header,Subtitle,Currency,Date,Description,Amount
+Fees,Data,Other Fees,HKD,2025-03-06,Handling Charge <SEHK 5 5>,-17.75
+Fees,Data,Other Fees,HKD,2025-05-08,Handling Charge <SEHK 5 5>,-5.7
+Fees,Data,Other Fees,HKD,2025-05-16,Handling Charge <SEHK 700 700>,-5.5
+Fees,Data,Other Fees,HKD,2025-05-29,Handling Charge <SEHK 9992 9992>,-2.78
+Fees,Data,Other Fees,HKD,2025-08-14,Handling Charge <SEHK 5 5>,-5.67
+Fees,Data,Other Fees,HKD,2025-11-06,Handling Charge <SEHK 5 5>,-5.67
+Corporate Actions,Header,Asset Category,Currency,Report Date,Date/Time,Description,Quantity,Proceeds,Value,Realized P/L,Code
