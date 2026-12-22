@@ -864,6 +864,8 @@ def _fills(rows: list[Row]) -> Ledger:
     found = _header(rows)
     assert found is not None
     top, at = found
+    rows = [*rows[:top + 1], *_tidy(rows[top + 1:], rows[top], at)]
+    amounts = 0
     skipped: list[Skipped] = []
 
     def cell(row: Row, field: str) -> Any:
@@ -933,7 +935,9 @@ def _fills(rows: list[Row]) -> Ledger:
                 (qty, price), value = filled, None
             if not qty:
                 if shown and (filled is not None or not _text(cell(r, "qty")) or _number(cell(r, "qty")) == 0):
-                    why = "cancelled"  # nothing of it was filled
+                    # Nothing of it was filled, unless the status says it was and the number is missing.
+                    done = filled is None and _norm(cell(head, "status")) in _DONE
+                    why = "quantity" if done else "cancelled"
                 continue
             if when is None:
                 why = "date"
@@ -941,7 +945,12 @@ def _fills(rows: list[Row]) -> Ledger:
             if value == 0 or (value is None and not price):
                 why = "price"
                 continue
-            mult = _contract(sec, _number(cell(r, "mult")), value, qty, price)
+            told_size = _number(cell(r, "mult"))
+            if value and filled is None and _disagrees(sec, told_size, value, qty, cell(r, "price"), ccy,
+                                                       _number(cell(head, "total")) or 0.0):
+                value = None
+                amounts += 1
+            mult = _contract(sec, told_size, value, qty, price)
             if mult is None:
                 why = "multiplier"
                 continue
@@ -974,7 +983,7 @@ def _fills(rows: list[Row]) -> Ledger:
     _to_new_york(clocks)
     return Ledger("fills", busiest_currency(out), in_order(out), skipped=skipped,
                   dates={"read": "mdy", "example": unsure} if unsure else None,
-                  repeats=_repeats(counted))
+                  repeats=_repeats(counted), amounts=amounts)
 
 
 def _summary(cell: Any) -> tuple[float, float] | None:
@@ -1030,6 +1039,75 @@ def _row_time(time_cell: Any, date_cell: Any, day_first: bool) -> tuple[date, st
 
 
 _SLASHED = re.compile(r"(\d{1,2})[-/.](\d{1,2})[-/.](?:\d{4}|\d{2})(?!\d)")
+
+
+# --- a table's own habits, undone before it is read
+
+_NUMERIC = ("qty", "price", "value", "mult", "total", "fees", *_LINES)
+_TWOS = re.compile(r"(\d\d)[-/.](\d\d)[-/.](\d\d)(?!\d)")
+_DECIMAL_COMMA = re.compile(r"[^\d.,]*(?:\d{1,3}(?:\.\d{3})+,\d+|\d+,(?:\d{1,2}|\d{4,}))\D*")
+
+
+def _one_level(rows: list[Row], head: Row) -> list[Row]:
+    """An IBKR Flex query can list an order and then its executions; one of the two is enough."""
+    k = next((i for i, c in enumerate(head) if _norm(c) == "levelofdetail"), None)
+    if k is None:
+        return rows
+    levels = [_norm(r[k]) if k < len(r) else "" for r in rows]
+    keep = next((x for x in ("execution", "order") if x in levels), None)
+    return [[] if keep and x and x != keep else r for r, x in zip(rows, levels, strict=True)]
+
+
+def _year_leads(cells: Iterable[Any]) -> bool:
+    """Whether 25/03/04 is a day in 2025: read as one in 2004 it would be too long ago, or the year
+    would change from row to row and the day would not."""
+    written = [s for s in map(_text, cells) if _SLASHED.match(s)]
+    parts = [m for m in map(_TWOS.match, written) if m]
+    if not parts or len(parts) < len(written) or any(int(m[1]) < 15 or not 1 <= int(m[2]) <= 12 for m in parts):
+        return False
+    return any(int(m[3]) < 15 for m in parts) or len({m[1] for m in parts}) < len({m[3] for m in parts})
+
+
+def _tidy(rows: list[Row], head: Row, at: dict[str, int]) -> list[Row]:
+    """The rows with one level of detail, years in full and decimal points. Each stays in its place."""
+    rows = [list(r) for r in _one_level(rows, head)]
+    for k in {at[f] for f in ("time", "date") if f in at}:
+        mine = [r for r in rows if k < len(r)]
+        if _year_leads(r[k] for r in mine):
+            for r in mine:
+                if _TWOS.match(_text(r[k])):
+                    r[k] = "20" + _text(r[k])
+    columns = {at[f] for f in _NUMERIC if f in at}
+    cells = [(r, k) for r in rows for k in columns if k < len(r) and isinstance(r[k], str)]
+    commas = [_DECIMAL_COMMA.fullmatch(_text(r[k])) is not None for r, k in cells]
+    if any(commas):
+        points = any(re.search(r"\.\d+\D*$", _text(r[k])) for r, k in cells)
+        for (r, k), comma in zip(cells, commas, strict=True):
+            if comma or not points:
+                r[k] = _text(r[k]).replace(".", "").replace(",", ".")
+    return rows
+
+
+def _expected(sec: Security, told: float | None, value: float, qty: float, price: float) -> float | None:
+    """What a fill's quantity and price come to. A US contract is a hundred shares unless the amount
+    says one or ten; a Hong Kong one without a size leaves nothing to hold the amount against."""
+    if told or not sec.option:
+        return qty * price * (told or 1.0 if sec.option else 1.0)
+    if sec.market != "US":
+        return None
+    size = next((n for n in (1.0, 10.0, 100.0) if math.isclose(abs(value), qty * price * n, rel_tol=0.01)), 100.0)
+    return qty * price * size
+
+
+def _disagrees(sec: Security, told: float | None, value: float, qty: float, price: Any, ccy: str, fee: float) -> bool:
+    """Whether an amount is further from quantity times price than fees and a rounded price explain."""
+    p = _number(price) or 0.0
+    base = _expected(sec, told, value, qty, p) if p > 0 else None
+    if not base:
+        return False
+    digits = re.search(r"\.(\d+)", _text(price))
+    rounding = 0.5 / 10 ** (len(digits[1]) if digits else 0) * base / p
+    return abs(abs(value) - base) > max(0.05 * base, rounding, 1.5 * abs(fee), 200.0 if ccy in ("HKD", "CNY") else 30.0)
 
 
 def _day_first(cells: Iterable[Any]) -> tuple[bool, str]:

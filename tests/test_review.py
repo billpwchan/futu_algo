@@ -346,10 +346,10 @@ def test_warnings_about_stocks_are_one_for_each():
                      "BUY,TSLA260116C00300000,1,5,2025-02-03,USD,0"), BIG)
     assert r.warnings == [
         {"code": "mismatch", "key": "AAA"}, {"code": "unpriced", "key": "ZZZ"},
-        {"code": "unpriced", "key": "AAA"}, {"code": "unpriced", "key": "TSLA 260116 C 300"}]
+        {"code": "unpriced", "key": "TSLA 260116 C 300"}]
     said = [x for x in " ".join(printed(r).split()).split(". ") if "No price at the end" in x]
     assert len(said) == 1
-    assert "ZZZ, AAA, TSLA 260116 C 300" in said[0]
+    assert "ZZZ, TSLA 260116 C 300" in said[0]
 
 
 def test_after_is_empty_when_the_only_mark_is_the_last_trade():
@@ -358,12 +358,13 @@ def test_after_is_empty_when_the_only_mark_is_the_last_trade():
     after = {(x["key"], x["price"]): x["after"] for x in r.trades}
     assert after[("ZZZ", 5)] is None and after[("ZZZ", 7)] is None
     assert after[("CCC", 49)] == pytest.approx((61.25 + 1.5 * 0.7 - 49) / 49)
-    assert after[("AAA 250321 C 110", 3.5)] == -1
+    # 120 at the close nearest the expiry.
+    assert after[("AAA 250321 C 110", 3.5)] == pytest.approx((10 - 3.5) / 3.5, abs=0.02)
 
 
 def test_a_code_that_means_something_else_is_not_marked_with_the_table():
     r = review(fills("BUY,AAA,10,3,2025-02-03,USD,0"), BIG)
-    assert codes(r) == ["mismatch", "unpriced"]
+    assert codes(r) == ["mismatch"]
     assert r.total == 0
 
 
@@ -378,10 +379,13 @@ def test_short_selling_scores_the_fall():
     assert short.parts["sold"] == pytest.approx(short.total + 1)
 
 
-def test_an_option_past_expiry_is_worth_nothing():
+def test_an_option_past_expiry_is_worth_what_its_stock_says():
     r = review(fills("BUY,AAA250321C00110000,2,3.5,2025-02-03,USD,1"), BIG)
     assert r.trades[0]["key"] == "AAA 250321 C 110"
-    assert r.total == pytest.approx(-701)
+    assert r.total == pytest.approx(-701 + 2000, abs=2)
+    assert codes(r) == ["expired"]
+    out = review(fills("BUY,AAA250321C00150000,2,3.5,2025-02-03,USD,1"), BIG)
+    assert (out.total, codes(out)) == (pytest.approx(-701), [])
     assert r.stocks[0]["marked_by"] == "expired"
     assert r.after_sell["n"] == 0
     adds_up(r)
@@ -789,13 +793,14 @@ def test_a_trade_beside_a_split_is_on_the_side_its_price_is(day, price, now):
     assert r.total == pytest.approx(33 * now - price)
 
 
-def test_an_option_sold_first_without_holdings_is_pointed_out():
+def test_an_option_the_file_does_not_show_ending_is_pointed_out():
     sold = "SELL,AAA250930C10,1,20,2025-08-01,USD,0"
-    assert warned(review(fills(sold), BIG), "sold_option") == [{"key": "AAA 250930 C 10"}]
-    for others in (("BUY,AAA250930C10,1,15,2025-07-01,USD,0",), ("BUY,AAA250930C10,2,15,2025-08-02,USD,0",),
-                   ("SELL,AAA,100,10,2025-09-30,USD,0", "BUY,AAA,100,35,2025-09-30,USD,0")):
-        assert "sold_option" not in codes(review(fills(sold, *others), BIG))
-    assert "sold_option" not in codes(review(fills("SELL,AAA250930C90,1,20,2025-08-01,USD,0"), BIG))
+    assert warned(review(fills(sold), BIG), "expired") == [{"key": "AAA 250930 C 10"}]
+    assert "expired" in codes(review(fills(sold, "BUY,AAA250930C10,2,15,2025-08-02,USD,0"), BIG))
+    for others in (("BUY,AAA250930C10,1,15,2025-07-01,USD,0",), ("SELL,AAA,100,10,2025-09-30,USD,0",)):
+        assert codes(review(fills(sold, *others), BIG)) == []
+    assert codes(review(fills("SELL,AAA250930C90,1,20,2025-08-01,USD,0"), BIG)) == []
+    assert codes(review(fills("BUY,QQQQ250919C10,1,2,2025-05-02,USD,0"), BIG)) == ["expired_blind"]
 
 
 def test_a_spin_off_is_income_without_tax_and_is_said():
@@ -831,7 +836,7 @@ def test_the_order_of_the_warnings():
                 "03/03/2025,buy,AAA,1,100,1,USD", "03/03/2025,buy,ZZZ,1,1,1,USD", "03/03/2025,sell,AAA250930C10,1,20,1,USD",
                 "03/03/2025,buy,YYY,1,1,1,XXX", "x,,,y,,,", head=PLAIN)
     r = review(led, table)
-    assert codes(r) == ["no_rate", "dates", "price_left", "price_odd", "fees_missing", "unpriced", "stale", "spin", "sold_option",
+    assert codes(r) == ["no_rate", "dates", "price_left", "price_odd", "fees_missing", "unpriced", "stale", "spin", "expired",
                         "skipped", "repeats"]
     text = printed(r)
     beside, below = text.index("Dates such as 09/02/2025 are read as month first."), text.index("Rows that repeat another row")
@@ -1012,7 +1017,7 @@ def test_an_option_the_file_shows_ending_is_worth_nothing(table):
         assert r.account is not None and r.account["nothing"] == -20000
     # Bought this year, an option was never part of doing nothing.
     fresh = review(fills("BUY,TSLA250321C00200000,1,50,2025-02-03,USD,0"), table)
-    assert fresh.total == -5000
+    assert -5000 < fresh.total < 0 and codes(fresh) == ["expired"]
 
 
 def test_a_put_and_a_split_are_read_in_the_shares_of_the_expiry():
@@ -1186,8 +1191,7 @@ def test_every_warning_prints():
         "head": "doing nothing.", "unpriced": "No price at the end", "rate": "No exchange rate", "skipped": "Rows that could not be read",
         "parts": "Round trips that made money", "mismatch": "nowhere near yours", "fees": "Trades with no fee", "foot": "Doing nothing: hold"}.items()}
     assert at["head"] < min(at["unpriced"], at["rate"], at["skipped"])
-    assert max(at["unpriced"], at["rate"], at["skipped"]) < at["parts"]
-    assert at["parts"] < min(at["mismatch"], at["fees"]) and max(at["mismatch"], at["fees"]) < at["foot"]
+    assert max(at["unpriced"], at["rate"], at["skipped"], at["mismatch"]) < at["parts"] < at["fees"] < at["foot"]
     assert "neither a purchase nor a sale (1)" in text
 
 

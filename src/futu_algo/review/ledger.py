@@ -139,6 +139,8 @@ class Ledger:
     dates: dict[str, str] | None = None
     # Rows that are another counted row over again, cell for cell.
     repeats: int = 0
+    # Fills whose amount is not what their quantity and price come to, and was not used.
+    amounts: int = 0
 
 
 def in_order(trades: list[Trade]) -> list[Trade]:

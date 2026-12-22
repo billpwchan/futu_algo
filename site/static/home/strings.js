@@ -175,10 +175,20 @@ add({
     '{x} 派发过另一家公司的股票，按派发那天的价值算，没有算之后的涨跌。',
     '{x} 派發過另一家公司的股票，按派發那天的價值算，沒有算之後的漲跌。',
   ],
-  'w.sold_option': [
-    'The file only has the sale of {x}, which was worth something at expiry. It is counted as an option you wrote.',
-    '文件里 {x} 只有卖出，到期时还有价值，这里按自己开仓卖出的算。',
-    '檔案裡 {x} 只有賣出，到期時還有價值，這裡按自己開倉賣出的算。',
+  'w.expired': [
+    'The file does not show how {x} ended. Counted at what it was worth at expiry by the stock\'s close.',
+    '文件里看不出 {x} 到期时怎么了结，按到期时正股的收盘价算它值多少。',
+    '檔案裡看不出 {x} 到期時怎麼了結，按到期時正股的收市價算它值多少。',
+  ],
+  'w.expired_blind': [
+    'There is no price to say what {x} was worth at expiry. Counted as worth nothing.',
+    '查不到 {x} 到期时值多少，按 0 计算。',
+    '查不到 {x} 到期時值多少，按 0 計算。',
+  ],
+  'w.amount': [
+    'Rows where the amount is not quantity × price: {n}. Quantity × price is used.',
+    '有 {n} 行的金额和数量 × 价格对不上，用的是数量 × 价格。',
+    '有 {n} 行的金額和數量 × 價格對不上，用的是數量 × 價格。',
   ],
   'w.repeats': ['Rows that repeat another one exactly, and are counted: {n}.', '有 {n} 行和别的行完全一样，都算了进来。', '有 {n} 行和別的行完全一樣，都算了進來。'],
   'w.forex': ['Currency conversions are not counted.', '换汇没有算进来。', '換匯沒有算進來。'],

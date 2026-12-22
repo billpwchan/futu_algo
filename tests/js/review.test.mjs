@@ -144,12 +144,12 @@ test('shares of another company handed out count at their value, untaxed', () =>
   assert.deepEqual(codes(review(ledger([trade('2025-08-01', 'GE', 1, 10, 80, { fee: 0 })], { base: 'USD' }), t)), []);
 });
 
-test('fills alone cannot tell a written option from one held, so it says which it took', () => {
+test('an option the file does not show ending is worth what its stock says', () => {
   const t = table({ grid, closes: { NVDA: [130, 110, 150, 180, 190] } });
   const sale = trade('2025-02-03', 'NVDA 250627 C 120', -1, 1, 19, { option: call('NVDA', '2025-06-27', 120), mult: 100, fee: 0 });
   const r = review(ledger([sale], { base: 'USD' }), t);
-  assert.deepEqual(codes(r), ['sold_option']);
-  near(assert, r.total, 1900);
+  assert.deepEqual(codes(r), ['expired']);
+  near(assert, r.total, 1900 - 100 * (150 - 120), 5);
 });
 
 test('a warrant pays no stamp duty when the fee is a guess', () => {

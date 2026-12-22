@@ -314,7 +314,9 @@ function caveats(r) {
   });
 }
 /** The ones that change the big number itself, so they stand beside it. */
-const WEIGHTY = ['price_left', 'price_odd', 'dates', 'sold_option', 'unpriced', 'stale', 'spin', 'after_table', 'no_rate', 'skipped'];
+const WEIGHTY = [
+  'price_left', 'price_odd', 'mismatch', 'dates', 'amount', 'repeats', 'expired', 'expired_blind', 'unpriced', 'stale', 'spin', 'after_table', 'no_rate', 'skipped',
+];
 
 function notes(r) {
   const out = [];

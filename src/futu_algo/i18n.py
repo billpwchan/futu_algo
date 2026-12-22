@@ -615,9 +615,9 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "{names} 沒有年末價格，用最後一筆成交價代替。",
     ),
     "review.w.mismatch": (
-        "The prices on record for {names} are nowhere near yours, so they are not used.",
-        "{names} 的公开价格和你的成交价差得太远，没有采用。",
-        "{names} 的公開價格和你的成交價差得太遠，沒有採用。",
+        "The prices on record for {names} are nowhere near yours, so the file's own last price is used.",
+        "{names} 的公开价格和你的成交价差得太远，用的是文件里最后的价格。",
+        "{names} 的公開價格和你的成交價差得太遠，用的是檔案裡最後的價格。",
     ),
     "review.w.stale": (
         "{names} stopped trading before {end}; the last price on record is used.",
@@ -646,11 +646,20 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "同样的问题还有 {n} 笔没有列出，--json 里有全部。",
         "同樣的問題還有 {n} 筆沒有列出，--json 裡有全部。",
     ),
-    "review.w.sold_option": (
-        "{names}: sold in {year} with no purchase before, and worth something at expiry. Counted as an option you "
-        "wrote; if you already held it, the result is too high.",
-        "{names}：{year} 年里先卖出、之前没有买入，到期时还有价值。这里按你卖出开仓计算；如果是原来就持有的，结果会偏高。",
-        "{names}：{year} 年裡先賣出、之前沒有買入，到期時還有價值。這裡按你賣出開倉計算；如果是原來就持有的，結果會偏高。",
+    "review.w.expired": (
+        "The file does not show how {names} ended. Counted at what it was worth at expiry by the stock's close.",
+        "文件里看不出 {names} 到期时怎么了结，按到期时正股的收盘价算它值多少。",
+        "檔案裡看不出 {names} 到期時怎麼了結，按到期時正股的收市價算它值多少。",
+    ),
+    "review.w.expired_blind": (
+        "{names} expired in {year} and there is no price to say what it was worth then. Counted as worth nothing.",
+        "{names} 在 {year} 年到期，查不到到期时值多少，按 0 计算。",
+        "{names} 在 {year} 年到期，查不到到期時值多少，按 0 計算。",
+    ),
+    "review.w.amount": (
+        "Rows where the amount is not quantity × price: {n}. Quantity × price is used.",
+        "有 {n} 行的金额和数量 × 价格对不上，用的是数量 × 价格。",
+        "有 {n} 行的金額和數量 × 價格對不上，用的是數量 × 價格。",
     ),
     "review.w.spin": (
         "{names} handed out shares of another company; those count at their price that day, not at {end}.",

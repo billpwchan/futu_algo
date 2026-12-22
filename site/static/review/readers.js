@@ -191,6 +191,14 @@ function multiple(k, value, qty, price, given) {
   return !(value > 0) && k.market === 'US' ? 100 : 1;
 }
 
+/** The size an amount is held against: a stock's 1, a US contract's 100 unless the amount says 1 or 10. */
+function sizeOf(k, { value, qty, price }, given) {
+  if (!k.option) return 1;
+  if (given > 0) return given;
+  if (k.market !== 'US') return multiple(k, value, qty, price, given);
+  return [1, 10, 100].find((n) => near(value / (qty * price), n, 0.01)) ?? 100;
+}
+
 function trade(k, at, side, { qty, price, value, mult, fee, ccy }) {
   const m = multiple(k, value, qty, price, mult);
   const gross = value > 0 ? value : qty * price * m;
@@ -740,6 +748,42 @@ function dayFirst(cells) {
   return { flip: false, unsure };
 }
 
+const PAIRS = /^(\d{2})[/.-](\d{2})[/.-](\d{2})(?!\d)/;
+
+/** Whether 25/03/04 puts the year first: read the other way it would be long ago, or the year would change by the day. */
+function yearFirst(cells) {
+  const dates = cells.map((c) => plain(c)).filter((c) => SLASHED.test(c)).map((c) => c.match(PAIRS));
+  if (!dates.length || !dates.every((m) => m && +m[1] >= 15 && +m[2] >= 1 && +m[2] <= 12)) return false;
+  const kinds = (i) => new Set(dates.map((m) => m[i])).size;
+  return dates.some((m) => +m[3] < 15) || kinds(1) < kinds(3);
+}
+
+const COMMA = /^[^\d.,]*\d{1,3}(?:\.\d{3})+,\d+\D*$|^[^\d.,]*\d+,(?:\d{1,2}|\d{4,})\D*$/;
+
+/**
+ * The rows with their numbers and dates in the forms the readers know: 1,5 as 1.5, 25/03/04 as
+ * 2025/03/04, and of a Flex query's levels of detail only one, or its orders would count twice.
+ */
+function tidied(rows, at, head) {
+  const level = head.findIndex((h) => norm(h) === 'levelofdetail');
+  if (level >= 0) {
+    const of = (r) => plain(r[level]).toUpperCase();
+    const one = ['EXECUTION', 'ORDER'].find((x) => rows.some((r) => of(r) === x));
+    if (one) rows = rows.map((r) => (of(r) && of(r) !== one ? [] : r));
+  }
+  const dated = ['time', 'date', 'ordered'].filter((k) => k in at).map((k) => at[k]);
+  for (const i of dated) if (yearFirst(rows.map((r) => r[i] ?? ''))) rows = rows.map((r) => (PAIRS.test(plain(r[i])) ? r.with(i, `20${plain(r[i])}`) : r));
+  const figures = [...new Set([...['qty', 'price', 'value', 'mult', 'total', ...ITEMS].filter((k) => k in at).map((k) => at[k]), ...at.extras])];
+  const cells = rows.flatMap((r) => figures.map((i) => plain(r[i])));
+  if (!cells.some((c) => COMMA.test(c))) return rows;
+  const everywhere = !cells.some((c) => /\.\d+\D*$/.test(c));
+  const point = (c) => (everywhere || COMMA.test(plain(c)) ? plain(c).replace(/\./g, '').replace(',', '.') : c);
+  return rows.map((r) => r.map((c, i) => (figures.includes(i) ? point(c) : c)));
+}
+
+/** Half of the last digit a price is printed with. */
+const grain = (s) => 0.5 / 10 ** (plain(s).match(/\.(\d+)/)?.[1].length ?? 0);
+
 const near = (a, b, by = 1e-6) => Math.abs(a - b) <= by * Math.max(Math.abs(a), Math.abs(b));
 
 /**
@@ -754,11 +798,13 @@ function readTableOfFills(rows, where) {
     source: 'fills', base: '', start: null, end: null, trades: [], opening: null, closing: null, flows: [], moves: [], skipped: [],
   };
   out.repeats = 0;
+  // Rows whose amount is not what their quantity and price make.
+  out.amounts = 0;
   const seen = new Set();
   const cell = (r, k) => (k in at ? String(r.cells[at[k]] ?? '').trim() : '');
   const num = (r, k) => number(cell(r, k));
 
-  const below = rows.slice(hi + 1);
+  const below = tidied(rows.slice(hi + 1), at, rows[hi]);
   const { flip, unsure } = dayFirst(below.map((r) => r[at.time ?? at.date ?? at.ordered] ?? '').concat(below.map((r) => r[at.date] ?? '')));
   if (unsure) out.dates = { read: 'mdy', example: unsure };
   const moment = (r) => when(cell(r, 'time'), flip)
@@ -820,13 +866,21 @@ function readTableOfFills(rows, where) {
       const value = summed ? NaN : Math.abs(num(r, 'value'));
       return { r, qty, price, value, at: moment(r) ?? moment(o) };
     }).filter((p) => p.qty > 0 && p.value !== 0 && (p.price > 0 || p.value > 0) && p.at);
-    if (!parts.length) { skip(dead || (told && !all) ? 'cancelled' : moment(o) ? 'number' : 'date'); return; }
+    const none = at.fills && !(Math.abs(num(o, 'qty')) > 0) && !(status && !partly);
+    if (!parts.length) { skip(dead || none || (told && !all) ? 'cancelled' : moment(o) ? 'number' : 'date'); return; }
     if (parts.some((p) => Number.isNaN(multiple(k, p.value, p.qty, p.price, num(p.r, 'mult'))))) { skip('multiplier'); return; }
     for (const p of parts) {
       const line = p.r.cells.join('\u0000');
       if (seen.has(line)) out.repeats += 1; else seen.add(line);
     }
 
+    const total = 'total' in at ? feeOf(cell(o, 'total')) ?? 0 : 0;
+    for (const p of parts) {
+      const size = sizeOf(k, p, num(p.r, 'mult'));
+      const base = p.qty * p.price * size;
+      const slack = Math.max(0.05 * base, p.qty * size * grain(cell(p.r, 'price')), 1.5 * total, ccy === 'HKD' || ccy === 'CNY' ? 200 : 30);
+      if (p.value > 0 && p.price > 0 && size > 0 && Math.abs(p.value - base) > slack) { p.value = NaN; out.amounts += 1; }
+    }
     const made = parts.map((p) => trade(k, p.at, side, { ...p, mult: num(p.r, 'mult'), fee: null, ccy }));
     const worth = made.reduce((a, t) => a + t.value, 0);
     // Fees may sit on the order row, once for all its fills: spread them by value.

@@ -33,7 +33,7 @@ SHOWN = 3
 NAMED = 8  # stocks one warning spells out
 # These change the headline number, so they are read with it.
 ON_THE_TOTAL = ("unpriced", "stale", "after_table", "no_rate", "skipped", "dates", "price_left", "price_odd", "spin",
-                "sold_option")
+                "mismatch", "expired", "expired_blind", "amount", "repeats")
 # A sentence for each trade, not one for all the stocks.
 BY_TRADE = ("price_left", "price_odd")
 
