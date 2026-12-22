@@ -8,12 +8,17 @@ Did your trading beat doing nothing? 3.1 asks of your own trades what `verify` a
 
 - [The site](https://billpwchan.github.io/futu_algo/) opens on the review. Drop in a Futu
   yearly statement, an IBKR activity statement, or the fills exported from Futu, moomoo or any other
-  broker, or paste the rows from a spreadsheet. Every trade is priced again at the end of the year, with dividends, splits and fees;
-  the scores add up exactly to the account minus the same account with none of the trades.
+  broker, or paste the rows from a spreadsheet. Every trade is priced again at the end of the year,
+  with dividends, splits and fees; the scores add up exactly to the account minus the same account
+  with none of the trades.
 - It shows the difference week by week, each trade on one line, each stock's year with the purchases
   and sales on it, what was sold too early and what was sold in time, returns beside doing nothing,
   the S&P 500 and the Hang Seng, how long positions were held, and the fees with Hong Kong stamp duty
   on its own. The share image leaves amounts out unless you turn them on.
+- What changes the total stands right under it: a price that cannot be right and is left out, a stock
+  without a market price, rows that could not be read, dates that could be read two ways.
+- The review is written twice, in JavaScript and in Python. The tests hold both to each other and to
+  invented accounts lived through day by day beside a twin that makes no trades.
 - The file is read in the page and never uploaded. Prices are one file a year for all 16,000 US and
   Hong Kong stocks, rebuilt after every US close, so the request says nothing about the holdings.
 - `futu-algo review FILE` prints the same statement in a terminal, with `--json` and `--detail`;
