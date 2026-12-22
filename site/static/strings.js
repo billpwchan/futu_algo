@@ -94,7 +94,8 @@ export function t(key, vars) {
   const row = STRINGS[key];
   let text = row ? row[LANGS.indexOf(lang)] : key;
   if (vars) for (const [k, v] of Object.entries(vars)) text = text.replaceAll(`{${k}}`, v);
-  return text;
+  // One trade, one holding.
+  return lang === 'en' ? text.replace(/(^|\s)1 (trade|holding)s\b/, (_, before, what) => `${before}1 ${what}`) : text;
 }
 
 export function add(more) {
