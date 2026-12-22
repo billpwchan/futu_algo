@@ -1,5 +1,7 @@
 /* The site's pages, on top of the console's statement language (app.css). */
 
+.wording body { visibility: hidden; }
+
 .top .code { color: var(--ink3); transition: color .2s var(--ease); }
 .top .code:hover { color: var(--ink2); }
 

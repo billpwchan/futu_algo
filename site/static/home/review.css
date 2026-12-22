@@ -49,6 +49,9 @@ body.dragging { box-shadow: inset 0 0 0 3px var(--ink); min-height: 100vh; }
 .stems.picking .stem { opacity: .3; }
 .stems.picking .stem.on { opacity: 1; }
 
+/* The room the first chart will take, until it is drawn. */
+.wide.coming { height: clamp(300px, 42vh, 400px); }
+
 .review .block { margin-top: 88px; }
 .review h2 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -.005em; }
 .review .each .readout { margin-top: 10px; }
@@ -108,6 +111,7 @@ dialog.card::backdrop { background: rgb(0 0 0 / .5); }
 }
 @media (max-width: 640px) {
   .review h1 { font-size: 26px; }
+  .wide.coming { height: 270px; }
   .intro { padding-top: 4px; }
   .intro .lead { font-size: 15px; }
   .mine { flex-direction: column; gap: 12px; }

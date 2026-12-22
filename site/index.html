@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-Hans" data-theme="paper">
+<html lang="en" data-theme="paper">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>你的买卖，和什么都不动比 · futu-algo</title>
+  <title data-zh="你的买卖，和什么都不动比 · futu-algo" data-hant="你的買賣，和什麼都不動比 · futu-algo">Your trading, against doing nothing · futu-algo</title>
   <meta name="description" content="Did your trading beat doing nothing? Drop in a Futu or IBKR statement, or the fills from moomoo or any broker; every trade is priced again at the end of the year. The file never leaves the browser.">
   <meta property="og:title" content="Your trading, against doing nothing">
   <meta property="og:description" content="Drop in a Futu or IBKR statement, or the fills from moomoo or any broker, and see what each trade added or cost. The file never leaves your browser.">
@@ -13,17 +13,31 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="static/fonts/futu-algo-Figures-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="static/first.js"></script>
   <link rel="stylesheet" href="static/app.css">
   <link rel="stylesheet" href="static/site.css">
   <link rel="stylesheet" href="static/home/review.css">
   <script type="module" src="static/home/main.js"></script>
+  <link rel="modulepreload" href="static/js/ui.js">
+  <link rel="modulepreload" href="static/strings.js">
+  <link rel="modulepreload" href="static/home/strings.js">
+  <link rel="modulepreload" href="static/chrome.js">
+  <link rel="modulepreload" href="static/review/readers.js">
+  <link rel="modulepreload" href="static/review/xlsx.js">
+  <link rel="modulepreload" href="static/review/table.js">
+  <link rel="modulepreload" href="static/review/review.js">
+  <link rel="modulepreload" href="static/hkfees.js">
+  <link rel="modulepreload" href="static/usfees.js">
+  <link rel="modulepreload" href="static/home/charts.js">
+  <link rel="modulepreload" href="static/home/format.js">
+  <link rel="modulepreload" href="static/home/card.js">
 </head>
 <body>
   <header class="top">
     <a class="mark" href="./">futu-algo</a>
     <nav class="views" aria-label="Pages">
-      <a href="./" data-view="review"></a>
-      <a href="board/" data-view="board"></a>
+      <a href="./" data-view="review" aria-current="page" data-zh="我的交易">Trades</a>
+      <a href="board/" data-view="board" data-zh="策略榜">Board</a>
     </nav>
     <div class="prefs">
       <div class="langs" role="group">
@@ -35,7 +49,30 @@
       <a class="code" href="https://github.com/billpwchan/futu_algo">GitHub</a>
     </div>
   </header>
-  <main id="view" class="page" tabindex="-1"></main>
+  <!-- The first screen, drawn before any script has loaded: the page's own example. main.js draws it again
+       with everything below it; tests/e2e/test_review_page.py holds the two to the same words. -->
+  <main id="view" class="page" tabindex="-1">
+    <div class="review">
+      <div class="intro">
+        <h1 data-zh="你的买卖，和什么都不动比" data-hant="你的買賣，和什麼都不動比">Your trading, against doing nothing</h1>
+        <p class="lead" data-zh="放进券商的年度账单或成交记录。每一笔买卖都按年底的价格重算一次，加起来就是这一年交易多赚或少赚的钱。" data-hant="放進券商的年度結單或成交記錄。每一筆買賣都按年底的價格重算一次，加起來就是這一年交易多賺或少賺的錢。">Drop in a yearly statement or a list of fills. Each trade is priced again at the end of the year, and together they are what your trading added or cost.</p>
+        <div class="take">
+          <label class="go pick"><input type="file" accept=".xlsx,.csv,.tsv,.txt" hidden><span data-zh="选择文件" data-hant="選擇檔案">Choose a file</span></label>
+          <p><span data-zh="富途或 IBKR 的年度账单，moomoo 和其他券商的成交记录也可以。" data-hant="富途或 IBKR 的年度結單，moomoo 和其他券商的成交記錄也可以。">A Futu or IBKR statement, or the fills exported from moomoo or any other broker.</span><br><span class="quiet" data-zh="文件只在这个页面里读取，不会上传。" data-hant="檔案只在這個頁面裡讀取，不會上傳。">The file is read in this page and never uploaded.</span> <a href="#how" data-zh="文件在哪里导出" data-hant="檔案在哪裡匯出">Where to find it</a></p>
+        </div>
+      </div>
+      <div class="statement">
+        <div class="strip"><p class="which" data-zh="示例：虚构的买卖，2025 年的真实价格" data-hant="示例：虛構的買賣，2025 年的真實價格">Example: invented trades at the real prices of 2025</p><span class="share" data-zh="分享图" data-hant="分享圖">Share image</span></div>
+        <section class="hero">
+          <p class="figure">−HK$338,866</p>
+          <p class="caption" data-zh="56 笔买卖合计。2025 年一笔都不做，账户会多出这么多钱。" data-hant="56 筆買賣合計。2025 年一筆都不做，帳戶會多出這麼多錢。">56 trades, added up. With none of them in 2025, the account would hold this much more.</p>
+          <p class="readout" data-zh="和什么都不动相差多少，每周一点" data-hant="和什麼都不動相差多少，每週一點">The difference from doing nothing, week by week</p>
+          <div class="wide coming"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <script>first();</script>
   <noscript><p class="noscript">This page needs JavaScript. The same review runs on the command line: <a href="https://github.com/billpwchan/futu_algo">github.com/billpwchan/futu_algo</a>.</p></noscript>
 </body>
 </html>
