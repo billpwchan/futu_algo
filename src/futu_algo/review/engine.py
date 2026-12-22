@@ -19,7 +19,7 @@ from datetime import date
 from typing import Any
 
 from futu_algo.review.fees import exchange_lines, hk_fees, us_fee
-from futu_algo.review.ledger import Ledger, Position, ReviewError, Security, Trade
+from futu_algo.review.ledger import Ledger, Market, Position, ReviewError, Security, Trade
 from futu_algo.review.table import PriceTable
 
 # Tax kept from dividends when the statement does not show it. Funds pay Hong Kong's net.
@@ -123,7 +123,8 @@ class _Review:
         self.table = table
         self.start, self.end = table.start, table.end
         self.warned: list[dict[str, Any]] = []
-        self.base = ledger.base
+        # The rates are the onshore yuan's, so that is what the amounts are in.
+        self.base = "CNY" if ledger.base in ("CNH", "RMB") else ledger.base
         if table.fx(self.base, self.end) is None:
             self._warn("no_rate", ccy=[self.base])
             self.base = "USD"
@@ -131,7 +132,7 @@ class _Review:
         inside = [x for x in ledger.trades if self.start < x.day <= self.end]
         later = sum(x.day > self.end and x.day.year == table.year for x in ledger.trades)
         if later:
-            self._warn("after_table", n=later, end=self.end)
+            self._warn("after_table", n=later)
         self.trades = [x for x in inside if self._rate(x.ccy) is not None]
         if lost := sorted({x.ccy for x in inside} - {x.ccy for x in self.trades}):
             self._warn("no_rate", ccy=lost, n=len(inside) - len(self.trades))
@@ -149,6 +150,9 @@ class _Review:
         for book in (ledger.opening, ledger.closing):
             for p in book.positions if book else ():
                 self.securities.setdefault(p.key, p.security)
+        for m in ledger.moves:
+            market: Market | None = "HK" if m.key.endswith(".HK") else "US" if m.key in table else None
+            self.securities.setdefault(m.key, Security(m.key, market, m.key))
         self.tax = self._withholding()
         self.mults = {k: self._mult(k) for k in self.by_key}
         self.mismatched = {k for k in self.by_key if self._wrong_stock(k)}
@@ -491,7 +495,8 @@ class _Review:
 
         opened = nav(led.opening.cash, led.opening.positions, self.start)
         closed = nav(led.closing.cash, led.closing.positions, self.end)
-        paid_in = self._external()
+        brought = self._external()
+        paid_in = [(d, x) for d, x, _ in brought]
         external = math.fsum(x for _, x in paid_in)
         profit = closed - opened - external
         span = (self.end - self.start).days
@@ -499,7 +504,8 @@ class _Review:
 
         kept = [self._worth(x, c, self.end) for c, x in led.opening.cash.items()]
         kept += [self._worth(self._if_kept(p), p.ccy, self.end) for p in led.opening.positions]
-        nothing = math.fsum(kept) - opened
+        # What came in would have been left alone too, and gained or lost from that day on.
+        nothing = math.fsum(kept) - opened + math.fsum(later for _, _, later in brought)
         other = profit - nothing - total
 
         pct: dict[str, float | None] | None = None
@@ -508,16 +514,25 @@ class _Review:
             for k in INDEXES:
                 grown = [(x, self._growth(k, d)) for d, x in [(self.start, opened), *paid_in]]
                 pct[k] = None if any(g is None for _, g in grown) else math.fsum(x * (g or 0.0) for x, g in grown) / capital
-            if abs(other) > 0.03 * capital:
-                self._warn("other_large", share=other / capital)
+        # Borrowed money can make the capital negative; the comparison is with its size.
+        if abs(round(other, 2)) > 0.03 * abs(capital):
+            self._warn("other_large", share=other / capital if capital else None)
         return {"open": opened, "close": closed, "external": external, "profit": profit, "nothing": nothing,
                 "other": other, "capital": capital, "pct": pct}
 
-    def _external(self) -> list[tuple[date, float]]:
-        """Money and shares that came in from outside or left, at what they were worth that day."""
+    def _external(self) -> list[tuple[date, float, float]]:
+        """Money and shares that came in from outside or left: the day, what they were worth then,
+        and how much more they are worth at the end, left alone."""
         led = self.ledger
-        out = [(f.day, self._worth(f.amount, f.ccy, f.day)) for f in led.flows
-               if f.kind == "external" and self.start < f.day <= self.end]
+        out: list[tuple[date, float, float]] = []
+
+        def add(day: date, then: float, now: float, ccy: str) -> None:
+            worth = self._worth(then, ccy, day)
+            out.append((day, worth, self._worth(now, ccy, self.end) - worth))
+
+        for f in led.flows:
+            if f.kind == "external" and self.start < f.day <= self.end:
+                add(f.day, f.amount, f.amount, f.ccy)
         guessed = []
         books = [p for b in (led.closing, led.opening) if b for p in b.positions]
         for m in led.moves:
@@ -535,7 +550,11 @@ class _Review:
             if price is None:
                 guessed.append(m.key)
                 price = known.price if known else trades[-1].price if trades else 0.0
-            out.append((m.day, self._worth(m.qty * mult * price, ccy, m.day)))
+            then = now = m.qty * mult * price
+            mark = self.marks.get(m.key) or self._mark(m.key)
+            if mark.by != "last" or trades:
+                now = m.qty * mult * self._split(m.key, m.day) * (mark.price + mark.paid(m.day, self.end))
+            add(m.day, then, now, ccy)
         for key in dict.fromkeys(guessed):
             self._warn("move_unpriced", key=key)
         return out

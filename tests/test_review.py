@@ -7,6 +7,7 @@ import csv
 import gzip
 import io
 import json
+import logging
 import math
 import os
 import re
@@ -85,7 +86,7 @@ def make_table(rows: dict[str, list[float | None]], *, year: int = 2025, grid: l
                 codes[i, j] = now if level is None else now - level
                 level = now
     head = {
-        "year": year, "complete": complete, "grid": grid, "symbols": " ".join(rows), "scale": 2000,
+        "v": 1, "year": year, "complete": complete, "grid": grid, "symbols": " ".join(rows), "scale": 2000,
         "splits": splits or {}, "dividends": dividends or {}, "stale": stale or {},
         "fx": {"HKD": [7.8] * g, "CNY": [7.2] * g},
         "index": {k: {"days": grid, "level": [100.0 + 5 * i for i in range(g)]} for k in ("VOO", "02800.HK")},
@@ -383,7 +384,8 @@ def test_trades_after_the_table_ends_are_left_out():
     half = PriceTable(make_table({"AAA": [100.0, 120.0]}, grid=["2024-12-31", "2025-03-28"], complete=False))
     r = review(fills("BUY,AAA,1,110,2025-02-03,USD,0", "BUY,AAA,1,110,2025-04-03,USD,0"), half)
     assert r.counts["trades"] == 1
-    assert r.warnings == [{"code": "after_table", "n": 1, "end": date(2025, 3, 28)}]
+    assert r.warnings == [{"code": "after_table", "n": 1}]
+    assert "Trades after 2025-03-28 are not counted (1)" in printed(r)
 
 
 def test_a_stopped_stock_is_named():
@@ -430,6 +432,13 @@ def test_a_damaged_table_says_so(blob):
     assert e.value.code == "table_bad"
 
 
+def test_a_table_in_a_newer_format_asks_for_an_update():
+    head, _, body = gzip.decompress(make_table({"A": [1.0] * 5})).partition(b"\n")
+    with pytest.raises(ReviewError) as e:
+        PriceTable(gzip.compress(json.dumps({**json.loads(head), "v": 2}).encode() + b"\n" + body))
+    assert e.value.code == "table_format"
+
+
 def test_tables_are_fetched_once_and_the_current_year_again_after_a_day(tmp_path):
     asked: list[str] = []
     blobs = {2024: make_table({"AAA": [1.0] * 5}, year=2024), 2025: make_table({"AAA": [1.0] * 5}, complete=False)}
@@ -459,6 +468,13 @@ def test_without_a_connection_the_cached_table_is_used(tmp_path):
     with pytest.raises(ReviewError) as e:
         PriceTables(cache=tmp_path, fetch=down).load(2025)
     assert e.value.code == "table_fetch"
+
+    def absent(url: str) -> bytes:
+        raise DataError("billpwchan.github.io: HTTP Error 404: Not Found")
+
+    with pytest.raises(ReviewError) as e:
+        PriceTables(cache=tmp_path, fetch=absent).load(2015)
+    assert e.value.code == "table_none"
     with pytest.raises(ReviewError) as e:
         PriceTables(cache=tmp_path, offline=True).load(2025)
     assert e.value.code == "table_offline"
@@ -658,11 +674,41 @@ def test_shares_moved_in_are_money_from_outside():
     }))
     assert [m.kind for m in led.moves] == ["external"]
     assert [f.amount for f in led.flows] == [200, -200]
-    a = review(led, BIG).account
+    r = review(led, BIG)
+    a = r.account
     assert a is not None
     assert a["external"] == pytest.approx(100 * 33, rel=1e-3)
     assert a["profit"] == pytest.approx(a["close"] - a["open"] - a["external"])
-    assert a["nothing"] == 0
+    # Left alone, the shares go from 33 to 31.5 and pay one dividend.
+    assert a["nothing"] == pytest.approx(100 * (31.5 + 0.25 * 0.7) - a["external"])
+    # The file has no dividend row, so the one on the shares kept is all that is left over.
+    assert a["other"] == pytest.approx(-90 * 0.25 * 0.7)
+
+
+def test_shares_nobody_has_a_price_for_are_carried_at_the_days_value():
+    led = read(annual({
+        "证券-交易流水": [deal("2025-08-01 10:00:00", "AAA", "卖出", 10, 34, 340)],
+        "证券-资金总览": [cash("期初", 100_000), cash("期末", 100_340)],
+        "证券-资产进出": [{"日期": "20250630", "代码名称": "QQQQ", "交易所/市场": "US", "方向": "In", "数量": 100, "备注": "TRANSFER IN"}],
+    }))
+    r = review(led, BIG)
+    assert {"code": "move_unpriced", "key": "QQQQ"} in r.warnings
+    assert r.account is not None and r.account["external"] == r.account["nothing"] == 0
+
+
+def test_an_account_on_borrowed_money_is_not_warned_about_small_change():
+    def of(interest: float) -> Report:
+        return review(read(annual({
+            "证券-交易流水": [deal("2025-08-01 10:00:00", "CCC", "买入", 1, 50, -50)],
+            "证券-持仓总览": [held("期末", "CCC", 1, 61.25)],
+            "证券-资金总览": [cash("期初", -10_000), cash("期末", -10_050 + 1.5 * 0.7 + interest)],
+        })), BIG)
+
+    small, large = of(-20), of(-900)
+    assert small.account is not None and small.account["capital"] < 0
+    assert codes(small) == []
+    assert large.warnings == [{"code": "other_large", "share": pytest.approx(-900 / large.account["capital"])}]
+    assert "−US$900 of the account's result" in " ".join(printed(large).split())
 
 
 def test_moves_that_are_not_money_from_outside():
@@ -752,6 +798,7 @@ def test_an_account_that_was_empty_all_year_gets_no_percentages():
     r = review(led, BIG)
     assert r.account is not None and r.account["pct"] is None
     assert r.account["profit"] == pytest.approx(5)
+    assert r.account["capital"] == 0 and r.warnings == []
     assert "percentages would mean little" in " ".join(printed(r).split())
 
 
@@ -1046,7 +1093,9 @@ def test_opend_without_a_real_account(account, monkeypatch):
     assert e.value.code == "opend_no_account"
 
 
-def test_opend_that_is_not_running_says_what_to_do(capsys):
+def test_opend_that_is_not_running_says_what_to_do(capsys, monkeypatch):
+    # Commands run by other tests leave log handlers behind that write to their closed streams.
+    monkeypatch.setattr(logging.getLogger(), "handlers", [])
     assert main(["review", "--opend", "--port", "1", "--lang", "en"]) == 2
     err = capsys.readouterr().err
     assert "no Futu OpenD answers at 127.0.0.1:1; start OpenD" in err

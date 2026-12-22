@@ -233,7 +233,8 @@ test('the account: what it made, untouched, and with shares moved in', () => {
   near(assert, account.close, 2259 + 750 + 40000 / 7.8);
   near(assert, account.external, 500 + 40000 / 7.8, 1);
   near(assert, r.total, -1);
-  near(assert, account.nothing, 500 + 7);
+  // The shares moved in stayed at 400, to within the table's weekly rounding.
+  near(assert, account.nothing, 500 + 7, 1);
   near(assert, account.other, 3, 1);
   near(assert, account.capital, 2000 + 500 * (183 / 365) + (40000 / 7.8) * (187 / 365), 1);
   near(assert, account.pct.VOO, (2000 + 500 + 40000 / 7.8) / account.capital, 1e-3);
@@ -288,11 +289,22 @@ test('an option that was exercised is counted once, in the shares it turned into
   near(assert, r.account.other, 0, 1e-3);
 });
 
+test('what is missing from the total is said once, by name', () => {
+  const t = table({ grid, closes: { AAPL: flat(100) } });
+  const r = review(ledger([
+    trade('2025-02-03', '28123.HK', 1, 10000, 0.1, { fee: 0 }), trade('2025-02-04', 'AAPL', 1, 1, 100, { fee: 0 }), trade('2025-02-05', 'ROG', 1, 1, 250, { fee: 0, ccy: 'CHF' }),
+  ], { skipped: [{ where: '', row: 9, why: 'date' }, { where: '', row: 10, why: 'cancelled' }] }), t);
+  assert.deepEqual(r.warnings, [
+    { code: 'no_rate', ccy: ['CHF'], n: 1 }, { code: 'unpriced', key: '28123.HK' }, { code: 'skipped', n: 1, why: { date: 1 } },
+  ]);
+});
+
 test('a large remainder is pointed out, and a tiny account gets no percentages', () => {
   const t = table({ grid, closes: { AAPL: flat(100) } });
   const side = (usd) => ({ cash: { USD: usd }, positions: [] });
   const r = review(ledger([], statement({ base: 'USD', opening: side(1000), closing: side(1100) })), t);
-  assert.deepEqual(r.warnings, [{ code: 'other_large', other: 100 }]);
+  assert.deepEqual(codes(r), ['other_large']);
+  near(assert, r.warnings[0].share, 0.1);
   near(assert, r.account.pct.you, 0.1);
   assert.equal(review(ledger([], statement({ base: 'USD', opening: side(1), closing: side(1000) })), t).account.pct, null);
 });

@@ -66,6 +66,9 @@ export async function cardSVG({ report: r, name, amounts, sample }) {
   const i = below && early?.later > 0 ? early.i : r.trades.reduce((b, x, k) => (x.after != null && x.score > r.trades[b].score ? k : b), 0);
   const it = r.trades.find((x) => x.i === i) ?? r.trades[i];
   if (it?.after != null) out.push(text(PAD, 1150, 36, 600, '--ink', t(below ? 'card.early' : 'card.best', { s: name(it.key, it.name), x: pct(it.after, 0) })));
+  // The image travels without the page, so it says itself when some of the prices are missing.
+  const partial = new Set(r.warnings.filter((w) => w.code === 'unpriced' || w.code === 'stale').map((w) => w.key)).size;
+  if (partial) out.push(text(PAD, 1202, 28, 400, '--ink3', t(partial > 1 ? 'card.partial' : 'card.partial1', { n: partial })));
   out.push(text(PAD, H - 72, 28, 600, '--ink2', 'futu-algo'));
   out.push(text(W - PAD, H - 72, 28, 400, '--ink3', 'billpwchan.github.io/futu_algo', 'lab', 'end'));
   const sans = v('--sans').replace(/"/g, "'");

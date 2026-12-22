@@ -217,8 +217,8 @@ class _Statement:
                 kw["names"] = _listed(stocks[w["code"]])
             if "ccy" in kw:
                 kw["ccy"] = _listed(kw["ccy"])
-            if "share" in kw:
-                kw["share"] = pct(abs(kw["share"]), sign=False)
+            if w["code"] == "other_large" and self.r.account:
+                kw["x"] = self.signed_money(self.r.account["other"])
             if "why" in kw:
                 kw["why"] = _listed([t("review.why.n", why=t(f"review.why.{k}"), n=n) for k, n in kw["why"].items()])
             out.append(Text(t(f"review.w.{w['code']}", None, **kw)))

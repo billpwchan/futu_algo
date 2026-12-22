@@ -522,7 +522,7 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
     ),
     "review.s.title": ("Sold too early", "卖飞", "賣飛"),
     "review.s.up": (
-        "{up} of {n} sales were sold too early: by {end} those shares had made {x} more.",
+        "{up} of {n} sales came too early: by {end} those shares had made {x} more.",
         "{n} 笔卖出，卖飞了 {up} 笔：卖掉的股票到 {end} 又多赚了 {x}。",
         "{n} 筆賣出，賣飛了 {up} 筆：賣掉的股票到 {end} 又多賺了 {x}。",
     ),
@@ -605,7 +605,7 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "--detail 每隻股票和每筆成交　--json 全部數據",
     ),
     "review.w.after_table": (
-        "{n} trades after {end} are not counted: the prices stop there.",
+        "Trades after {end} are not counted ({n}): the prices stop there.",
         "价格只到 {end}，之后的 {n} 笔没有算进去。",
         "價格只到 {end}，之後的 {n} 筆沒有算進去。",
     ),
@@ -625,16 +625,16 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "{names} 在 {end} 之前已經沒有交易，用的是最後的價格。",
     ),
     "review.w.fees_missing": (
-        "The file has no fee for {n} trades: Hong Kong and US stocks are charged Futu's usual fees, options none.",
+        "Trades with no fee in the file ({n}): Hong Kong and US stocks are charged Futu's usual fees, options none.",
         "有 {n} 笔没写费用：港股和美股按富途的标准收费计算，期权按零计算。",
         "有 {n} 筆沒寫費用：港股和美股按富途的標準收費計算，期權按零計算。",
     ),
     "review.w.forex": ("Currency conversions are not reviewed.", "换汇没有算进去。", "換匯沒有算進去。"),
     "review.w.other_large": (
-        "{share} of the money in the account came or went outside these trades and holdings: interest, funds, "
-        "IPO shares, currency, or something the file leaves out.",
-        "有相当于账户资金 {share} 的盈亏不来自这些交易和持仓：利息、基金、新股、汇率，或文件里没写的部分。",
-        "有相當於賬戶資金 {share} 的盈虧不來自這些交易和持倉：利息、基金、新股、匯率，或檔案裡沒寫的部分。",
+        "{x} of the account's result comes from neither these trades nor the holdings: interest, funds, IPO shares, "
+        "currency exchange, or something the file leaves out.",
+        "账户盈亏里有 {x} 不来自这些交易和持仓：利息、基金、新股、换汇，或文件里没写的部分。",
+        "賬戶盈虧裡有 {x} 不來自這些交易和持倉：利息、基金、新股、換匯，或檔案裡沒寫的部分。",
     ),
     "review.w.no_rate": (
         "No exchange rate for {ccy}; amounts in it are left out.",
@@ -651,7 +651,7 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "账单只覆盖 {start} 到 {end}，不是 {year} 全年，所以没有比较整个账户。",
         "賬單只覆蓋 {start} 到 {end}，不是 {year} 全年，所以沒有比較整個賬戶。",
     ),
-    "review.w.skipped": ("{n} rows were left out: {why}.", "有 {n} 行没有算进去：{why}。", "有 {n} 行沒有算進去：{why}。"),
+    "review.w.skipped": ("Rows left out ({n}): {why}.", "有 {n} 行没有算进去：{why}。", "有 {n} 行沒有算進去：{why}。"),
     "review.why.code": ("no stock code", "没有股票代码", "沒有股票代碼"),
     "review.why.side": ("neither a purchase nor a sale", "不是买也不是卖", "不是買也不是賣"),
     "review.why.date": ("no date", "没有日期", "沒有日期"),
@@ -718,6 +718,11 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "价格表坏了；请删掉后重新运行。",
         "價格表壞了；請刪掉後重新執行。",
     ),
+    "review.err.table_format": (
+        "the price table is in a newer format; update futu-algo and run again.",
+        "价格表是新的格式；请更新 futu-algo 后重新运行。",
+        "價格表是新的格式；請更新 futu-algo 後重新執行。",
+    ),
     "review.err.table_folder": (
         "{folder} has no {file}; put it there, or leave out --prices to download it.",
         "{folder} 里没有 {file}；请放进去，或者不用 --prices 直接下载。",
@@ -732,6 +737,11 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "could not download the prices of {year} ({detail}); check the connection and try again.",
         "{year} 年的价格下载失败（{detail}）；请检查网络后再试。",
         "{year} 年的價格下載失敗（{detail}）；請檢查網絡後再試。",
+    ),
+    "review.err.table_none": (
+        "no prices are published for {year}; pick another year with --year.",
+        "没有 {year} 年的价格；请用 --year 换一年。",
+        "沒有 {year} 年的價格；請用 --year 換一年。",
     ),
     "review.err.opend_down": (
         "no Futu OpenD answers at {host}:{port}; start OpenD, log in, and check --host and --port.",

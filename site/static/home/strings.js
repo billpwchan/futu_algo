@@ -143,8 +143,26 @@ add({
   'w.unpriced': ['No price for {x}; the last trade price is used.', '{x} 没有价格，用最后一次成交价。', '{x} 沒有價格，用最後一次成交價。'],
   'w.mismatch': ['The prices of {x} do not match the market, so the file\'s own prices are used.', '{x} 的成交价和行情对不上，改用文件里的价格。', '{x} 的成交價和行情對不上，改用檔案裡的價格。'],
   'w.after_table': ['{n} trades after {d} are not counted yet.', '{d}之后的 {n} 笔还没有算进来。', '{d}之後的 {n} 筆還沒有算進來。'],
-  'w.other_large': ['Interest, funds or transfers moved the account by more than 3% beside its trades.', '除了买卖，利息、基金或转仓让账户变动超过 3%。', '除了買賣，利息、基金或轉倉讓帳戶變動超過 3%。'],
-  'w.skipped': ['{n} rows of the file were left out.', '文件里有 {n} 行没有算。', '檔案裡有 {n} 行沒有算。'],
+  'w.more': ['{x} and {n} more', '{x} 等 {m} 只', '{x} 等 {m} 隻'],
+  'w.stale': ['{x} stopped trading before {d}; the last price on record is used.', '{x} 在{d}之前已经停止交易，用的是最后的价格。', '{x} 在{d}之前已經停止交易，用的是最後的價格。'],
+  'w.no_rate': ['No exchange rate for {c}; amounts in it are left out.', '没有 {c} 的汇率，这部分没有算进来。', '沒有 {c} 的匯率，這部分沒有算進來。'],
+  'w.move_unpriced': [
+    '{x} moved in or out on a day without a price; the statement\'s price is used.',
+    '{x} 转入或转出那天没有价格，用的是账单里的价格。',
+    '{x} 轉入或轉出那天沒有價格，用的是結單裡的價格。',
+  ],
+  'w.period': [
+    'The statement does not cover the whole year, so there are no returns to compare.',
+    '账单不是全年的，所以没有收益率可比。',
+    '結單不是全年的，所以沒有收益率可比。',
+  ],
+  'w.forex': ['Currency conversions are not counted.', '换汇没有算进来。', '換匯沒有算進來。'],
+  'w.other_large': [
+    'Interest, funds, IPO shares and the like changed the account by {p} beside its trades.',
+    '除了买卖，利息、基金、新股等让账户变动了 {p}。',
+    '除了買賣，利息、基金、新股等讓帳戶變動了 {p}。',
+  ],
+  'w.skipped': ['Could not read {n} of the file\'s rows; they are not in the total.', '文件里有 {n} 行读不出来，没有算进来。', '檔案裡有 {n} 行讀不出來，沒有算進來。'],
 
   'e.columns': [
     'There is no side, symbol and quantity in this file. Its columns: {cols}. Rename them as in the CSV template below and try again.',
@@ -192,5 +210,7 @@ add({
   'card.per': ['for every 100 traded, against doing nothing', '每成交 100 元，和什么都不动相比', '每成交 100 元，和什麼都不動相比'],
   'card.early': ['Sold too early: {s}, {x} since', '卖飞：{s}，卖后 {x}', '賣飛：{s}，賣後 {x}'],
   'card.best': ['Best trade: {s}, {x} since', '最好的一笔：{s}，之后 {x}', '最好的一筆：{s}，之後 {x}'],
+  'card.partial': ['{n} holdings have no current price and count at their last trade', '有 {n} 只没有行情，按最后一次成交价算', '有 {n} 隻沒有行情，按最後一次成交價算'],
+  'card.partial1': ['One holding has no current price and counts at its last trade', '有 1 只没有行情，按最后一次成交价算', '有 1 隻沒有行情，按最後一次成交價算'],
   'card.file': ['my-{y}-against-doing-nothing', '我的{y}和什么都不动比', '我的{y}和什麼都不動比'],
 });

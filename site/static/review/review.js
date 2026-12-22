@@ -100,7 +100,7 @@ export function review(ledger, table, { year = table.year } = {}) {
   const warn = (code, more = {}) => warnings.push({ code, ...more });
 
   let { base } = ledger;
-  if (!(table.rate(base, G) > 0)) { warn('fx_missing', { ccy: base }); base = 'USD'; }
+  if (!(table.rate(base, G) > 0)) { warn('no_rate', { ccy: [base] }); base = 'USD'; }
   const fx = (ccy, g = G) => table.rate(base, g) / table.rate(ccy, g);
 
   const trades = [];
@@ -114,7 +114,7 @@ export function review(ledger, table, { year = table.year } = {}) {
     trades.push(t);
   }
   if (late) warn('after_table', { n: late });
-  for (const [ccy, n] of noRate) warn('fx_missing', { ccy, n });
+  if (noRate.size) warn('no_rate', { ccy: [...noRate.keys()].sort(), n: [...noRate.values()].reduce((a, x) => a + x, 0) });
 
   const fees = charges(trades);
   const guesses = fees.filter((f) => f.guessed).length;
@@ -147,6 +147,7 @@ export function review(ledger, table, { year = table.year } = {}) {
   };
 
   const assets = new Map();
+  const odd = new Set();
   /** The asset behind a key, with `mark` its price at E and `by` where that price came from. */
   const assetOf = (key, { market, option }) => {
     const seen = assets.get(key);
@@ -160,7 +161,7 @@ export function review(ledger, table, { year = table.year } = {}) {
       const seenAt = mine.length ? mine.map((t) => [t.price, t.day]) : opening.has(key) ? [[opening.get(key).price, S]] : [];
       const off = seenAt.map(([p, day]) => (p / a.after(day)) / a.around(day)).filter((r) => r > 0);
       if (off.length && off.every((r) => r > APART || r < 1 / APART)) {
-        warn('mismatch', { key });
+        odd.add(key);
         a = new Asset(table, null, 1);
       }
     }
@@ -188,11 +189,11 @@ export function review(ledger, table, { year = table.year } = {}) {
     const price = t.value / (qty * t.mult);
     return { t, i, a, rate, qty, price, got, gross, fee, score: gross - fee, value: t.value * rate };
   });
-  for (const [key, list] of byKey) {
-    const a = assets.get(key);
-    const net = sum(list, (i) => items[i].t.side * items[i].qty);
-    if (a.by === 'last' && Math.abs(net) > 1e-9 * sum(list, (i) => items[i].qty)) warn('unpriced', { key });
-  }
+  const open = [...byKey].filter(([, list]) => Math.abs(sum(list, (i) => items[i].t.side * items[i].qty)) > 1e-9 * sum(list, (i) => items[i].qty)).map(([key]) => key);
+  for (const key of byKey.keys()) if (odd.has(key)) warn('mismatch', { key });
+  for (const key of open) if (assets.get(key).by === 'last') warn('unpriced', { key });
+  // Still held at a price the market has not confirmed for a while: halted or delisted.
+  for (const key of open) if (assets.get(key).by === 'table' && table.head.stale?.[key]) warn('stale', { key });
   const total = sum(items, (x) => x.score);
   const turnover = sum(items, (x) => x.value);
   const paid = sum(items, (x) => x.fee);
@@ -235,6 +236,13 @@ export function review(ledger, table, { year = table.year } = {}) {
   const split = (name) => sum(hk, (x) => fees[x.i].hk[name] * x.rate);
   const buys = items.filter((x) => x.t.side > 0).length;
   const account = ledger.opening && ledger.closing ? accountOf({ ledger, table, fx, assetOf, closing, byKey, trades, total, warn }) : null;
+  const why = {};
+  for (const x of ledger.skipped) why[x.why] = (why[x.why] ?? 0) + 1;
+  if (why.forex) warn('forex');
+  // Cancelled orders were never trades; the rest is something the file says and the review does not count.
+  delete why.forex;
+  delete why.cancelled;
+  if (Object.keys(why).length) warn('skipped', { n: sum(Object.values(why), (n) => n), why });
 
   return {
     year: table.year, start: S, end: E, complete: table.complete, source: ledger.source, base,
@@ -340,17 +348,25 @@ function accountOf({ ledger, table, fx, assetOf, closing, byKey, trades, total, 
   const { opening } = ledger;
   const empty = !opening.positions.length && Object.values(opening.cash).every((x) => !x);
   // A statement of another stretch of time has nothing to say about this year's trades as a whole.
-  if (!ledger.start || !ledger.end || Math.abs(daysBetween(ledger.end, E)) > NEAR_DAYS) return null;
-  if (!empty && Math.abs(daysBetween(S, ledger.start)) > NEAR_DAYS) return null;
+  if (!ledger.start || !ledger.end || Math.abs(daysBetween(ledger.end, E)) > NEAR_DAYS || (!empty && Math.abs(daysBetween(S, ledger.start)) > NEAR_DAYS)) {
+    warn('period', { start: ledger.start, end: ledger.end });
+    return null;
+  }
   const G = grid.length - 1;
   const worth = (side, g) => sum(Object.entries(side.cash), ([ccy, x]) => (x ? x * fx(ccy, g) : 0)) + sum(side.positions, (p) => p.value * fx(p.ccy, g));
   const open = worth(opening, 0);
   const close = worth(ledger.closing, G);
-  if (!Number.isFinite(open + close)) { warn('fx_missing', { account: true }); return null; }
+  if (!Number.isFinite(open + close)) {
+    const seen = [opening, ledger.closing].flatMap((b) => [...Object.keys(b.cash).filter((c) => b.cash[c]), ...b.positions.map((q) => q.ccy)]);
+    warn('no_rate', { ccy: [...new Set(seen)].filter((c) => !(fx(c) > 0)).sort() });
+    return null;
+  }
 
   const held = new Map([...opening.positions, ...ledger.closing.positions].map((p) => [p.key, p]));
   const lastPrice = (key) => { const i = byKey.get(key)?.at(-1); return i === undefined ? NaN : trades[i].price; };
-  const added = ledger.flows.filter((f) => f.kind === 'external').map((f) => ({ day: f.day, amount: f.amount * fx(f.ccy, table.nearest(f.day)) }));
+  // What came in or went out, at its value that day, and at `later`, its value at E when left alone.
+  const added = ledger.flows.filter((f) => f.kind === 'external')
+    .map((f) => ({ day: f.day, amount: f.amount * fx(f.ccy, table.nearest(f.day)), later: f.amount * fx(f.ccy) }));
   for (const m of ledger.moves) {
     if (m.kind !== 'external') continue;
     const t = trades[byKey.get(m.key)?.[0]];
@@ -365,10 +381,11 @@ function accountOf({ ledger, table, fx, assetOf, closing, byKey, trades, total, 
       const price = closing.get(m.key)?.price ?? lastPrice(m.key);
       amount = price >= 0 ? m.qty * price * (known.mult ?? 1) : m.value ?? 0;
     }
-    added.push({ day: m.day, amount: amount * rate });
+    const later = m.qty * a.after(m.day) * (known.mult ?? 1) * (a.mark + a.income(m.day, E));
+    added.push({ day: m.day, amount: amount * rate, later: (Number.isFinite(later) ? later : amount) * fx(ccy) });
   }
   const external = sum(added, (x) => x.amount);
-  if (!Number.isFinite(external)) { warn('fx_missing', { account: true }); return null; }
+  if (!Number.isFinite(external)) { warn('no_rate', { ccy: [...new Set(ledger.flows.filter((f) => f.kind === 'external').map((f) => f.ccy))].filter((c) => !(fx(c) > 0)).sort() }); return null; }
   const profit = close - open - external;
   const span = daysBetween(S, E);
   const capital = open + sum(added, (x) => x.amount * Math.min(Math.max(daysBetween(x.day, E) / span, 0), 1));
@@ -380,7 +397,8 @@ function accountOf({ ledger, table, fx, assetOf, closing, byKey, trades, total, 
     if (a.by === 'statement' || a.by === 'expired') return p.qty * p.mult * a.mark;
     return p.qty * p.mult * (lastPrice(p.key) >= 0 ? lastPrice(p.key) : p.price);
   };
-  const nothing = sum(opening.positions, (p) => untouched(p) * fx(p.ccy)) + sum(Object.entries(opening.cash), ([ccy, x]) => (x ? x * fx(ccy) : 0)) - open;
+  const nothing = sum(opening.positions, (p) => untouched(p) * fx(p.ccy)) + sum(Object.entries(opening.cash), ([ccy, x]) => (x ? x * fx(ccy) : 0)) - open
+    + sum(added, (x) => x.later - x.amount);
   const other = profit - nothing - total;
 
   let pct = null;
@@ -391,7 +409,7 @@ function accountOf({ ledger, table, fx, assetOf, closing, byKey, trades, total, 
       return Number.isFinite(got) ? got / capital : null;
     };
     pct = { you: profit / capital, nothing: nothing / capital, ...Object.fromEntries(INDEXES.map((name) => [name, like(name)])) };
+    if (Math.abs(other) > 0.03 * capital) warn('other_large', { share: other / capital });
   }
-  if (Math.abs(other) > 0.03 * capital) warn('other_large', { other });
   return { open, close, external, profit, nothing, other, capital, pct };
 }

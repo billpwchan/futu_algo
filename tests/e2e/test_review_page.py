@@ -113,6 +113,16 @@ def test_says_what_is_wrong_with_a_file(page, tmp_path: Path) -> None:
     assert page.locator(".hero .figure").inner_text() == TOTAL
 
 
+def test_a_gap_in_the_prices_stands_beside_the_number(page, tmp_path: Path) -> None:
+    fills = tmp_path / "fills.csv"
+    fills.write_text("date,side,symbol,quantity,price,fee,currency\n2025-02-10,buy,28123,200000,0.105,60,HKD\n"
+                     "2025-04-08,buy,NVDA,60,97,2,USD\n,buy,AAPL,10,200,1,USD\n")
+    page.set_input_files("input[type=file]", fills)
+    page.wait_for_selector(".mine")
+    said = page.locator(".hero .caveat").all_inner_texts()
+    assert len(said) == 2 and "28123" in said[0] and "read 1 of" in said[1]
+
+
 def test_the_share_image_leaves_amounts_out(page) -> None:
     make = """async (amounts) => {
       const [{ cardSVG }, { readFile }, { readTable }, { review }] = await Promise.all([

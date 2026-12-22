@@ -31,6 +31,7 @@ body.dragging { box-shadow: inset 0 0 0 3px var(--ink); min-height: 100vh; }
 .review .hero { margin: 8px 0 0; }
 .review .hero .figure { margin: 0 0 0 -5px; font-size: 104px; line-height: 1; }
 .review .hero .caption { margin: 12px 0 0; font-size: 19px; line-height: 1.5; font-weight: 500; }
+.caveat { margin: 8px 0 0; font-size: 15px; line-height: 1.55; color: var(--ink2); max-width: 44em; text-wrap: pretty; }
 .review .readout { margin: 30px 0 8px; min-height: 21px; font-size: 13px; color: var(--ink3); display: flex; flex-wrap: wrap; gap: 0 14px; }
 .review .readout b { font-family: var(--fig); font-size: 16px; line-height: 21px; color: var(--ink); }
 .review .readout .key { display: inline-flex; align-items: center; gap: 6px; }

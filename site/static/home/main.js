@@ -167,6 +167,7 @@ function hero(r) {
   return h('section', { class: 'hero' },
     h('p', { class: 'figure' }, m(r.total)),
     h('p', { class: 'caption' }, t(r.total < 0 ? 'r.cap.neg' : 'r.cap.pos', { n, y: r.year })),
+    ...caveats(r).filter(([c]) => WEIGHTY.includes(c)).map(([, x]) => h('p', { class: 'caveat' }, x)),
     readout, holder);
 }
 
@@ -294,20 +295,27 @@ function costs(r) {
   }));
 }
 
-function notes(r) {
-  const out = [];
-  if (state.sample) out.push(t('n.sample'));
+/** What the reader has to know about the numbers, as [code, sentence]; one sentence for all the stocks of a kind. */
+function caveats(r) {
   const group = new Map();
   for (const w of r.warnings) {
     if (!group.has(w.code)) group.set(w.code, []);
     group.get(w.code).push(w);
   }
-  for (const [c, list] of group) {
-    if (c === 'skipped' || t(`w.${c}`) === `w.${c}`) continue;
-    const who = list.map((w) => w.key).filter(Boolean).map((k) => nameOf(k)).slice(0, 6).join(lang === 'en' ? ', ' : '、');
-    out.push(t(`w.${c}`, { x: who, n: list[0].n ?? list.length, d: date(r.end) }));
-  }
-  if (r.counts.skipped) out.push(t('w.skipped', { n: r.counts.skipped }));
+  return [...group].map(([c, list]) => {
+    const keys = list.map((w) => w.key).filter(Boolean);
+    const some = keys.slice(0, 4).map((k) => nameOf(k, r.stocks.find((x) => x.key === k)?.name)).join(lang === 'en' ? ', ' : '、');
+    const x = keys.length > 4 ? t('w.more', { x: some, n: keys.length - 4, m: keys.length }) : some;
+    return [c, t(`w.${c}`, { x, n: list[0].n ?? list.length, d: date(r.end), c: (list[0].ccy ?? []).join(', '), p: list[0].share ? pct(list[0].share) : '' })];
+  });
+}
+/** The ones that change the big number itself, so they stand beside it. */
+const WEIGHTY = ['unpriced', 'stale', 'after_table', 'no_rate', 'skipped'];
+
+function notes(r) {
+  const out = [];
+  if (state.sample) out.push(t('n.sample'));
+  out.push(...caveats(r).filter(([c]) => !WEIGHTY.includes(c)).map(([, x]) => x));
   if (r.account && Math.abs(r.account.other) >= 1) out.push(t('n.other', { x: m(r.account.other, { sign: r.account.other < 0 }) }));
   out.push(t('n.prices'));
   return block(t('r.notes'), 'notes', h('ul', null, ...out.map((x) => h('li', null, x))));

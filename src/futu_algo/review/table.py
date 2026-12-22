@@ -31,6 +31,7 @@ SITE = "https://billpwchan.github.io/futu_algo/data/"
 STALE_AFTER = 20 * 3600.0
 NAMES_FOR = 30 * 86400.0
 NONE = -32768
+FORMAT = 1
 # The offshore yuan has no rate of its own in the table; the two differ by a few tenths of a percent.
 _SAME_RATE = {"CNH": "CNY", "RMB": "CNY"}
 
@@ -43,6 +44,8 @@ class PriceTable:
             raw = gzip.decompress(blob)
             head, _, body = raw.partition(b"\n")
             h = json.loads(head)
+            if h["v"] != FORMAT:
+                raise ReviewError("table_format")
             self.year = int(h["year"])
             self.complete = bool(h["complete"])
             self.grid = [date.fromisoformat(d) for d in h["grid"]]
@@ -171,6 +174,8 @@ class PriceTables:
             if kept is not None:
                 log.warning("prices-%s: using the cached copy (%s)", year, exc)
                 return kept
+            if "HTTP Error 404" in str(exc):
+                raise ReviewError("table_none", year=year) from exc
             raise ReviewError("table_fetch", year=year, detail=str(exc)) from exc
         self._keep(path, blob)
         return table
