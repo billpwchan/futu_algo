@@ -103,6 +103,8 @@ GitHub Pages site, so nothing is committed back to the branch.
 `site/static/review/` (ES modules without a DOM or a dependency, so Node can test them) and
 `src/futu_algo/review/`. `tests/test_review_parity.py` runs both on the example account in three
 brokers' formats and on random ledgers and compares every number in the two reports.
+`tests/test_review_truth.py` checks both against accounts simulated day by day beside a twin that
+makes no trades.
 
 - **Readers** turn a file into a ledger: trades, opening and closing holdings, cash movements,
   corporate actions. A file is recognised by its content. A row that cannot be read is counted and

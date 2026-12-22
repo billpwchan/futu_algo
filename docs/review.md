@@ -37,12 +37,14 @@ The same total, divided another way. Inside the year, a purchase and a later sal
 A statement with holdings (Futu's yearly statement, IBKR's activity statement) also gives
 returns. The account's is its profit over the average capital in it, deposits and withdrawals
 weighted by the days they were there (Modified Dietz). "Doing nothing" holds the opening shares and
-cash to the end of the year with the same deposits left in cash. The index figures put the same opening value and the same
+cash to the end of the year; a deposit stays in cash and shares moved in from another broker stay as
+they are. The index figures put the same opening value and the same
 deposits into VOO or 2800 with dividends reinvested. All four are divided by the same capital, so
 they can be compared.
 
 Interest, money-market funds, currency exchange and share offers are in the account's return but are
-not trades. The page shows them as one amount.
+not trades. The page shows them as one amount. Margin interest is in that amount too, not in the
+score of the purchases it paid for.
 
 ## Prices
 
@@ -54,12 +56,22 @@ Tencent where it has them, because Yahoo leaves out the closing auction of a hal
 
 A statement's own closing prices are used before the table's.
 
+## How it is checked
+
+- A [test](../tests/test_review_truth.py) lives through invented accounts day by day: long and short
+  positions, margin, deposits, shares moved in, options that expire, are exercised or are sold early,
+  splits and dividends, in three base currencies. It keeps a second account that makes none of the
+  trades, and the review has to find the difference between the two from the statement alone.
+- The review is written twice, in JavaScript and in Python. Both have to give the
+  [same report](../tests/test_review_parity.py), field by field.
+
 ## Limits
 
 - Prices start on 31 December 2022.
 - Options and warrants have no market price in the table. Positions closed or expired within the
   year are exact; one still open at the end is priced from the statement, or at its last trade, and
-  the page says so.
+  the page says so beside the total. An option held since the year before and sold early is compared
+  with what it was worth on its last day.
 - Stocks delisted before 2026 are missing from the table and are priced at their last trade.
 - US dividends count after 30% tax, or at the rate the statement itself shows. Hong Kong dividends
   count in full.

@@ -123,6 +123,7 @@ class _Review:
         self.table = table
         self.start, self.end = table.start, table.end
         self.warned: list[dict[str, Any]] = []
+        self.unrated: dict[str, None] = {}
         # The rates are the onshore yuan's, so that is what the amounts are in.
         self.base = "CNY" if ledger.base in ("CNH", "RMB") else ledger.base
         if table.fx(self.base, self.end) is None:
@@ -175,8 +176,8 @@ class _Review:
     def _worth(self, amount: float, ccy: str, day: date) -> float:
         rate = self._rate(ccy, day)
         if rate is None:
-            if not any(w["code"] == "no_rate" and ccy in w["ccy"] for w in self.warned):
-                self._warn("no_rate", ccy=[ccy])
+            if amount:
+                self.unrated.setdefault(ccy)
             return 0.0
         return amount * rate
 
@@ -196,6 +197,7 @@ class _Review:
         for f in self.ledger.flows:
             if f.kind in paid and (f.ccy == "USD" if f.key is None else not f.key.endswith(".HK")):
                 paid[f.kind] += self._worth(f.amount, f.ccy, self.end)
+        self.unrated.clear()  # a dividend in some other currency says nothing about the US rate
         if paid["dividend"] > 0 and paid["tax"] < 0:
             return {**WITHHOLDING, "US": min(-paid["tax"] / paid["dividend"], 0.3)}
         return WITHHOLDING
@@ -331,10 +333,11 @@ class _Review:
                 if key in found:
                     self._warn(code, key=key)
         account = self._account(total)
-        why = Counter(s.why for s in self.ledger.skipped)
+        # A cancelled order was read and is rightly not a trade; the warning is for rows that were not read.
+        why = Counter(s.why for s in self.ledger.skipped if s.why != "cancelled")
         if why.pop("forex", 0):
             self._warn("forex")
-        if why - Counter(cancelled=why["cancelled"]):
+        if why:
             self._warn("skipped", n=sum(why.values()), why=dict(why))
         options = sum(self.securities[k].option is not None for k in self.by_key)
         return Report(
@@ -507,6 +510,13 @@ class _Review:
         # What came in would have been left alone too, and gained or lost from that day on.
         nothing = math.fsum(kept) - opened + math.fsum(later for _, _, later in brought)
         other = profit - nothing - total
+
+        if self.unrated:
+            # Leaving money out would make every percentage wrong, so there is no account at all.
+            told = {c for w in self.warned if w["code"] == "no_rate" for c in w["ccy"]}
+            if new := [c for c in self.unrated if c not in told]:
+                self._warn("no_rate", ccy=new)
+            return None
 
         pct: dict[str, float | None] | None = None
         if capital > 0 and capital >= 0.01 * max(opened, closed):

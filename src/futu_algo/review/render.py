@@ -31,6 +31,8 @@ from futu_algo.verify.card import (
 PARTS = ("trips_won", "trips_lost", "kept", "sold", "fees")
 SHOWN = 3
 NAMED = 8  # stocks one warning spells out
+# These change the headline number, so they are read with it.
+ON_THE_TOTAL = ("unpriced", "stale", "after_table", "no_rate", "skipped")
 
 
 # --------------------------------------------------------------------------- numbers
@@ -199,7 +201,7 @@ class _Statement:
 
     # ------------------------------------------------------------------- warnings, detail, foot
 
-    def warnings(self) -> list[RenderableType]:
+    def warnings(self, *, on_the_total: bool) -> list[RenderableType]:
         out: list[RenderableType] = []
         stocks: dict[str, list[str]] = {}
         for w in self.r.warnings:
@@ -207,6 +209,8 @@ class _Statement:
                 stocks.setdefault(w["code"], []).append(self.label(w["key"]))
         said = set()
         for w in self.r.warnings:
+            if (w["code"] in ON_THE_TOTAL) != on_the_total:
+                continue
             kw = {k: v for k, v in w.items() if k not in ("code", "key")} | {"year": self.r.year}
             kw.setdefault("end", self.r.end)
             if "key" in w:
@@ -259,8 +263,8 @@ def render(r: Report, console: Console | None = None, *, detail: bool = False, n
     console = console or Console(highlight=False)
     width = min(console.width - 2, WIDTH)
     s = _Statement(r, width, names or {})
-    blocks = [s.read(), s.headline(), s.parts(), s.account(), s.after_selling(), s.holding(), s.extremes(), s.warnings(),
-              s.detail() if detail else [], s.foot()]
+    blocks = [s.read(), s.headline(), s.warnings(on_the_total=True), s.parts(), s.account(), s.after_selling(), s.holding(),
+              s.extremes(), s.warnings(on_the_total=False), s.detail() if detail else [], s.foot()]
     console.print()
     for i, block in enumerate(b for b in blocks if b):
         if i:

@@ -9,6 +9,7 @@ on:
       - "site/**"
       - "board/**"
       - "src/futu_algo/**"
+      - "tests/fixtures/review/**"
       - ".github/workflows/pages.yml"
   workflow_run:
     workflows: [Data, Prices]

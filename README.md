@@ -97,8 +97,9 @@ pip install -e ".[e2e]" && pytest -m e2e
 ```
 
 The review exists twice, in [JavaScript](site/static/review) for the page and in
-[Python](src/futu_algo/review) for the terminal, written separately from one specification; the tests
-hold the two to the same numbers. A reader for another broker is the most useful thing to add: see
+[Python](src/futu_algo/review) for the terminal, written separately from one specification. The tests
+hold both to the same numbers, and to invented accounts simulated day by day beside a twin that makes
+no trades. A reader for another broker is the most useful thing to add: see
 [CONTRIBUTING](CONTRIBUTING.md).
 
 Built by [Bill Chan](https://github.com/billpwchan). Apache 2.0. Figures are set in

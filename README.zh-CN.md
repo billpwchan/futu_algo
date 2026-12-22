@@ -94,7 +94,7 @@ pip install -e ".[e2e]" && pytest -m e2e
 ```
 
 复盘有两份实现：页面用的 [JavaScript](site/static/review) 和终端用的 [Python](src/futu_algo/review)，照同一份
-规格分开写，测试要求两边数字一致。最需要的贡献是再支持一家券商的文件，见 [CONTRIBUTING](CONTRIBUTING.md)。
+规格分开写。测试要求两边数字一致，也要和逐日模拟的虚构账户对得上，那些账户旁边都有一个一笔不做的对照。最需要的贡献是再支持一家券商的文件，见 [CONTRIBUTING](CONTRIBUTING.md)。
 
 作者 [Bill Chan](https://github.com/billpwchan)，Apache 2.0 许可。数字用
 [D-DIN](https://www.datto.com/fonts/d-din) 字体（SIL Open Font License）。和富途、moomoo、盈透没有关联。

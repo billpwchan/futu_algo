@@ -531,6 +531,14 @@ def test_cancelled_orders_are_not_trades():
     assert [s.why for s in led.skipped] == ["cancelled"]
 
 
+def test_the_skipped_warning_is_only_about_rows_that_were_not_read():
+    head = "side,symbol,status,quantity,price,time,total fees"
+    kept, cancelled, bad = "BUY,AAA,Filled,5,110,2025-02-03,0", "BUY,AAA,Cancelled,10,110,2025-02-03,0", "HOLD,AAA,Filled,5,110,2025-02-03,0"
+    assert review(fills(kept, cancelled, head=head), BIG).warnings == []
+    r = review(fills(kept, cancelled, bad, head=head), BIG)
+    assert r.warnings == [{"code": "skipped", "n": 1, "why": {"side": 1}}]
+
+
 def test_an_order_with_its_fills_underneath_counts_by_the_fills():
     led = fills("买入,00700,腾讯控股,全部成交,300,500,2025-03-03 10:00:00,30", ",,,,100,499,2025-03-03 10:00:01,",
                 ",,,,200,500.5,2025-03-03 10:00:02,", head="方向,代码,名称,交易状态,成交数量,成交价格,成交时间,合计费用")
@@ -694,6 +702,30 @@ def test_shares_nobody_has_a_price_for_are_carried_at_the_days_value():
     r = review(led, BIG)
     assert {"code": "move_unpriced", "key": "QQQQ"} in r.warnings
     assert r.account is not None and r.account["external"] == r.account["nothing"] == 0
+
+
+@pytest.mark.parametrize("part", ["cash", "flow", "holding"])
+def test_money_without_a_rate_leaves_the_account_out(part):
+    rows = {
+        "证券-交易流水": [deal("2025-08-01 10:00:00", "CCC", "买入", 1, 50, -50)],
+        "证券-持仓总览": [held("期末", "CCC", 1, 61.25)],
+        "证券-资金总览": [cash("期初", 10_000), cash("期末", 9_950 + 1.5 * 0.7)],
+    }
+    assert review(read(annual(rows)), BIG).account is not None
+    if part == "cash":
+        rows["证券-资金总览"].append(cash("期初", 5_000, "THB"))
+    elif part == "flow":
+        rows["证券-资金进出"] = [{"日期": "20250930", "类型": "出入金", "方向": "In", "币种": "THB", "变动金额": 200, "备注": "DEPOSIT"}]
+    else:
+        rows["证券-持仓总览"].append(held("期末", "PTT", 10, 30, market="SET", ccy="THB"))
+    r = review(read(annual(rows)), BIG)
+    assert r.account is None
+    assert r.warnings == [{"code": "no_rate", "ccy": ["THB"]}]
+    # Nothing in a currency is nothing in any other.
+    rows["证券-持仓总览"] = rows["证券-持仓总览"][:1]
+    rows["证券-资金进出"] = []
+    rows["证券-资金总览"] = [*rows["证券-资金总览"][:2], cash("期初", 0, "THB")]
+    assert review(read(annual(rows)), BIG).account is not None
 
 
 def test_an_account_on_borrowed_money_is_not_warned_about_small_change():
@@ -889,7 +921,7 @@ def test_every_code_has_words():
     why = set(re.findall(r'Skipped\([^)\n]*?"(\w+)"\)', source)) | set(re.findall(r'"(\w+)" if \w+ is None', source))
     assert len(raised) >= 15 and len(warned) >= 11 and len(why) >= 6
     wanted = [f"review.err.{x}" for x in raised] + [f"review.w.{x}" for x in warned]
-    wanted += [f"review.why.{x}" for x in why - {"forex"}]
+    wanted += [f"review.why.{x}" for x in why - {"forex", "cancelled"}]
     assert [k for k in wanted if k not in MESSAGES] == []
 
 
@@ -943,6 +975,13 @@ def test_every_warning_prints():
     text = " ".join(printed(r).split())
     assert set(codes(r)) == {"no_rate", "mismatch", "unpriced", "fees_missing", "skipped"}
     assert "No exchange rate for XYZ" in text
+    # What changes the headline number is read with it; the rest comes after the trades.
+    at = {k: text.index(x) for k, x in {
+        "head": "doing nothing.", "unpriced": "No price at the end", "rate": "No exchange rate", "skipped": "Rows that could not be read",
+        "parts": "Round trips that made money", "mismatch": "nowhere near yours", "fees": "Trades with no fee", "foot": "Doing nothing: hold"}.items()}
+    assert at["head"] < min(at["unpriced"], at["rate"], at["skipped"])
+    assert max(at["unpriced"], at["rate"], at["skipped"]) < at["parts"]
+    assert at["parts"] < min(at["mismatch"], at["fees"]) and max(at["mismatch"], at["fees"]) < at["foot"]
     assert "neither a purchase nor a sale (1)" in text
 
 
