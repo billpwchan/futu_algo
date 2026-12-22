@@ -211,7 +211,7 @@ class _Statement:
         for w in self.r.warnings:
             if (w["code"] in ON_THE_TOTAL) != on_the_total:
                 continue
-            kw = {k: v for k, v in w.items() if k not in ("code", "key")} | {"year": self.r.year}
+            kw: dict[str, Any] = {k: v for k, v in w.items() if k not in ("code", "key")} | {"year": self.r.year}
             kw.setdefault("end", self.r.end)
             if "key" in w:
                 # One warning a stock in the report, one sentence for all of them here.
