@@ -117,9 +117,49 @@ test('a ticker that now means another company is not marked by the table', () =>
   const r = review(ledger([trade('2025-02-03', 'ABC', 1, 10, 5), trade('2025-08-01', 'ABC', -1, 10, 7)], { base: 'USD' }), t);
   near(assert, r.total, 20);
   assert.deepEqual(r.warnings, [{ code: 'mismatch', key: 'ABC' }]);
-  // One wild price among sane ones is a wild price, not another company.
+  // One wild price among sane ones is a slip in the file. It is left out, and named.
   const sane = review(ledger([trade('2025-02-03', 'ABC', 1, 1, 5), trade('2025-08-01', 'ABC', -1, 1, 310)], { base: 'USD' }), t);
-  assert.deepEqual(codes(sane), []);
+  assert.deepEqual(codes(sane), ['price_left']);
+  assert.equal(sane.counts.trades, 1);
+  near(assert, sane.warnings[0].near, 300, 0.1);
+  // One that is merely far from those weeks still counts.
+  const wide = review(ledger([trade('2025-02-03', 'ABC', 1, 1, 1000), trade('2025-08-01', 'ABC', -1, 1, 310)], { base: 'USD' }), t);
+  assert.deepEqual(codes(wide), ['price_odd']);
+  assert.equal(wide.counts.trades, 2);
+});
+
+test('a trade dated on the wrong side of a split goes to the side its price fits', () => {
+  const t = table({ grid: ['2024-12-31', '2025-11-14', '2025-11-21', E], closes: { NFLX: [900, 1112, 110, 100] }, splits: { NFLX: [['2025-11-17', 10]] } });
+  const early = trade('2025-02-03', 'NFLX', 1, 1, 900, { fee: 0 });
+  const r = review(ledger([early, trade('2025-11-17', 'NFLX', 1, 10, 1110, { fee: 0 })], { base: 'USD' }), t);
+  assert.deepEqual(codes(r), []);
+  near(assert, r.total, (1000 - 900) + 10 * (1000 - 1110));
+});
+
+test('shares of another company handed out count at their value, untaxed', () => {
+  const t = table({ grid, closes: { GE: [100, 80, 80, 80, 80] }, dividends: { GE: [['2025-02-10', 1]] }, spins: { GE: [['2025-02-12', 20]] } });
+  const r = review(ledger([trade('2025-02-03', 'GE', 1, 10, 100, { fee: 0 })], { base: 'USD' }), t);
+  near(assert, r.total, 10 * (80 + 0.7 + 20 - 100), 0.01);
+  assert.deepEqual(codes(r), ['spin']);
+  assert.deepEqual(codes(review(ledger([trade('2025-08-01', 'GE', 1, 10, 80, { fee: 0 })], { base: 'USD' }), t)), []);
+});
+
+test('fills alone cannot tell a written option from one held, so it says which it took', () => {
+  const t = table({ grid, closes: { NVDA: [130, 110, 150, 180, 190] } });
+  const sale = trade('2025-02-03', 'NVDA 250627 C 120', -1, 1, 19, { option: call('NVDA', '2025-06-27', 120), mult: 100, fee: 0 });
+  const r = review(ledger([sale], { base: 'USD' }), t);
+  assert.deepEqual(codes(r), ['sold_option']);
+  near(assert, r.total, 1900);
+});
+
+test('a warrant pays no stamp duty when the fee is a guess', () => {
+  const r = review(ledger([trade('2025-02-03', '28123.HK', 1, 100000, 1, { fee: null })]), table({ grid, closes: { AAPL: flat(1) } }));
+  assert.equal(r.costs.hk.stamp, 0);
+});
+
+test('trades later than the prices are not an empty year', () => {
+  const t = table({ grid: ['2024-12-31', '2025-06-27'], closes: { AAPL: [1, 1] }, complete: false });
+  assert.throws(() => review(ledger([trade('2025-07-03', 'AAPL', 1, 1, 1)]), t), { code: 'after' });
 });
 
 test('trading only on the day of a split is no mismatch', () => {

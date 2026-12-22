@@ -135,10 +135,12 @@ add({
     '帳戶收益裡還有 {x} 來自利息、基金、兌換和新股，不算在買賣裡。',
   ],
   'n.prices': [
-    'Prices: Yahoo, and Tencent for Hong Kong year ends. US dividends are counted after 30% tax.',
-    '价格来自 Yahoo，港股年底收盘价来自腾讯。美股股息按扣 30% 税计算。',
-    '價格來自 Yahoo，港股年底收市價來自騰訊。美股股息按扣 30% 稅計算。',
+    'Prices: Yahoo, with Tencent for the year ends of the most traded Hong Kong stocks.',
+    '价格来自 Yahoo，成交活跃的港股年底收盘价来自腾讯。',
+    '價格來自 Yahoo，成交活躍的港股年底收市價來自騰訊。',
   ],
+  'n.tax30': ['US dividends are counted after 30% tax.', '美股股息按扣 30% 税计算。', '美股股息按扣 30% 稅計算。'],
+  'n.tax': ['US dividends are counted after the tax the statement shows.', '美股股息按账单里实际扣的税计算。', '美股股息按結單裡實際扣的稅計算。'],
   'w.fees_missing': ['The file has no fees, so Futu\'s fixed plan is used.', '文件里没有费用，按富途固定套餐估算。', '檔案裡沒有費用，按富途固定套餐估算。'],
   'w.unpriced': ['No price for {x}; the last trade price is used.', '{x} 没有价格，用最后一次成交价。', '{x} 沒有價格，用最後一次成交價。'],
   'w.mismatch': ['The prices of {x} do not match the market, so the file\'s own prices are used.', '{x} 的成交价和行情对不上，改用文件里的价格。', '{x} 的成交價和行情對不上，改用檔案裡的價格。'],
@@ -156,6 +158,29 @@ add({
     '账单不是全年的，所以没有收益率可比。',
     '結單不是全年的，所以沒有收益率可比。',
   ],
+  'w.dates': ['Dates such as {x} are read as month first.', '像 {x} 这样的日期按「月/日/年」读。', '像 {x} 這樣的日期按「月/日/年」讀。'],
+  'w.price_left': [
+    'Left out, because the price is nowhere near the market: {x}.',
+    '成交价和行情差得太远，没有算进来：{x}。',
+    '成交價和行情差得太遠，沒有算進來：{x}。',
+  ],
+  'w.price_odd': [
+    'Counted, though the price is far from the market of those weeks: {x}.',
+    '成交价离那几周的行情很远，仍然算了进来：{x}。',
+    '成交價離那幾週的行情很遠，仍然算了進來：{x}。',
+  ],
+  'w.price_at': ['{s} on {d} at {p}, market near {m}', '{s} {d} {p}，行情约 {m}', '{s} {d} {p}，行情約 {m}'],
+  'w.spin': [
+    '{x} handed out shares of another company. They are counted at their value on that day, not at the end.',
+    '{x} 派发过另一家公司的股票，按派发那天的价值算，没有算之后的涨跌。',
+    '{x} 派發過另一家公司的股票，按派發那天的價值算，沒有算之後的漲跌。',
+  ],
+  'w.sold_option': [
+    'The file only has the sale of {x}, which was worth something at expiry. It is counted as an option you wrote.',
+    '文件里 {x} 只有卖出，到期时还有价值，这里按自己开仓卖出的算。',
+    '檔案裡 {x} 只有賣出，到期時還有價值，這裡按自己開倉賣出的算。',
+  ],
+  'w.repeats': ['Rows that repeat another one exactly, and are counted: {n}.', '有 {n} 行和别的行完全一样，都算了进来。', '有 {n} 行和別的行完全一樣，都算了進來。'],
   'w.forex': ['Currency conversions are not counted.', '换汇没有算进来。', '換匯沒有算進來。'],
   'w.other_large': [
     'Interest, funds, IPO shares and the like changed the account by {p} beside its trades.',
@@ -172,6 +197,11 @@ add({
   'e.empty': ['There are no trades in this file. Check the dates chosen when exporting it.', '这个文件里没有买卖。看看导出时选的日期。', '這個檔案裡沒有買賣。看看匯出時選的日期。'],
   'e.type': ['This file cannot be read. Export it as .xlsx or .csv.', '读不了这个文件。请导出成 .xlsx 或 .csv。', '讀不了這個檔案。請匯出成 .xlsx 或 .csv。'],
   'e.years': ['The trades are from {y}; prices go back to {first}.', '这些买卖是 {y} 年的，价格表从 {first} 年开始。', '這些買賣是 {y} 年的，價格表從 {first} 年開始。'],
+  'e.after': [
+    'These trades are later than the latest prices, which are from {d}. Try again after the next close.',
+    '价格更新到{d}，这些买卖在那之后。等下一次收盘后再试。',
+    '價格更新到{d}，這些買賣在那之後。等下一次收市後再試。',
+  ],
   'e.prices': ['The price table could not be loaded. Check the connection and try again.', '价格表没有下载成功。检查网络后再试一次。', '價格表沒有下載成功。檢查網絡後再試一次。'],
 
   'x.futu': ['Futu, moomoo', '富途、moomoo', '富途、moomoo'],
@@ -212,5 +242,6 @@ add({
   'card.best': ['Best trade: {s}, {x} since', '最好的一笔：{s}，之后 {x}', '最好的一筆：{s}，之後 {x}'],
   'card.partial': ['{n} holdings have no current price and count at their last trade', '有 {n} 只没有行情，按最后一次成交价算', '有 {n} 隻沒有行情，按最後一次成交價算'],
   'card.partial1': ['One holding has no current price and counts at its last trade', '有 1 只没有行情，按最后一次成交价算', '有 1 隻沒有行情，按最後一次成交價算'],
+  'card.left': ['Some rows of the file are not counted', '文件里有些行没有算进来', '檔案裡有些行沒有算進來'],
   'card.file': ['my-{y}-against-doing-nothing', '我的{y}和什么都不动比', '我的{y}和什麼都不動比'],
 });

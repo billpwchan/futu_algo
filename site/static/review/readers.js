@@ -2,7 +2,7 @@
 // any table of fills. The kind is told by what is inside, never by the file's name. Names, account
 // numbers and the remarks on transfers, which can hold both, stay out of the ledger.
 
-import { isFund, statutory } from '../hkfees.js';
+import { isFund, isWarrant, statutory } from '../hkfees.js';
 import { fromSerial, magic, ReadError, readXlsx } from './xlsx.js';
 
 export { ReadError };
@@ -47,7 +47,7 @@ export function when(s, dayFirst = false) {
   } else if ((m = t.match(/([a-z]{3,9})\.? (\d{1,2}),? (\d{4})/i))) day = ymd(m[3], monthOf(m[1]), m[2]);
   else if ((m = t.match(/(\d{1,2})[ -]?([a-z]{3})[a-z]*[ ,-]*(\d{4}|\d{2})(?!\d)/i))) day = ymd(m[3], monthOf(m[2]), m[1]);
   if (!day) return null;
-  return { day, time: clock(t) };
+  return { day, time: clock(t), zoned: /\b(?:[ECP][SD]?T|HKT|UTC|GMT)\b|美东|美東|香港|[+-]\d{2}:\d{2}$/.test(t) };
 }
 
 function clock(t) {
@@ -171,12 +171,19 @@ export function instrument(raw, { market = '', ccy = '', name = '', place = venu
   return { key: `${code}.${ccy || 'X'}`, market: null, code, name: said, option: null };
 }
 
-const nativeCurrency = (k) => (k.market === 'HK' ? 'HKD' : k.market === 'US' ? 'USD' : '');
+/** What a listing trades in when the file does not say: HKEX gives its yuan and US dollar counters their own codes. */
+function nativeCurrency(k) {
+  if (k.market !== 'HK') return k.market === 'US' ? 'USD' : '';
+  const n = Number(k.code);
+  return n >= 80000 && n <= 89999 ? currency('CNH') : (n >= 9000 && n <= 9199) || (n >= 9800 && n <= 9849) ? 'USD' : 'HKD';
+}
 
 /** Shares a contract stands for: the file's own number, or what its amount says. */
 function multiple(k, value, qty, price, given) {
   if (!k.option) return 1;
   if (given > 0) return given;
+  // Hong Kong contracts come in every size.
+  if (!(value > 0) && k.market === 'HK') return NaN;
   const m = value / (qty * price);
   const n = Math.round(m);
   if (n >= 1 && Math.abs(m - n) <= 0.01 * n) return n;
@@ -189,7 +196,7 @@ function trade(k, at, side, { qty, price, value, mult, fee, ccy }) {
   const gross = value > 0 ? value : qty * price * m;
   return {
     day: at.day, time: at.time, key: k.key, market: k.market, code: k.code, name: k.name, option: k.option,
-    side, qty, price: price >= 0 ? price : gross / (qty * m), mult: m, value: gross, fee, ccy,
+    side, qty, price: price >= 0 ? price : gross / (qty * m), mult: m, value: gross, fee, ccy, zoned: at.zoned,
   };
 }
 
@@ -216,7 +223,27 @@ function inOrder(trades) {
   return list.sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0));
 }
 
+/**
+ * US trades listed on a Hong Kong clock fall after midnight in the second half of the session, a day
+ * late for a dividend, a split or the year. When more of them are at Hong Kong's hours for New York
+ * than at New York's own, they all go back twelve hours.
+ */
+function onUsClock(ledger) {
+  if (ledger.source === 'ibkr') return;
+  const us = ledger.trades.filter((t) => t.market === 'US' && t.time && !t.zoned);
+  const there = us.filter((t) => t.time >= '09:30' && t.time < '16:00').length;
+  const here = us.filter((t) => t.time >= '21:30' || t.time < '05:00').length;
+  if (here <= there) return;
+  for (const t of us) {
+    const h = Number(t.time.slice(0, 2));
+    if (h < 12) t.day = new Date(Date.parse(`${t.day}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+    t.time = `${pad((h + 12) % 24)}${t.time.slice(2)}`;
+  }
+}
+
 function finish(ledger) {
+  onUsClock(ledger);
+  for (const t of ledger.trades) delete t.zoned;
   const trades = inOrder(ledger.trades);
   // One contract has one size: where rounding makes a row disagree, the usual one stands.
   const sizes = new Map();
@@ -592,7 +619,7 @@ const COLUMNS = {
   currency: ['币种', '货币', '交易币种', '结算币种', 'currency', 'ccy', 'currencyprimary'],
   market: ['市场', '交易所/市场', '交易所', '交易市场', 'market', 'markets', 'exchange', 'listingexchange'],
   mult: ['乘数', '合约乘数', 'multiplier', 'mult'],
-  total: ['合计费用', '费用合计', '总费用', '合计手续费', '总手续费', '费用总计', 'totalfees', 'totalfee', 'feetotal', 'feescomm', 'commfee', 'commissionsfees', 'commissionfees'],
+  total: ['合计费用', '费用合计', '总费用', '费用', '交易费用', '手续费', '合计手续费', '总手续费', '费用总计', 'totalfees', 'totalfee', 'feetotal', 'feescomm', 'commfee', 'commissionsfees', 'commissionfees'],
   sum: ['total', '合计', '总计'],
   commission: ['佣金', 'commission', 'commissions', 'comm', 'ibcommission'],
   platform: ['平台使用费', '平台费', 'platformfee', 'platformfees'],
@@ -694,17 +721,22 @@ function guessSeparator(text) {
   return counts[0][0];
 }
 
-const DEAD = /撤|失败|废单|拒绝|未成交|已过期|等待|待成交|待报|cancel|reject|fail|expire|pending|working|submitted|queued/i;
+const DEAD = /撤|失败|废单|拒绝|未成交|已过期|等待|待成交|待报|失效|删除|提交|cancel|reject|fail|expire|pending|working|submitted|queued|deleted|inactive|withdrawn|not filled|^open$/i;
 const PARTLY = /部分|部成|partial/i;
+const DONE = /^(?:(?:全部|完全)?已?成交|(?:fully )?filled|executed|completed?|done|traded)$/i;
+const TOTALS = /^(?:(?:grand|sub)[ -]?total|total|合计|总计|小计)\s*(?:[:：]|$)/i;
+const SLASHED = /^(\d{1,2})[/.-](\d{1,2})[/.-](?:\d{4}|\d{2})(?!\d)/;
 
-/** Whether slashed dates put the day first: one above 12 anywhere in the file settles it. */
+/** Whether slashed dates put the day first: one above 12 anywhere in the file settles it. Without one, `unsure` is the first that could be two days. */
 function dayFirst(cells) {
+  let unsure = null;
   for (const c of cells) {
-    const m = plain(c).match(/^(\d{1,2})[/.-](\d{1,2})[/.-](?:\d{4}|\d{2})(?!\d)/);
-    if (m && +m[1] > 12) return true;
-    if (m && +m[2] > 12) return false;
+    const m = plain(c).match(SLASHED);
+    if (m && +m[1] > 12) return { flip: true, unsure: null };
+    if (m && +m[2] > 12) return { flip: false, unsure: null };
+    if (m && m[1] !== m[2] && +m[1] !== +m[2]) unsure ??= m[0];
   }
-  return false;
+  return { flip: false, unsure };
 }
 
 const near = (a, b, by = 1e-6) => Math.abs(a - b) <= by * Math.max(Math.abs(a), Math.abs(b));
@@ -720,19 +752,29 @@ function readTableOfFills(rows, where) {
   const out = {
     source: 'fills', base: '', start: null, end: null, trades: [], opening: null, closing: null, flows: [], moves: [], skipped: [],
   };
+  out.repeats = 0;
+  const seen = new Set();
   const cell = (r, k) => (k in at ? String(r.cells[at[k]] ?? '').trim() : '');
   const num = (r, k) => number(cell(r, k));
 
-  const groups = [];
-  rows.slice(hi + 1).forEach((cells, i) => {
-    if (!cells.some((c) => String(c).trim())) return;
-    const r = { cells, row: hi + i + 2 };
-    if (cell(r, 'code') || cell(r, 'side') || !groups.length) groups.push({ order: r, fills: [] });
-    else groups.at(-1).fills.push(r);
-  });
-  const flip = dayFirst(rows.slice(hi + 1).map((r) => r[at.time ?? at.date ?? at.ordered] ?? '').concat(rows.slice(hi + 1).map((r) => r[at.date] ?? '')));
+  const below = rows.slice(hi + 1);
+  const { flip, unsure } = dayFirst(below.map((r) => r[at.time ?? at.date ?? at.ordered] ?? '').concat(below.map((r) => r[at.date] ?? '')));
+  if (unsure) out.dates = { read: 'mdy', example: unsure };
   const moment = (r) => when(cell(r, 'time'), flip)
     ?? (cell(r, 'date') ? when(`${cell(r, 'date')} ${cell(r, 'time')}`, flip) : null) ?? when(cell(r, 'ordered'), flip);
+
+  const groups = [];
+  below.forEach((cells, i) => {
+    const said = cells.map((c) => plain(c)).filter(Boolean);
+    if (!said.length) return;
+    const r = { cells, row: hi + i + 2 };
+    const own = cell(r, 'code') || cell(r, 'side');
+    if (own ? TOTALS.test(plain(cell(r, 'code'))) || TOTALS.test(said[0]) : said.some((c) => TOTALS.test(c))) return;
+    if (own) groups.push({ order: r, fills: [] });
+    // Without a stock and side it is one more fill of the order above, when it has all a fill needs.
+    else if (groups.length && moment(r) && num(r, 'price') > 0 && Math.abs(num(r, 'qty')) > 0) groups.at(-1).fills.push(r);
+    else if (said.length > 1) out.skipped.push({ where, row: r.row, why: 'row' });
+  });
 
   // "Type" may name the side, or only the kind of order or account; then the sign has to do.
   const sided = 'side' in at && groups.some((g) => sideOf(cell(g.order, 'side')));
@@ -754,15 +796,15 @@ function readTableOfFills(rows, where) {
     const signed = num(o, 'qty');
     const side = sided ? sideOf(cell(o, 'side')) : minus ? Math.sign(signed) || 0 : 0;
     if (!side) { skip(dead ? 'cancelled' : 'side'); return; }
-    if (dead && !at.fills) { skip('cancelled'); return; }
-
     const [all, average] = cell(o, 'summary').split('@').map(number);
+    // Nothing but the status says whether this one was filled.
+    if (status && !at.fills && !g.fills.length && !(all > 0) && !DONE.test(plain(status))) { skip(dead ? 'cancelled' : 'status'); return; }
     let list = g.fills;
     if (list.length) {
       const own = Math.abs(num(o, 'qty'));
-      const below = list.reduce((a, r) => a + (Math.abs(num(r, 'qty')) || 0), 0);
+      const beneath = list.reduce((a, r) => a + (Math.abs(num(r, 'qty')) || 0), 0);
       // The order's own row is one more fill unless it adds up the ones below it.
-      const extra = all > 0 ? near(own + below, all) : !near(own, below);
+      const extra = all > 0 ? near(own + beneath, all) : !near(own, beneath);
       if (own > 0 && extra) list = [o, ...list];
     } else list = [o];
     const parts = list.map((r) => {
@@ -773,6 +815,11 @@ function readTableOfFills(rows, where) {
       return { r, qty, price, value, at: moment(r) ?? moment(o) };
     }).filter((p) => p.qty > 0 && p.value !== 0 && (p.price > 0 || p.value > 0) && p.at);
     if (!parts.length) { skip(dead ? 'cancelled' : moment(o) ? 'number' : 'date'); return; }
+    if (parts.some((p) => Number.isNaN(multiple(k, p.value, p.qty, p.price, num(p.r, 'mult'))))) { skip('multiplier'); return; }
+    for (const p of parts) {
+      const line = p.r.cells.join('\u0000');
+      if (seen.has(line)) out.repeats += 1; else seen.add(line);
+    }
 
     const made = parts.map((p) => trade(k, p.at, side, { ...p, mult: num(p.r, 'mult'), fee: null, ccy }));
     const worth = made.reduce((a, t) => a + t.value, 0);
@@ -792,7 +839,7 @@ function readTableOfFills(rows, where) {
       const other = others.reduce((a, x) => a + x, 0);
       if (ITEMS.some((name) => lines[name] !== null) && t.market === 'HK' && !t.option) {
         // A line the export leaves out was still charged. Futu has one levy column for both levies.
-        const law = statutory(t.value, t.day, { fund: isFund(t.code) });
+        const law = statutory(t.value, t.day, { fund: isFund(t.code), warrant: isWarrant(t.code) });
         const line = (name, by) => (name in at ? lines[name] ?? 0 : by);
         t.items = {
           stamp: line('stamp', law.stamp),

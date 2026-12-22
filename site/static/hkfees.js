@@ -35,10 +35,16 @@ export function isFund(code) {
     || (n >= 82800 && n <= 82849) || (n >= 83000 && n <= 83199);
 }
 
+/** Warrants, CBBCs and inline warrants, by HKEX's code ranges. */
+export function isWarrant(code) {
+  const n = Number(code);
+  return n >= 10000 && n <= 79999;
+}
+
 /** The statutory lines of one fill: stamp duty, exchange (trading fee and levies), settlement. */
-export function statutory(value, day, { fund = false } = {}) {
+export function statutory(value, day, { fund = false, warrant = false } = {}) {
   const r = rates(day);
-  const exempt = fund && day >= ETF_EXEMPT_FROM;
+  const exempt = warrant || (fund && day >= ETF_EXEMPT_FROM);
   const stamp = exempt ? 0 : Math.ceil(value * r.stamp - 1e-9);
   const exchange = cents(value * r.trading) + r.tariff;
   const sfc = cents(value * r.sfc);

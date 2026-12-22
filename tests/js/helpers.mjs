@@ -21,10 +21,10 @@ export function random(seed) {
 }
 
 /** The bytes of a table: `closes` maps a symbol to its close on each grid day as traded, null before the first. */
-export function tableBytes({ year = 2025, grid, closes, splits = {}, dividends = {}, fx = {}, index = {}, complete = true }) {
+export function tableBytes({ year = 2025, grid, closes, splits = {}, dividends = {}, spins = {}, fx = {}, index = {}, complete = true }) {
   const names = Object.keys(closes);
   const head = {
-    v: 1, year, built: '2026-01-02', scale: 2000, grid, complete, symbols: names.join(' '), splits, dividends, stale: {},
+    v: 1, year, built: '2026-01-02', scale: 2000, grid, complete, symbols: names.join(' '), splits, dividends, spins, stale: {},
     fx: Object.fromEntries(Object.entries({ HKD: 7.8, CNY: 7.2, ...fx }).map(([c, x]) => [c, Array.isArray(x) ? x : grid.map(() => x)])),
     index: Object.fromEntries(Object.entries({ VOO: grid.map(() => 1), '02800.HK': grid.map(() => 1), ...index }).map(([k, level]) => [k, { days: grid, level }])),
   };

@@ -2,7 +2,7 @@
 // the shares became, less what they changed hands for, less the fee. The scores add up to the account
 // as it is minus the same account without any of the trades.
 
-import { broker, FUTU, isFund, statutory } from '../hkfees.js';
+import { broker, FUTU, isFund, isWarrant, statutory } from '../hkfees.js';
 import { usFees } from '../usfees.js';
 import { dayNumber } from './table.js';
 import { ReadError } from './xlsx.js';
@@ -10,12 +10,14 @@ import { ReadError } from './xlsx.js';
 // What a holder abroad loses of a dividend before it arrives.
 const WITHHOLDING = { US: 0.3, HK: 0 };
 const INDEXES = ['VOO', '02800.HK'];
-// Prices this many times apart are not the same security's.
-const APART = 2.5;
+// A price this far outside the closes around its day is not that stock's price that day; this much further, it cannot be meant.
+const OFF = 1.5;
+const FAR = 5;
 const NEAR_DAYS = 4;
 
 const sum = (list, f) => list.reduce((a, x) => a + f(x), 0);
 const daysBetween = (a, b) => dayNumber(b) - dayNumber(a);
+const addDays = (day, n) => new Date((dayNumber(day) + n) * 864e5).toISOString().slice(0, 10);
 
 /** The years a ledger has trades in, oldest first; a statement without any still has its own. */
 export function years(ledger) {
@@ -54,7 +56,7 @@ function charges(trades) {
       return { fee: priced ? usFees(t.side, o.qty, o.value, t.day).total * share : t.fee ?? 0, hk: null, guessed };
     }
     if (t.items) return { fee: t.fee, hk: t.items, guessed };
-    const law = statutory(t.value, t.day, { fund: isFund(t.code) });
+    const law = statutory(t.value, t.day, { fund: isFund(t.code), warrant: isWarrant(t.code) });
     const exchange = law.exchange + law.levies + law.settlement;
     const plan = broker(o.value, FUTU);
     const fee = t.fee ?? law.stamp + exchange + (plan.commission + plan.platform) * share;
@@ -69,7 +71,8 @@ class Asset {
     this.splits = known ? table.splits(known) : [];
     this.last = known ? table.last(known) : NaN;
     this.closes = known ? table.closes(known).map((c, g) => c / this.after(table.grid[g])) : null;
-    this.dividends = (known ? table.dividends(known) : []).map(([day, a]) => [day, (a / this.after(day)) * keep]);
+    const paid = (list, share) => list.map(([day, a]) => [day, (a / this.after(day)) * share]);
+    this.dividends = known ? [...paid(table.dividends(known), keep), ...paid(table.spins(known), 1)] : [];
   }
 
   /** Shares at the end of the year for one share held on `day`; on a split's own day it has happened. */
@@ -80,6 +83,24 @@ class Asset {
   /** Dividends of a share held from the close of `from` to the close of `to`. */
   income(from, to) {
     return this.dividends.reduce((a, [d, x]) => (d > from && d <= to ? a + x : a), 0);
+  }
+
+  /**
+   * How a trade's price sits among the closes around its day: shares at the end of the year for one of
+   * its shares, and whether the price is off or far off. A trade dated a day late or early can fall on
+   * the wrong side of a split, so the side its price fits is the one that counts.
+   */
+  judge(price, day) {
+    const g = this.table.nearest(day, (i) => this.closes[i] > 0);
+    const some = [g - 1, g, g + 1].map((i) => this.closes[i]).filter((c) => c > 0);
+    const close = this.closes[g];
+    if (!(price > 0) || !(close > 0)) return { factor: this.after(day), off: false, far: false, near: close };
+    let factor = this.after(day);
+    const apart = (f) => Math.abs(Math.log(price / f / close));
+    for (const other of [this.after(addDays(day, -1)), this.after(addDays(day, 1))]) if (apart(other) < apart(factor) - 1e-9) factor = other;
+    const own = price / factor;
+    const beyond = (by) => own > by * Math.max(...some) || own < Math.min(...some) / by;
+    return { factor, off: beyond(OFF), far: beyond(FAR), near: close * factor };
   }
 
   /** The close nearest to a day, in the shares of the end of the year; NaN without one. */
@@ -103,7 +124,7 @@ export function review(ledger, table, { year = table.year } = {}) {
   if (!(table.rate(base, G) > 0)) { warn('no_rate', { ccy: [base] }); base = 'USD'; }
   const fx = (ccy, g = G) => table.rate(base, g) / table.rate(ccy, g);
 
-  const trades = [];
+  const inside = [];
   let late = 0;
   const noRate = new Map();
   for (const t of ledger.trades) {
@@ -111,10 +132,33 @@ export function review(ledger, table, { year = table.year } = {}) {
     // Next year's trades have a table of their own; only this year's can come too early for this one.
     if (t.day > E) { if (Number(t.day.slice(0, 4)) === table.year) late += 1; continue; }
     if (!(fx(t.ccy) > 0)) { noRate.set(t.ccy, (noRate.get(t.ccy) ?? 0) + 1); continue; }
-    trades.push(t);
+    inside.push(t);
   }
+  if (!inside.length && late) throw new ReadError('after', { d: E });
   if (late) warn('after_table', { n: late });
   if (noRate.size) warn('no_rate', { ccy: [...noRate.keys()].sort(), n: [...noRate.values()].reduce((a, x) => a + x, 0) });
+
+  if (ledger.dates) warn('dates', ledger.dates);
+
+  // ---------------------------------------------------------------- is it this stock, at that price
+
+  const verdicts = new Map();
+  const odd = new Set();
+  for (const t of inside) {
+    if (!t.market || t.option || !table.has(t.key)) continue;
+    if (!verdicts.has(t.key)) verdicts.set(t.key, { asset: new Asset(table, t.key, 1), of: new Map() });
+    const v = verdicts.get(t.key);
+    v.of.set(t, v.asset.judge(t.price, t.day));
+  }
+  // A ticker can pass to another company; then none of the prices fit and the table is not used for it.
+  for (const [key, v] of verdicts) if ([...v.of.values()].every((x) => x.off)) odd.add(key);
+  const verdict = (t) => (odd.has(t.key) ? undefined : verdicts.get(t.key)?.of.get(t));
+  const said = (t, code) => { const x = verdict(t); warn(code, { key: t.key, day: t.day, price: t.price, near: x.near }); };
+  const trades = inside.filter((t) => !verdict(t)?.far);
+  for (const t of inside) if (verdict(t)?.far) said(t, 'price_left');
+  for (const t of trades) if (verdict(t)?.off) said(t, 'price_odd');
+  /** Shares at the end of the year for one share of a trade. */
+  const grown = (t) => verdict(t)?.factor ?? 1;
 
   const fees = charges(trades);
   const guesses = fees.filter((f) => f.guessed).length;
@@ -147,7 +191,6 @@ export function review(ledger, table, { year = table.year } = {}) {
   };
 
   const assets = new Map();
-  const odd = new Set();
   /** The asset behind a key, with `mark` its price at E and `by` where that price came from. */
   const assetOf = (key, { market, option }) => {
     const seen = assets.get(key);
@@ -155,16 +198,8 @@ export function review(ledger, table, { year = table.year } = {}) {
     const mine = (byKey.get(key) ?? []).map((i) => trades[i]);
     const listed = market && !option && table.has(key) ? key : null;
     let a = new Asset(table, listed, 1 - (keep[market] ?? 0));
-    if (listed) {
-      // A ticker can pass to another company. Both prices are taken in the same shares, so a split
-      // between the trade and the nearest close does not look like one.
-      const seenAt = mine.length ? mine.map((t) => [t.price, t.day]) : opening.has(key) ? [[opening.get(key).price, S]] : [];
-      const off = seenAt.map(([p, day]) => (p / a.after(day)) / a.around(day)).filter((r) => r > 0);
-      if (off.length && off.every((r) => r > APART || r < 1 / APART)) {
-        odd.add(key);
-        a = new Asset(table, null, 1);
-      }
-    }
+    if (listed && !mine.length && opening.has(key) && a.judge(opening.get(key).price, S).off) odd.add(key);
+    if (listed && odd.has(key)) a = new Asset(table, null, 1);
     const held = closing.get(key);
     const final = mine.at(-1);
     if (held && Number.isFinite(held.price)) [a.mark, a.by] = [held.price, 'statement'];
@@ -172,7 +207,7 @@ export function review(ledger, table, { year = table.year } = {}) {
     // unless the file shows how it ended: an exercise is already a stock trade at the strike.
     else if (option && option.expiry <= E) [a.mark, a.by] = [opening.has(key) && !settled(key, option) ? intrinsic(option, market) : 0, 'expired'];
     else if (a.last > 0) [a.mark, a.by] = [a.last, 'table'];
-    else [a.mark, a.by] = [final ? final.price / a.after(final.day) : NaN, 'last'];
+    else [a.mark, a.by] = [final ? final.price / grown(final) : NaN, 'last'];
     assets.set(key, a);
     return a;
   };
@@ -182,18 +217,26 @@ export function review(ledger, table, { year = table.year } = {}) {
   const items = trades.map((t, i) => {
     const a = assetOf(t.key, t);
     const rate = fx(t.ccy);
-    const qty = t.qty * a.after(t.day);
+    const qty = t.qty * grown(t);
     const got = a.mark + a.income(t.day, E);
     const gross = t.side * (qty * t.mult * got - t.value) * rate;
     const fee = fees[i].fee * rate;
     const price = t.value / (qty * t.mult);
-    return { t, i, a, rate, qty, price, got, gross, fee, score: gross - fee, value: t.value * rate };
+    return { t, i, a, rate, factor: grown(t), qty, price, got, gross, fee, score: gross - fee, value: t.value * rate };
   });
   const open = [...byKey].filter(([, list]) => Math.abs(sum(list, (i) => items[i].t.side * items[i].qty)) > 1e-9 * sum(list, (i) => items[i].qty)).map(([key]) => key);
   for (const key of byKey.keys()) if (odd.has(key)) warn('mismatch', { key });
   for (const key of open) if (assets.get(key).by === 'last') warn('unpriced', { key });
   // Still held at a price the market has not confirmed for a while: halted or delisted.
   for (const key of open) if (assets.get(key).by === 'table' && table.head.stale?.[key]) warn('stale', { key });
+  // The other company's shares are counted at what they were worth that day, not at the end.
+  for (const [key, list] of byKey) if (!odd.has(key) && verdicts.has(key) && table.spins(key).some(([day]) => day <= E && list.some((i) => trades[i].day < day))) warn('spin', { key });
+  // Fills alone cannot tell a written option from one held since last year. Written, it cost nothing in
+  // the end; held, it would have settled for something.
+  for (const key of open) {
+    const { t } = items[byKey.get(key)[0]];
+    if (!ledger.opening && t.option && t.side < 0 && assets.get(key).by === 'expired' && !settled(key, t.option) && intrinsic(t.option, t.market) > 0) warn('sold_option', { key });
+  }
   const total = sum(items, (x) => x.score);
   const turnover = sum(items, (x) => x.value);
   const paid = sum(items, (x) => x.fee);
@@ -243,6 +286,7 @@ export function review(ledger, table, { year = table.year } = {}) {
   delete why.forex;
   delete why.cancelled;
   if (Object.keys(why).length) warn('skipped', { n: sum(Object.values(why), (n) => n), why });
+  if (ledger.repeats) warn('repeats', { n: ledger.repeats });
 
   return {
     year: table.year, start: S, end: E, complete: table.complete, source: ledger.source, base,
@@ -317,7 +361,7 @@ function curveOf(table, byKey, items, total) {
     let next = 0;
     for (let g = 1; g < grid.length - 1; g += 1) {
       const day = grid[g];
-      for (; next < list.length && items[list[next]].t.day <= day; next += 1) price = items[list[next]].t.price / a.after(items[list[next]].t.day);
+      for (; next < list.length && items[list[next]].t.day <= day; next += 1) price = items[list[next]].t.price / items[list[next]].factor;
       const listed = a.closes?.[g] > 0;
       const p = listed ? a.closes[g] : option && option.expiry <= day ? (a.by === 'expired' ? a.mark : 0) : price;
       for (let j = 0; j < next; j += 1) {

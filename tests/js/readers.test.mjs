@@ -330,3 +330,44 @@ test('files with nothing to read say why', async () => {
   await assert.rejects(read(workbook([['S', [['a', 'b']]]])), { code: 'columns' });
   await assert.rejects(read(workbook([['证券-交易流水', [['日期', '备注', '其他'], ['1', '2', '3']]]])), { code: 'columns' });
 });
+
+// ------------------------------------------------------------------ rows that are not trades, and dates that mislead
+
+const HEAD = 'date,side,symbol,quantity,price,fee,currency\n';
+
+test('totals and notes under the fills are not fills', async () => {
+  const l = await read(`${HEAD}2025-02-03,buy,AAPL,10,230,1,USD\nTotal,,,10,,1,USD\n合计：,,,10,,1,USD\nExported for you,,,,,,\nsomething,,,odd,,,\n`);
+  assert.equal(l.trades.length, 1);
+  assert.deepEqual(why(l), ['row']);
+});
+
+test('without a filled quantity only a known status counts', async () => {
+  const row = (status) => `2025-02-03,buy,AAPL,10,230,1,USD,${status}\n`;
+  const l = await read(`date,side,symbol,quantity,price,fee,currency,status\n${['Filled', '全部成交', '', '已失效', 'Deleted', 'Not Filled', '部成部撤', 'Whatever'].map(row).join('')}`);
+  assert.equal(l.trades.length, 3);
+  assert.deepEqual(why(l), ['cancelled', 'cancelled', 'cancelled', 'status', 'status']);
+});
+
+test('US trades on a Hong Kong clock go back to New York\'s day', async () => {
+  const l = await read(`${HEAD}2025-03-04 02:00:00,buy,AAPL,10,230,1,USD\n2025-03-04 22:30:00,sell,AAPL,10,231,1,USD\n2025-03-04 10:00:00,buy,700,100,500,1,HKD\n`);
+  assert.deepEqual(l.trades.map((t) => [t.key, t.day, t.time]), [['AAPL', '2025-03-03', '14:00:00'], ['00700.HK', '2025-03-04', '10:00:00'], ['AAPL', '2025-03-04', '10:30:00']]);
+  const there = await read(`${HEAD}2025-03-04 02:00:00,buy,AAPL,10,230,1,USD\n2025-03-04 10:30:00,sell,AAPL,10,231,1,USD\n2025-03-05 11:30:00,sell,AAPL,10,231,1,USD\n`);
+  assert.equal(there.trades[0].day, '2025-03-04');
+});
+
+test('dates that could be either way round are pointed out', async () => {
+  assert.deepEqual((await read(`${HEAD}05/05/2025,buy,AAPL,10,230,1,USD\n05/11/2025,buy,AAPL,10,230,1,USD\n`)).dates, { read: 'mdy', example: '05/11/2025' });
+  assert.equal((await read(`${HEAD}05/11/2025,buy,AAPL,10,230,1,USD\n25/11/2025,buy,AAPL,10,230,1,USD\n`)).dates, undefined);
+});
+
+test('a Hong Kong code says its currency, and a contract its size', async () => {
+  const l = await read('date,side,symbol,quantity,price,费用\n2025-02-03,buy,80700,100,350,9\n2025-02-03,buy,09834,100,30,9\n2025-02-03,buy,700,100,500,9\n');
+  assert.deepEqual(l.trades.map((t) => [t.ccy, t.fee]), [['CNY', 9], ['USD', 9], ['HKD', 9]]);
+  assert.deepEqual(why(await read(`${HEAD}2025-02-03,buy,TCH250627C500000,1,10,9,HKD\n`)), ['multiplier']);
+});
+
+test('rows that repeat another are counted, and said', async () => {
+  const l = await read(`${HEAD}${'2025-02-03,buy,AAPL,10,230,1,USD\n'.repeat(2)}`);
+  assert.equal(l.trades.length, 2);
+  assert.equal(l.repeats, 1);
+});

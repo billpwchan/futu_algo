@@ -10,7 +10,8 @@ G grid days: float32 first[n], float32 last[n], and an n x G int16 matrix stored
 bytes followed by its high bytes. A row is the first close as round(ln(close) * 2000), then the
 change from the day before in the same unit; -32768 marks days before the first close. Closes
 are as traded: a split shows as a jump and is listed under ``splits``. Dividends are as paid,
-in the currency the stock trades in. Little-endian throughout.
+in the currency the stock trades in; ``spins`` is the same for shares of another company handed
+out, at what they were worth that day. Little-endian throughout.
 
 Prices come from Yahoo, except the Hong Kong closes at each end of a year. Yahoo misses the
 closing auction of a half day, which New Year's Eve always is, and drops a day now and then, so
@@ -35,6 +36,7 @@ import urllib.parse
 import urllib.request
 from bisect import bisect_right
 from datetime import UTC, date, datetime, timedelta
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -230,6 +232,22 @@ def grid_of(year: int, latest: date) -> list[date]:
     return [*days, end]
 
 
+def spun_off(ratio: float) -> bool:
+    """Whether a split is really another company's shares handed out. Yahoo writes GE Vernova leaving GE
+    as 1281:1000, the fall in GE's price, though nobody was given 0.281 of a GE share."""
+    return ratio > 1 and Fraction(ratio).limit_denominator(1000).denominator > 20
+
+
+def handed_out(days: list[date], values: list[float], splits: list[tuple[date, float]]) -> list[tuple[date, float]]:
+    """What each spin-off was worth per share held: the part of the last close that left with it."""
+    out = []
+    for day, ratio in splits:
+        i = bisect_right(days, day - timedelta(days=1)) - 1
+        if spun_off(ratio) and i >= 0:
+            out.append((day, values[i] * (1 - 1 / ratio)))
+    return out
+
+
 def as_traded(symbol: str, series: dict[str, Any], splits: list[tuple[date, float]]) -> tuple[list[date], list[float]]:
     days, values = series[symbol]
     return days, [v * math.prod(r for day, r in splits if day > d) for d, v in zip(days, values, strict=True)]
@@ -253,7 +271,8 @@ def carried(old: bytes, have: set[str]) -> dict[str, tuple[list[date], list[floa
         values = np.exp(np.cumsum(codes[i, known].astype(int)) / SCALE)
         if not known:
             continue
-        kept = {"splits": h["splits"].get(s), "dividends": h["dividends"].get(s), "stale": h["stale"].get(s, h["grid"][-1])}
+        kept = {"splits": h["splits"].get(s), "dividends": h["dividends"].get(s), "spins": h.get("spins", {}).get(s),
+                "stale": h["stale"].get(s, h["grid"][-1])}
         out[s] = ([grid[j] for j in known], [*map(float, values[:-1]), float(last[i])], kept)
     return out
 
@@ -266,6 +285,7 @@ def table(year: int, series: dict[str, Any], ev: dict[str, Any], rates: dict[str
     stale: dict[str, str] = {}
     splits_out: dict[str, Any] = {}
     divs_out: dict[str, Any] = {}
+    spins_out: dict[str, Any] = {}
 
     def add(s: str, row: list[float | None]) -> None:
         q = [NONE if v is None else round(math.log(v) * SCALE) for v in row]
@@ -289,8 +309,10 @@ def table(year: int, series: dict[str, Any], ev: dict[str, Any], rates: dict[str
         seen = days[bisect_right(days, end) - 1]
         if (end - seen).days > STALE_DAYS:
             stale[s] = seen.isoformat()
-        if inside := [[d.isoformat(), round(r, 8)] for d, r in splits if start < d <= end]:
+        if inside := [[d.isoformat(), round(r, 8)] for d, r in splits if start < d <= end and not spun_off(r)]:
             splits_out[s] = inside
+        if inside := [[d.isoformat(), round(a, 6)] for d, a in handed_out(days, values, splits) if start < d <= end]:
+            spins_out[s] = inside
         if inside := [[d.isoformat(), round(a, 6)] for d, a in divs if start < d <= end]:
             divs_out[s] = inside
     for s, (days, values, was) in (carried(old, set(names)) if old else {}).items():
@@ -300,6 +322,8 @@ def table(year: int, series: dict[str, Any], ev: dict[str, Any], rates: dict[str
             splits_out[s] = was["splits"]
         if was["dividends"]:
             divs_out[s] = was["dividends"]
+        if was["spins"]:
+            spins_out[s] = was["spins"]
     index = {}
     for s in INDEXES:
         if s not in series:
@@ -320,7 +344,7 @@ def table(year: int, series: dict[str, Any], ev: dict[str, Any], rates: dict[str
     header = {
         "v": 1, "year": year, "built": date.today().isoformat(), "scale": SCALE,
         "grid": [d.isoformat() for d in grid], "complete": end == date(year, 12, 31),
-        "symbols": " ".join(names), "splits": splits_out, "dividends": divs_out, "stale": stale,
+        "symbols": " ".join(names), "splits": splits_out, "dividends": divs_out, "spins": spins_out, "stale": stale,
         "fx": {c: [round(at(*rates[c], d) or 0, 6) for d in grid] for c in rates}, "index": index,
     }
     m = np.array(rows, dtype="<i2")

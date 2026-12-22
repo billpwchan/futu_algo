@@ -96,6 +96,9 @@ export class Table {
 
   dividends(symbol) { return this.head.dividends[symbol] ?? []; }
 
+  /** Shares of another company handed out, at what they were worth on the day. */
+  spins(symbol) { return this.head.spins?.[symbol] ?? []; }
+
   /** Units of a currency per US dollar on a grid day; NaN when the table does not carry it. */
   rate(ccy, g) {
     if (ccy === 'USD') return 1;

@@ -69,6 +69,7 @@ export async function cardSVG({ report: r, name, amounts, sample }) {
   // The image travels without the page, so it says itself when some of the prices are missing.
   const partial = new Set(r.warnings.filter((w) => w.code === 'unpriced' || w.code === 'stale').map((w) => w.key)).size;
   if (partial) out.push(text(PAD, 1202, 28, 400, '--ink3', t(partial > 1 ? 'card.partial' : 'card.partial1', { n: partial })));
+  else if (r.warnings.some((w) => ['skipped', 'price_left', 'no_rate', 'after_table'].includes(w.code))) out.push(text(PAD, 1202, 28, 400, '--ink3', t('card.left')));
   out.push(text(PAD, H - 72, 28, 600, '--ink2', 'futu-algo'));
   out.push(text(W - PAD, H - 72, 28, 400, '--ink3', 'billpwchan.github.io/futu_algo', 'lab', 'end'));
   const sans = v('--sans').replace(/"/g, "'");

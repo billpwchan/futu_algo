@@ -41,7 +41,7 @@ function setError(err) {
   const d = err?.detail;
   const list = Array.isArray(d) ? d.filter(Boolean).slice(0, 12).join(lang === 'en' ? ', ' : '、') : '';
   const key = code === 'columns' && !list ? 'type' : code;
-  state.error = { key: ['columns', 'empty', 'type', 'years', 'prices'].includes(key) ? key : 'type', vars: { cols: list, ...(d && !Array.isArray(d) ? d : {}) } };
+  state.error = { key: ['columns', 'empty', 'type', 'years', 'after', 'prices'].includes(key) ? key : 'type', vars: { cols: list, ...(d && !Array.isArray(d) ? d : {}), ...(d?.d ? { d: date(d.d) } : {}) } };
 }
 
 async function take(name, buffer) {
@@ -305,12 +305,17 @@ function caveats(r) {
   return [...group].map(([c, list]) => {
     const keys = list.map((w) => w.key).filter(Boolean);
     const some = keys.slice(0, 4).map((k) => nameOf(k, r.stocks.find((x) => x.key === k)?.name)).join(lang === 'en' ? ', ' : '、');
+    if (list[0].near) {
+      const at = list.slice(0, 3).map((w) => t('w.price_at', { s: nameOf(w.key), d: date(w.day), p: priceOf(w.price), m: priceOf(w.near) })).join(lang === 'en' ? '; ' : '；');
+      return [c, t(`w.${c}`, { x: list.length > 3 ? t('w.more', { x: at, n: list.length - 3, m: list.length }) : at })];
+    }
+    if (c === 'dates') return [c, t('w.dates', { x: list[0].example })];
     const x = keys.length > 4 ? t('w.more', { x: some, n: keys.length - 4, m: keys.length }) : some;
     return [c, t(`w.${c}`, { x, n: list[0].n ?? list.length, d: date(r.end), c: (list[0].ccy ?? []).join(', '), p: list[0].share ? pct(list[0].share) : '' })];
   });
 }
 /** The ones that change the big number itself, so they stand beside it. */
-const WEIGHTY = ['unpriced', 'stale', 'after_table', 'no_rate', 'skipped'];
+const WEIGHTY = ['price_left', 'price_odd', 'dates', 'sold_option', 'unpriced', 'stale', 'spin', 'after_table', 'no_rate', 'skipped'];
 
 function notes(r) {
   const out = [];
@@ -318,6 +323,7 @@ function notes(r) {
   out.push(...caveats(r).filter(([c]) => !WEIGHTY.includes(c)).map(([, x]) => x));
   if (r.account && Math.abs(r.account.other) >= 1) out.push(t('n.other', { x: m(r.account.other, { sign: r.account.other < 0 }) }));
   out.push(t('n.prices'));
+  if (r.trades.some((x) => !x.key.endsWith('.HK'))) out.push(t(state.ledger.flows.some((f) => f.kind === 'tax') ? 'n.tax' : 'n.tax30'));
   return block(t('r.notes'), 'notes', h('ul', null, ...out.map((x) => h('li', null, x))));
 }
 
