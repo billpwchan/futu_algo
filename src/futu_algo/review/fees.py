@@ -4,6 +4,7 @@ review shows them. The rates live in :mod:`futu_algo.market.costs`.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 from futu_algo.market.costs import FeeBreakdown, HKCostModel, USCostModel
@@ -20,10 +21,16 @@ def is_fund(code: str) -> bool:
     return code.isdigit() and any(a <= int(code) <= b for a, b in _FUNDS)
 
 
+def is_warrant(code: str) -> bool:
+    """Warrants, inline warrants and callable bull/bear contracts: no stamp duty either."""
+    return code.isdigit() and 10000 <= int(code) <= 79999
+
+
 def hk_fees(value: float, day: date, code: str) -> FeeBreakdown:
     """Statutory lines plus Futu's fixed plan for one order of ``value`` Hong Kong dollars."""
     stock = Instrument(f"HK.{code}", security_type="ETF" if is_fund(code) else "STOCK")
-    return _MODEL.fees("BUY", 1, value, stock, day)
+    fees = _MODEL.fees("BUY", 1, value, stock, day)
+    return replace(fees, stamp_duty=0.0) if is_warrant(code) else fees
 
 
 def us_fee(side: int, qty: float, value: float, day: date, code: str) -> float:
@@ -41,5 +48,5 @@ def counter_currency(code: str) -> str:
     yuan counter, and 9000-9199 and 9800-9849 are the US dollar counters of funds."""
     n = int(code) if code.isdigit() else 0
     if 80000 <= n <= 89999:
-        return "CNH"
+        return "CNY"
     return "USD" if 9000 <= n <= 9199 or 9800 <= n <= 9849 else "HKD"

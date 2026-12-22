@@ -60,6 +60,7 @@ class PriceTable:
             self._row = {s: i for i, s in enumerate(symbols)}
             self._splits = {s: [(date.fromisoformat(d), float(r)) for d, r in x] for s, x in h["splits"].items()}
             self._dividends = {s: [(date.fromisoformat(d), float(a)) for d, a in x] for s, x in h["dividends"].items()}
+            self._spins = {s: [(date.fromisoformat(d), float(a)) for d, a in x] for s, x in h.get("spins", {}).items()}
             self._fx: dict[str, list[float]] = h["fx"]
             self._index = {s: ([date.fromisoformat(d) for d in x["days"]], x["level"]) for s, x in h["index"].items()}
             self.stale = {s: date.fromisoformat(d) for s, d in h.get("stale", {}).items()}
@@ -101,22 +102,34 @@ class PriceTable:
 
     def dividends(self, key: str) -> list[tuple[date, float]]:
         """Ex-dates and amounts per share of ``end``, before tax."""
-        return [(d, a / self.split_factor(key, d)) for d, a in self._dividends.get(key, ())
-                if self.start < d <= self.end]
+        return self._income(self._dividends, key)
+
+    def spins(self, key: str) -> list[tuple[date, float]]:
+        """Days and values per share of ``end`` of the shares in other companies handed out."""
+        return self._income(self._spins, key)
+
+    def _income(self, paid: dict[str, list[tuple[date, float]]], key: str) -> list[tuple[date, float]]:
+        return [(d, a / self.split_factor(key, d)) for d, a in paid.get(key, ()) if self.start < d <= self.end]
+
+    def closes_around(self, key: str, day: date) -> list[float]:
+        """Closes per share of ``end``: the one nearest to ``day`` first, then those a grid day either
+        side of it, where there are any."""
+        closes = {i: c / self.split_factor(key, self.grid[i]) for i, c in enumerate(self.closes(key)) if c is not None}
+        if not closes:
+            return []
+        at = min(closes, key=lambda i: abs((self.grid[i] - day).days))
+        return [closes[i] for i in (at, at - 1, at + 1) if i in closes]
 
     def close_near(self, key: str, day: date) -> float | None:
         """The close on the nearest grid day that has one, per share of ``end``."""
-        closes = self.closes(key)
-        priced = [i for i, c in enumerate(closes) if c is not None]
-        if not priced:
-            return None
-        i = min(priced, key=lambda i: abs((self.grid[i] - day).days))
-        close = closes[i]
-        return None if close is None else close / self.split_factor(key, self.grid[i])
+        return next(iter(self.closes_around(key, day)), None)
 
     def traded_near(self, key: str, day: date) -> float | None:
         """The close as traded on the grid day nearest to ``day``."""
-        return self.closes(key)[min(range(len(self.grid)), key=lambda i: abs((self.grid[i] - day).days))]
+        return self.closes(key)[self._nearest(day)]
+
+    def _nearest(self, day: date) -> int:
+        return min(range(len(self.grid)), key=lambda i: abs((self.grid[i] - day).days))
 
     def fx(self, ccy: str, day: date) -> float | None:
         """Units of ``ccy`` per US dollar on the grid day nearest to ``day``."""

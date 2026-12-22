@@ -2,7 +2,7 @@
 
 Symbols are the price table's: ``AAPL``, ``BRK.B``, ``00700.HK``; an option is
 ``ROOT yymmdd C|P strike``. A listing the table does not cover (a Shanghai share, say) keeps its
-currency in the key, ``600519.CNH``, so that it can never pick up a US ticker's prices.
+currency in the key, ``600519.CNY``, so that it can never pick up a US ticker's prices.
 """
 
 from __future__ import annotations
@@ -135,6 +135,10 @@ class Ledger:
     flows: list[Flow] = field(default_factory=list)
     moves: list[Move] = field(default_factory=list)
     skipped: list[Skipped] = field(default_factory=list)
+    # How dates like 05/11/2025 were read, when nothing in the file settles it: read, example.
+    dates: dict[str, str] | None = None
+    # Rows that are another counted row over again, cell for cell.
+    repeats: int = 0
 
 
 def in_order(trades: list[Trade]) -> list[Trade]:

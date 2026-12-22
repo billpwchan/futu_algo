@@ -13,7 +13,7 @@ import io
 import math
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from datetime import date, datetime, timedelta
 from datetime import time as clock
@@ -47,8 +47,8 @@ Row = list[Any]
 # --------------------------------------------------------------------------- cells
 
 _SIMPLIFIED = str.maketrans(
-    "時類總數額價幣種稱號碼賬帳戶備註開倉賣買轉換證權進產資費變動應計場間覽細紅債構貨贖購獎勵併後滬監會單態狀稅徵財匯結敗廢絕過強現盤圓億對銀據內",
-    "时类总数额价币种称号码账账户备注开仓卖买转换证权进产资费变动应计场间览细红债构货赎购奖励并后沪监会单态状税征财汇结败废绝过强现盘圆亿对银据内",
+    "時類總數額價幣種稱號碼賬帳戶備註開倉賣買轉換證權進產資費變動應計場間覽細紅債構貨贖購獎勵併後滬監會單態狀稅徵財匯結敗廢絕過強現盤圓億對銀據內訂訊規紐約續減刪別騰虛擬東",
+    "时类总数额价币种称号码账账户备注开仓卖买转换证权进产资费变动应计场间览细红债构货赎购奖励并后沪监会单态状税征财汇结败废绝过强现盘圆亿对银据内订讯规纽约续减删别腾虚拟东",
 )
 
 
@@ -135,8 +135,8 @@ def _day(cell: Any) -> date | None:
 
 def _currency(cell: Any) -> str:
     s = _plain(cell)
-    for word, ccy in (("港", "HKD"), ("hk", "HKD"), ("美", "USD"), ("us", "USD"), ("人民币", "CNH"), ("rmb", "CNH"),
-                      ("离岸", "CNH"), ("新加坡", "SGD"), ("日", "JPY")):
+    for word, ccy in (("港", "HKD"), ("hk", "HKD"), ("美", "USD"), ("us", "USD"), ("人民币", "CNY"), ("rmb", "CNY"),
+                      ("离岸", "CNY"), ("cnh", "CNY"), ("新加坡", "SGD"), ("日", "JPY")):
         if word in s:
             return ccy
     return s.upper() if re.fullmatch(r"[a-z]{3}", s) else ""
@@ -146,7 +146,7 @@ def _currency(cell: Any) -> str:
 
 _ELSEWHERE = re.compile(
     r"hkcc|^(?:sh|sz|cn)|sse|szse|沪|深|a股|sg|新加坡|jp|日本|tse|lse|ibis|xetra|aeb|sbf|ebs|asx|venture|北交")
-_PREFIX = re.compile(r"^(HK|US|SH|SZ|SG|JP|CN|AU|CA|MY)[.:](?=.)")
+_PREFIX = re.compile(r"^(HK|US|SH|SZ|SG|JP|CN|AU|CA|MY)[.:](?=.)|^(SEHK|HKEX|HKG|NASDAQ|NYSE|AMEX|ARCA):\s*(?=.)")
 _SUFFIX = re.compile(r"\.(HK|US|SH|SZ|SS|SG|SI|JP|CN|TO|AX|L)$")
 
 
@@ -206,7 +206,8 @@ def security(cell: Any, exchange: Any = "", ccy: str = "", name: Any = "") -> Se
     code = raw.upper()
     hint = ""
     if m := _PREFIX.match(code):
-        hint, code = m[1], code[m.end():]
+        hint = m[1] or ("HK" if m[2] in ("SEHK", "HKEX", "HKG") else "US")
+        code = code[m.end():]
     opt = _option(code)
     if opt is None and " " in code:
         first, rest = code.split(None, 1)
@@ -247,6 +248,52 @@ def _multiplier(value: float | None, qty: float, price: float | None) -> float:
         if round(x) >= 1 and abs(x - round(x)) <= 0.01 * x:
             return float(round(x))
     return 1.0
+
+
+def _contract(sec: Security, told: float | None, value: float | None, qty: float, price: float | None) -> float | None:
+    """Shares in one unit: as told, as the amount implies, or a US contract's hundred. A Hong Kong
+    contract has no usual size, so without either there is no telling."""
+    if told:
+        return told
+    if not sec.option:
+        return 1.0
+    if value and price:
+        return _multiplier(value, qty, price)
+    return 100.0 if sec.market == "US" else None
+
+
+_CLOCK = re.compile(r"\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?")
+_ZONE = re.compile(r"\b(?:e[sd]?t|[cmp][sd]?t|hkt|sgt|gmt|utc)\b|美东|纽约|香港|北京|夏令|冬令")
+
+
+def _bare_clock(x: Trade, *cells: Any) -> bool:
+    """A US trade with a time of day and no word on whose. A file of plain dates may write them
+    all as midnight, which is no time of day."""
+    if x.security.market != "US" or x.time in ("", "00:00:00"):
+        return False
+    for s in map(_plain, cells):
+        rest = s[m.end():] if (m := _CLOCK.search(s)) else ""
+        if _ZONE.search(s) or re.match(r"\s*(?:z\b|[+-]\d)", rest):
+            return False
+    return True
+
+
+def _to_new_york(trades: list[Trade]) -> None:
+    """Put the trades of a file kept on a Hong Kong clock on New York's: one night's session has two
+    dates there, and a trade after midnight belongs to the day before."""
+    new_york = sum("09:30:00" <= x.time < "16:00:00" for x in trades)
+    hong_kong = sum(x.time >= "21:30:00" or x.time < "05:00:00" for x in trades)
+    if hong_kong <= new_york:
+        return
+    for x in trades:
+        at = datetime.combine(x.day, clock.fromisoformat(x.time)) - timedelta(hours=12)
+        x.day, x.time = at.date(), f"{at:%H:%M:%S}"
+
+
+def _repeats(rows: list[Row]) -> int:
+    """How many of the rows are an earlier one over again."""
+    seen = Counter(tuple(map(_text, row)) for row in rows)
+    return sum(n - 1 for n in seen.values())
 
 
 # --------------------------------------------------------------------------- entry
@@ -352,6 +399,7 @@ class _Annual:
 
     def __init__(self, sheets: dict[str, list[Row]]) -> None:
         self.skipped: list[Skipped] = []
+        self.repeats = 0
         names = list(sheets)
         # A futures account adds its own sheets under the same names; this review is of securities.
         ours = [n for n in names if "证券" in _plain(n)] or names
@@ -361,7 +409,7 @@ class _Annual:
                 self.skipped += [Skipped(n, i, "kind") for i, r in enumerate(sheets[n], 1) if i > 1 and any(r)]
         self.info = next((sheets[n] for n in names if "账户信息" in _plain(n) or "账户资料" in _plain(n)), [])
 
-    def _rows(self, title: str) -> Iterator[tuple[str, int, Callable[..., Any]]]:
+    def _rows(self, title: str) -> Iterator[tuple[str, int, Callable[..., Any], Row]]:
         for name, rows in self.sheets.items():
             if title not in _plain(name) or not rows:
                 continue
@@ -377,7 +425,7 @@ class _Annual:
                                 return _row[k]
                     return None
 
-                yield name, i, cell
+                yield name, i, cell, row
 
     def read(self) -> Ledger:
         trades, moves = self._trades()
@@ -392,7 +440,8 @@ class _Annual:
         used = {x.ccy for x in trades} | {f.ccy for f in flows} | set(opening.cash) | set(closing.cash)
         # The statement names no display currency. Futu's own totals are in Hong Kong dollars.
         base = "HKD" if "HKD" in used else busiest_currency(trades)
-        return Ledger("futu-annual", base, in_order(trades), start, end, opening, closing, flows, moves, self.skipped)
+        return Ledger("futu-annual", base, in_order(trades), start, end, opening, closing, flows, moves, self.skipped,
+                      repeats=self.repeats)
 
     def _year(self) -> int | None:
         if len(self.info) < 2:
@@ -404,7 +453,9 @@ class _Annual:
     def _trades(self) -> tuple[list[Trade], list[Move]]:
         out: list[Trade] = []
         gone: list[Move] = []
-        for where, i, cell in self._rows("交易流水"):
+        clocks: list[Trade] = []
+        counted: list[Row] = []
+        for where, i, cell, row in self._rows("交易流水"):
             kind = _plain(cell("品类"))
             if "基金" in kind:
                 continue
@@ -428,11 +479,19 @@ class _Annual:
                 else:
                     self.skipped.append(Skipped(where, i, "price"))
                 continue
-            mult = _number(cell("乘数")) or (_multiplier(value, qty, price) if sec.option else 1.0)
+            mult = _contract(sec, _number(cell("乘数")), value, qty, price)
+            if mult is None:
+                self.skipped.append(Skipped(where, i, "multiplier"))
+                continue
             gross = abs(value) if value else qty * (price or 0.0) * mult
             fee = _number(cell("总费用", "费用"))
+            counted.append(row)
             out.append(Trade(at[0], at[1], sec, side, qty, price or gross / (qty * mult), mult, gross,
                              None if fee is None else abs(fee), ccy or ("HKD" if sec.market == "HK" else "USD")))
+            if _bare_clock(out[-1], cell("成交时间", "日期")):
+                clocks.append(out[-1])
+        _to_new_york(clocks)
+        self.repeats = _repeats(counted)
         return out, gone
 
     def _books(self) -> tuple[Book, Book, date | None, date | None]:
@@ -445,7 +504,7 @@ class _Annual:
                 days[which] = d
             return which
 
-        for where, i, cell in self._rows("持仓总览"):
+        for where, i, cell, _ in self._rows("持仓总览"):
             which = period(cell)
             ccy = _currency(cell("币种"))
             qty, price, value = _number(cell("数量")), _number(cell("价格")), _number(cell("市值"))
@@ -464,7 +523,7 @@ class _Annual:
                 qty = -qty
             if qty or value:
                 books[which].positions.append(Position(sec, qty, price or 0.0, mult, value, ccy, fund))
-        for where, i, cell in self._rows("资金总览"):
+        for where, i, cell, _ in self._rows("资金总览"):
             which = period(cell)
             ccy, amount = _currency(cell("币种")), _number(cell("金额"))
             if which is None or not ccy or amount is None:
@@ -475,7 +534,7 @@ class _Annual:
 
     def _moves(self) -> list[Move]:
         out = []
-        for where, i, cell in self._rows("资产进出"):
+        for where, i, cell, _ in self._rows("资产进出"):
             day, qty = _day(cell("日期")), _number(cell("数量"))
             sec = security(cell("代码"), cell("交易所", "市场"), _currency(cell("币种")))
             if day is None or not qty or sec is None:
@@ -488,7 +547,7 @@ class _Annual:
 
     def _flows(self) -> list[Flow]:
         out = []
-        for where, i, cell in self._rows("资金进出"):
+        for where, i, cell, _ in self._rows("资金进出"):
             day, ccy, amount = _day(cell("日期")), _currency(cell("币种")), _number(cell("金额"))
             if day is None or not ccy or amount is None:
                 self.skipped.append(Skipped(where, i, "cash"))
@@ -559,7 +618,10 @@ class _Ibkr:
             if kind == "Header":
                 heads[name] = row[2:]
             elif kind == "Data" and name in heads:
-                self.sections[name].append((i, dict(zip(heads[name], (c.strip() for c in row[2:]), strict=False))))
+                r = dict(zip(heads[name], (c.strip() for c in row[2:]), strict=False))
+                if r.get("Currency") == "CNH":
+                    r["Currency"] = "CNY"
+                self.sections[name].append((i, r))
         self.info: dict[str, dict[str, str]] = {}
         for _, r in self.sections["Financial Instrument Information"]:
             for symbol in r.get("Symbol", "").split(","):
@@ -727,7 +789,7 @@ _COLUMNS: dict[str, tuple[str, ...]] = {
              "stocksymbol", "tickersymbol"),
     "name": ("名称", "股票名称", "证券名称", "name", "stockname", "description", "companyname"),
     "qty": ("成交数量", "成交股数", "fillqty", "filledqty", "filledquantity", "dealqty", "execqty", "executedquantity", "filled",
-            "quantity", "qty", "shares", "数量", "股数", "委托数量", "订单数量"),
+            "quantity", "qty", "shares", "数量", "股数", "委托数量", "订单数量", "orderqty", "orderquantity"),
     "price": ("成交价格", "成交均价", "成交价", "平均成交价", "fillprice", "filledprice", "avgfillprice", "avgprice", "averageprice",
               "dealprice", "execprice", "tradeprice", "tprice", "price", "价格", "均价"),
     "value": ("成交金额", "成交额", "fillamount", "filledamount", "dealamount", "grossamount", "tradevalue", "amount", "proceeds",
@@ -735,6 +797,8 @@ _COLUMNS: dict[str, tuple[str, ...]] = {
     "time": ("成交时间", "成交日期时间", "filltime", "filledtime", "dealtime", "tradetime", "executiontime", "exectime",
              "datetime", "交易时间", "下单时间", "ordertime", "time", "时间"),
     "date": ("成交日期", "交易日期", "tradedate", "activitydate", "rundate", "transactiondate", "date", "日期"),
+    # Futu's "Filled@Avg Price": 100@180.5.
+    "summary": ("filledavgprice", "已成交均价"),
     "status": ("交易状态", "订单状态", "状态", "status", "orderstatus"),
     "currency": ("币种", "货币", "交易币种", "currency", "ccy", "currencyprimary"),
     "market": ("市场", "交易市场", "交易所", "market", "markets", "exchange", "listingexchange"),
@@ -757,9 +821,11 @@ _COLUMNS: dict[str, tuple[str, ...]] = {
 _FILLED = {"成交数量", "成交股数", "fillqty", "filledqty", "filledquantity", "dealqty", "execqty", "executedquantity", "filled"}
 _HK_LINES = ("trading", "levy", "afrc", "settlement")
 _LINES = ("stamp", *_HK_LINES, "commission", "platform", "sec", "taf", "orf", "occ", "gst")
-_DEAD = re.compile(r"撤|失败|废单|拒绝|未成交|已过期|cancel|reject|fail|expire")
+_DONE = {"filled", "executed", "complete", "completed", "done", "traded", "全部成交", "已成交", "成交", "完全成交"}
+_PARTIAL = re.compile(r"部分|部成|partial")
+_DEAD = re.compile(r"撤|失败|失效|废单|拒绝|删除|未成交|已过期|cancel|reject|fail|expire|delete|inactive|withdrawn|not ?filled")
 _PENDING = re.compile(r"等待|待成交|待提交|已提交|排队|pending|submitted|working|queued|^open$")
-_PARTIAL = re.compile(r"部分|partial")
+_TOTAL = re.compile(r"(?:(?:grand|sub)[ -]?total|total|合计|总计|小计)\s*(?::|$)")
 
 
 def _locate(row: Row) -> dict[str, int]:
@@ -780,7 +846,7 @@ def _locate(row: Row) -> dict[str, int]:
 def _header(rows: list[Row]) -> tuple[int, dict[str, int]] | None:
     for i, row in enumerate(rows[:30]):
         at = _locate(row)
-        if {"code", "qty"} <= at.keys() and ("price" in at or "value" in at) and ("time" in at or "date" in at) \
+        if {"code", "qty"} <= at.keys() and at.keys() & {"price", "value", "summary"} and ("time" in at or "date" in at) \
                 and ("side" in at or _signed(rows[i + 1:], at["qty"])):
             return i, at
     return None
@@ -793,7 +859,8 @@ def _signed(rows: Iterable[Row], k: int) -> bool:
 
 def _fills(rows: list[Row]) -> Ledger:
     """Fills from an order or fill export. A row without a code or side is a fill of the order above
-    it (Futu lists an order, then its fills); such an order counts by its fills."""
+    it (Futu lists an order, then its fills), if it says when, how many and at what price. The order's
+    own row is one more fill unless it adds up the ones below. Totals and notes are neither."""
     found = _header(rows)
     assert found is not None
     top, at = found
@@ -803,18 +870,31 @@ def _fills(rows: list[Row]) -> Ledger:
         k = at.get(field)
         return row[k] if k is not None and k < len(row) and row[k] is not None else ""
 
+    day_first, unsure = _day_first(cell(r, f) for f in ("time", "date") for r in rows[top + 1:])
+    counted_filled = _norm(rows[top][at["qty"]]) in _FILLED
+
+    def own(row: Row) -> bool:
+        return bool(_number(cell(row, "qty"))) and (_number(cell(row, "price")) or 0.0) > 0 \
+            and _row_time(cell(row, "time"), cell(row, "date"), day_first) is not None
+
     groups: list[tuple[int, Row, list[Row]]] = []
     for i, row in enumerate(rows[top + 1:], top + 2):
         if row == rows[top]:
             continue  # the header again, in files joined end to end
-        if _text(cell(row, "code")) or _text(cell(row, "side")) or not groups:
-            groups.append((i, row, []))
-        else:
+        said = [s for s in map(_plain, row) if s]
+        if _text(cell(row, "code")) or _text(cell(row, "side")):
+            if not (_TOTAL.match(_plain(cell(row, "code"))) or _TOTAL.match(said[0])):
+                groups.append((i, row, []))
+        elif any(map(_TOTAL.match, said)):
+            continue
+        elif groups and own(row):
             groups[-1][2].append(row)
-    day_first = _day_first(cell(r, f) for _, o, fills in groups for r in (o, *fills) for f in ("time", "date"))
-    counted_filled = _norm(rows[top][at["qty"]]) in _FILLED
+        elif len(said) > 1:
+            skipped.append(Skipped("fills", i, "row"))
 
     out: list[Trade] = []
+    clocks: list[Trade] = []
+    counted: list[Row] = []
     for order, (i, head, fills) in enumerate(groups):
         ccy = _currency(cell(head, "currency"))
         sec = security(cell(head, "code"), cell(head, "market"), ccy, cell(head, "name"))
@@ -826,15 +906,34 @@ def _fills(rows: list[Row]) -> Ledger:
             skipped.append(Skipped("fills", i, "code" if sec is None else "side"))
             continue
         ccy = ccy or (counter_currency(sec.code) if sec.market == "HK" else "USD")
-        status = _plain(cell(head, "status"))
-        idle = bool(_DEAD.search(status) or _PENDING.search(status)) and not _PARTIAL.search(status)
+        idle = _unfilled(cell(head, "status"))
+        filled = _summary(cell(head, "summary"))
+        asked = abs(_number(cell(head, "qty")) or 0.0)
+        if not fills and not counted_filled and filled is None and idle:
+            skipped.append(Skipped("fills", i, idle))
+            continue
+        if fills:
+            below = math.fsum(abs(_number(cell(r, "qty")) or 0.0) for r in fills)
+            if filled and filled[0]:
+                extra = math.isclose(asked + below, filled[0], rel_tol=1e-6)
+            else:
+                # An order that was not filled whole asked for more than the fills below it.
+                extra = not math.isclose(asked, below, rel_tol=1e-6) and (counted_filled or not idle)
+            if asked and extra:
+                fills = [head, *fills]
+        shown = bool(fills) or counted_filled or filled is not None
+        if fills or (counted_filled and asked):
+            filled = None
         parts: list[tuple[Row, float, float, float, tuple[date, str], float]] = []
         why = "quantity"
         for r in fills or [head]:
-            when = _row_time(cell(r, "time"), cell(r, "date"), day_first) or _row_time(cell(head, "time"), cell(head, "date"), day_first)
+            when = _row_time(cell(r, "time"), cell(r, "date"), day_first)
             qty, price, value = abs(_number(cell(r, "qty")) or 0.0), _number(cell(r, "price")), _number(cell(r, "value"))
-            # An order nothing filled still shows what was asked for, unless the column counts fills.
-            if not qty or (idle and not counted_filled):
+            if filled is not None:
+                (qty, price), value = filled, None
+            if not qty:
+                if shown and (filled is not None or not _text(cell(r, "qty")) or _number(cell(r, "qty")) == 0):
+                    why = "cancelled"  # nothing of it was filled
                 continue
             if when is None:
                 why = "date"
@@ -842,25 +941,23 @@ def _fills(rows: list[Row]) -> Ledger:
             if value == 0 or (value is None and not price):
                 why = "price"
                 continue
-            mult = _number(cell(r, "mult")) or 0.0
-            if not mult:
-                mult = _multiplier(value, qty, price) if sec.option else 1.0
-                if sec.option and (value is None or not price):
-                    if sec.market != "US":
-                        why = "multiplier"
-                        continue
-                    mult = 100.0
+            mult = _contract(sec, _number(cell(r, "mult")), value, qty, price)
+            if mult is None:
+                why = "multiplier"
+                continue
             gross = abs(value) if value else qty * (price or 0.0) * mult
             parts.append((r, qty, price or gross / (qty * mult), mult, when, gross))
         if not parts:
-            skipped.append(Skipped("fills", i, "cancelled" if idle else why))
+            skipped.append(Skipped("fills", i, why))
             continue
         whole = sum(p[5] for p in parts)
 
-        def charged(row: Row, gross: float, field: str, _head: Row = head, _whole: float = whole) -> float | None:
+        def charged(row: Row, gross: float, field: str, _head: Row = head, _whole: float = whole,
+                    _rows: tuple[Row, ...] = tuple(p[0] for p in parts)) -> float | None:
             # Fees may sit on the order row, once for all its fills: spread them by value.
             own = _number(cell(row, field))
-            if own is not None:
+            if own is not None and (row is not _head or len(_rows) == 1 or any(
+                    r is not _head and _number(cell(r, field)) is not None for r in _rows)):
                 return abs(own)
             shared = _number(cell(_head, field))
             return None if shared is None else abs(shared) * gross / _whole
@@ -871,7 +968,31 @@ def _fills(rows: list[Row]) -> Ledger:
             if fee and abs(abs(gross - qty * price * mult) - fee) < 0.006:
                 gross = qty * price * mult  # the amount column is what settled, fees included
             out.append(Trade(when[0], when[1], sec, side, qty, price, mult, gross, fee, ccy, items, order))
-    return Ledger("fills", busiest_currency(out), in_order(out), skipped=skipped)
+            counted.append(r)
+            if _bare_clock(out[-1], cell(r, "time"), cell(r, "date")):
+                clocks.append(out[-1])
+    _to_new_york(clocks)
+    return Ledger("fills", busiest_currency(out), in_order(out), skipped=skipped,
+                  dates={"read": "mdy", "example": unsure} if unsure else None,
+                  repeats=_repeats(counted))
+
+
+def _summary(cell: Any) -> tuple[float, float] | None:
+    """What was filled and at what average, from 100@180.5."""
+    count, at, price = _text(cell).partition("@")
+    n = _number(count)
+    return None if not at or n is None else (abs(n), _number(price) or 0.0)
+
+
+def _unfilled(cell: Any) -> str | None:
+    """Why an order does not count, where its status is all there is to go by: a partly filled one
+    shows what was asked for and not what was filled."""
+    if not _text(cell) or _norm(cell) in _DONE:
+        return None
+    s = _plain(cell)
+    if not _PARTIAL.search(s) and (_DEAD.search(s) or _PENDING.search(s)):
+        return "cancelled"
+    return "status"
 
 
 def _fee(sec: Security, day: date, gross: float, at: dict[str, int],
@@ -908,6 +1029,17 @@ def _row_time(time_cell: Any, date_cell: Any, day_first: bool) -> tuple[date, st
     return None
 
 
-def _day_first(cells: Iterable[Any]) -> bool:
-    """13/02/2025 anywhere in the file settles how its 03/02/2025 is read."""
-    return any(int(m[1]) > 12 for c in cells if (m := re.match(r"(\d{1,2})[-/.]\d{1,2}[-/.]\d{2,4}", _text(c))))
+_SLASHED = re.compile(r"(\d{1,2})[-/.](\d{1,2})[-/.](?:\d{4}|\d{2})(?!\d)")
+
+
+def _day_first(cells: Iterable[Any]) -> tuple[bool, str]:
+    """13/02/2025 anywhere in the file settles how its 03/02/2025 is read. When nothing does, also the
+    first date that would be another day read the other way round."""
+    unsure = ""
+    for c in cells:
+        if m := _SLASHED.match(_text(c)):
+            if int(m[1]) > 12 or int(m[2]) > 12:
+                return int(m[1]) > 12, ""
+            if int(m[1]) != int(m[2]):
+                unsure = unsure or m[0]
+    return False, unsure

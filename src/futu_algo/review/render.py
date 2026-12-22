@@ -32,7 +32,10 @@ PARTS = ("trips_won", "trips_lost", "kept", "sold", "fees")
 SHOWN = 3
 NAMED = 8  # stocks one warning spells out
 # These change the headline number, so they are read with it.
-ON_THE_TOTAL = ("unpriced", "stale", "after_table", "no_rate", "skipped")
+ON_THE_TOTAL = ("unpriced", "stale", "after_table", "no_rate", "skipped", "dates", "price_left", "price_odd", "spin",
+                "sold_option")
+# A sentence for each trade, not one for all the stocks.
+BY_TRADE = ("price_left", "price_odd")
 
 
 # --------------------------------------------------------------------------- numbers
@@ -208,17 +211,27 @@ class _Statement:
             if "key" in w:
                 stocks.setdefault(w["code"], []).append(self.label(w["key"]))
         said = set()
+        told: dict[str, int] = {}
         for w in self.r.warnings:
             if (w["code"] in ON_THE_TOTAL) != on_the_total:
                 continue
             kw: dict[str, Any] = {k: v for k, v in w.items() if k not in ("code", "key")} | {"year": self.r.year}
             kw.setdefault("end", self.r.end)
-            if "key" in w:
+            if w["code"] in BY_TRADE:
+                told[w["code"]] = told.get(w["code"], 0) + 1
+                if told[w["code"]] > SHOWN:
+                    if told[w["code"]] == len(stocks[w["code"]]):
+                        out.append(Text(t("review.w.more", n=told[w["code"]] - SHOWN)))
+                    continue
+                kw |= {"name": self.label(w["key"]), "price": _price(w["price"]), "near": _price(round(w["near"], 2 if w["near"] >= 1 else 4))}
+            elif "key" in w:
                 # One warning a stock in the report, one sentence for all of them here.
                 if w["code"] in said:
                     continue
                 said.add(w["code"])
                 kw["names"] = _listed(stocks[w["code"]])
+            if w["code"] == "dates":
+                kw["order"] = t(f"review.dates.{w['read']}")
             if "ccy" in kw:
                 kw["ccy"] = _listed(kw["ccy"])
             if w["code"] == "other_large" and self.r.account:

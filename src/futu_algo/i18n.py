@@ -624,6 +624,44 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "{names} 在 {end} 之前已经没有交易，用的是最后的价格。",
         "{names} 在 {end} 之前已經沒有交易，用的是最後的價格。",
     ),
+    "review.w.dates": (
+        "Dates such as {example} are read as {order}.",
+        "{example} 这样的日期，按{order}来读。",
+        "{example} 這樣的日期，按{order}來讀。",
+    ),
+    "review.dates.mdy": ("month first", "先月后日", "先月後日"),
+    "review.dates.dmy": ("day first", "先日后月", "先日後月"),
+    "review.w.price_left": (
+        "{name} at {price} on {day} is left out: the market was near {near} then.",
+        "{name} 在 {day} 的成交价 {price} 没有算进去：当时市价在 {near} 左右。",
+        "{name} 在 {day} 的成交價 {price} 沒有算進去：當時市價在 {near} 左右。",
+    ),
+    "review.w.price_odd": (
+        "{name} at {price} on {day} is counted, but the market was near {near} then.",
+        "{name} 在 {day} 的成交价 {price} 算进去了，但当时市价在 {near} 左右。",
+        "{name} 在 {day} 的成交價 {price} 算進去了，但當時市價在 {near} 左右。",
+    ),
+    "review.w.more": (
+        "Trades with the same problem not listed here: {n}. --json has them all.",
+        "同样的问题还有 {n} 笔没有列出，--json 里有全部。",
+        "同樣的問題還有 {n} 筆沒有列出，--json 裡有全部。",
+    ),
+    "review.w.sold_option": (
+        "{names}: sold in {year} with no purchase before, and worth something at expiry. Counted as an option you "
+        "wrote; if you already held it, the result is too high.",
+        "{names}：{year} 年里先卖出、之前没有买入，到期时还有价值。这里按你卖出开仓计算；如果是原来就持有的，结果会偏高。",
+        "{names}：{year} 年裡先賣出、之前沒有買入，到期時還有價值。這裡按你賣出開倉計算；如果是原來就持有的，結果會偏高。",
+    ),
+    "review.w.spin": (
+        "{names} handed out shares of another company; those count at their price that day, not at {end}.",
+        "{names} 派发过另一家公司的股票，按派发当天的价格计算，不是 {end} 的价格。",
+        "{names} 派發過另一家公司的股票，按派發當天的價格計算，不是 {end} 的價格。",
+    ),
+    "review.w.repeats": (
+        "Rows that repeat another row exactly, and are counted: {n}.",
+        "有 {n} 行和别的行完全一样，都算进去了。",
+        "有 {n} 行和別的行完全一樣，都算進去了。",
+    ),
     "review.w.fees_missing": (
         "Trades with no fee in the file ({n}): Hong Kong and US stocks are charged Futu's usual fees, options none.",
         "有 {n} 笔没写费用：港股和美股按富途的标准收费计算，期权按零计算。",
@@ -657,6 +695,8 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
     "review.why.date": ("no date", "没有日期", "沒有日期"),
     "review.why.quantity": ("no quantity", "没有数量", "沒有數量"),
     "review.why.price": ("no price", "没有价格", "沒有價格"),
+    "review.why.row": ("part of no order", "不属于任何订单", "不屬於任何訂單"),
+    "review.why.status": ("not clear whether it was filled", "看不出是否成交", "看不出是否成交"),
     "review.why.kind": ("not a stock or an option", "不是股票或期权", "不是股票或期權"),
     "review.why.multiplier": ("an option with no contract size", "期权没有合约乘数", "期權沒有合約乘數"),
     "review.why.position": ("a holding that cannot be read", "读不出的持仓", "讀不出的持倉"),
@@ -701,6 +741,12 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "the file was read, but there is no stock or option trade in it; check the period you exported.",
         "文件读到了，但里面没有股票或期权成交；请检查导出的日期范围。",
         "檔案讀到了，但裡面沒有股票或期權成交；請檢查匯出的日期範圍。",
+    ),
+    "review.err.after": (
+        "your trades in {year} are all after {end}, the last day with prices; try again in a day or two, or pick "
+        "another year with --year.",
+        "{year} 年的成交都在 {end} 之后，价格只到这一天；请过一两天再试，或者用 --year 换一年。",
+        "{year} 年的成交都在 {end} 之後，價格只到這一天；請過一兩天再試，或者用 --year 換一年。",
     ),
     "review.err.no_trades_year": (
         "there are no trades in {year} to review; the trades are from {years}, pick one with --year.",

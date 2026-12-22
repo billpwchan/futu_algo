@@ -42,7 +42,7 @@ from futu_algo.review import (
     review_year,
 )
 from futu_algo.review import opend as opend_module
-from futu_algo.review.fees import counter_currency, is_fund
+from futu_algo.review.fees import counter_currency, hk_fees, is_fund
 from futu_algo.review.ledger import Ledger, Security, Trade
 from futu_algo.review.opend import _Queries, read_opend
 from futu_algo.review.render import render
@@ -73,7 +73,7 @@ def reports(table: PriceTable) -> dict[str, Report]:
 
 def make_table(rows: dict[str, list[float | None]], *, year: int = 2025, grid: list[str] | None = None,
                splits: dict[str, Any] | None = None, dividends: dict[str, Any] | None = None,
-               complete: bool = True, stale: dict[str, str] | None = None) -> bytes:
+               complete: bool = True, stale: dict[str, str] | None = None, spins: dict[str, Any] | None = None) -> bytes:
     """A small price table in the layout scripts/price_tables.py documents."""
     grid = grid or [f"{year - 1}-12-31", f"{year}-03-31", f"{year}-06-30", f"{year}-09-30", f"{year}-12-31"]
     n, g = len(rows), len(grid)
@@ -87,7 +87,7 @@ def make_table(rows: dict[str, list[float | None]], *, year: int = 2025, grid: l
                 level = now
     head = {
         "v": 1, "year": year, "complete": complete, "grid": grid, "symbols": " ".join(rows), "scale": 2000,
-        "splits": splits or {}, "dividends": dividends or {}, "stale": stale or {},
+        "splits": splits or {}, "dividends": dividends or {}, "stale": stale or {}, "spins": spins or {},
         "fx": {"HKD": [7.8] * g, "CNY": [7.2] * g},
         "index": {k: {"days": grid, "level": [100.0 + 5 * i for i in range(g)]} for k in ("VOO", "02800.HK")},
     }
@@ -277,9 +277,15 @@ def test_every_way_of_adding_it_up_gives_the_total(drawn):
 @settings(max_examples=150, deadline=None)
 @given(some_trades)
 def test_the_total_is_the_account_with_the_trades_less_the_account_without(drawn):
-    """Replay the trades as cash and shares, day by day, with the splits and dividends as they fell."""
+    """Replay the trades as cash and shares, day by day, with the splits and dividends as they fell.
+    Trades a day from a split are left to a test of their own: their price says which side they are on."""
+    beside = {(k, (date.fromisoformat(d) - date(2024, 12, 31)).days + n) for k in SPLITS for d, _ in SPLITS[k] for n in (-1, 0, 1)}
+    drawn = [x for x in drawn if (x[0], x[4]) not in beside]
+    if not drawn:
+        return
     ledger = _from(drawn)
     r = review(ledger, BIG)
+    left = {(w["key"], w["day"], w["price"]) for w in r.warnings if w["code"] == "price_left"}
     marks = {x["key"]: x["end_mark"] for x in r.stocks}
     matched = marks.keys() - {w["key"] for w in r.warnings if w["code"] == "mismatch"}
     money = 0.0
@@ -292,7 +298,7 @@ def test_the_total_is_the_account_with_the_trades_less_the_account_without(drawn
             for d, amount in DIVIDENDS.get(k, []):
                 money += shares[k] * amount * 0.7 if d == day.isoformat() else 0
         for x in ledger.trades:
-            if x.day == day:
+            if x.day == day and (x.key, x.day, x.price) not in left:
                 money -= x.side * x.value + (x.fee or 0)
                 shares[x.key] += x.side * x.qty
     ended = money + sum(q * marks[k] for k, q in shares.items() if q)
@@ -305,7 +311,7 @@ def test_trip_counts_and_sales_are_consistent(drawn):
     r = review(_from(drawn), BIG)
     assert r.after_sell["n"] <= r.counts["sells"]
     assert all(h["won"] <= h["trips"] for h in r.holds.values())
-    assert r.counts["buys"] + r.counts["sells"] == r.counts["trades"] == len(drawn)
+    assert r.counts["buys"] + r.counts["sells"] == r.counts["trades"] == len(drawn) - codes(r).count("price_left")
     assert r.parts["trips_won"] >= 0 >= r.parts["trips_lost"]
 
 
@@ -592,7 +598,8 @@ def test_the_minimum_fee_is_charged_once_an_order(table):
     ("00700(腾讯控股)", "HKD", "00700.HK"), ("00700 腾讯控股", "HKD", "00700.HK"), ("US.AAPL", "", "AAPL"), ("AAPL.US", "", "AAPL"),
     ("BRK B", "USD", "BRK.B"), ("BRK/B", "USD", "BRK.B"), ("BRK.B", "USD", "BRK.B"), ("AAPL250117C00200000", "USD", "AAPL 250117 C 200"),
     ("US.AAPL250117C200000", "", "AAPL 250117 C 200"), ("AAPL 17JAN25 200 C", "USD", "AAPL 250117 C 200"),
-    ("AAPL 01/17/2025 200.00 C", "USD", "AAPL 250117 C 200"), ("600519", "CNH", "600519.CNH"), ("AAPL", "HKD", "AAPL.HKD"),
+    ("AAPL 01/17/2025 200.00 C", "USD", "AAPL 250117 C 200"), ("600519", "CNH", "600519.CNY"), ("AAPL", "HKD", "AAPL.HKD"),
+    ("HKEX:700", "", "00700.HK"), ("NASDAQ:AAPL", "", "AAPL"),
 ])
 def test_symbols(cell, ccy, key):
     assert fills(f"BUY,{cell},1,1,2025-02-03,{ccy},0").trades[0].key == key
@@ -629,8 +636,185 @@ def test_quotes_thousands_and_written_out_dates():
 
 
 def test_counters_and_funds():
-    assert [counter_currency(c) for c in ("00700", "80700", "09001", "09834", "09988")] == ["HKD", "CNH", "USD", "USD", "HKD"]
+    assert [counter_currency(c) for c in ("00700", "80700", "09001", "09834", "09988")] == ["HKD", "CNY", "USD", "USD", "HKD"]
     assert is_fund("02800") and not is_fund("00700")
+
+
+# --------------------------------------------------------------------------- what must not slip into the total
+
+PLAIN = "date,side,symbol,quantity,price,fee,currency"
+
+
+def test_totals_and_notes_under_the_fills_are_not_fills():
+    led = fills("2025-02-03,buy,AAPL,10,230,1,USD", "Total,,,10,,1,USD", "合计：,,,10,,1,USD", "2025-02-28,,Grand Total,10,230,1,USD",
+                "小計,,,10,230,1,USD", "Exported for you,,,,,,", "something,,,odd,,,", head=PLAIN)
+    assert [x.qty for x in led.trades] == [10]
+    assert [(s.row, s.why) for s in led.skipped] == [(8, "row")]
+
+
+@pytest.mark.parametrize(("rows", "qty"), [
+    ((",,,60,201,2025-02-03 10:01:00,",), [40, 60]),  # the order's own row holds its first fill
+    ((",,,15,200,2025-02-03 10:00:00,", ",,,25,200,2025-02-03 10:01:00,"), [15, 25]),  # or adds up the ones below
+    ((",,,40,201,2025-02-03 10:01:00,80@200.5",), [40]),
+])
+def test_the_orders_own_row_is_a_fill_unless_it_adds_up_the_others(rows, qty):
+    head = "side,symbol,order qty,filled qty,fill price,fill time,total fees"
+    led = fills("BUY,AAPL,100,40,200,2025-02-03 10:00:00,2", *rows, head=head)
+    assert [x.qty for x in led.trades] == qty
+    assert math.fsum(x.fee or 0 for x in led.trades) == pytest.approx(2)
+
+
+def test_a_partly_filled_order_counts_its_fills_and_not_what_it_asked_for():
+    led = fills("2025-02-03,buy,AAPL,100,210,2,USD,Partially Filled", "2025-02-03,,,60,209,,,", head=PLAIN + ",status")
+    assert [(x.qty, x.price) for x in led.trades] == [(60, 209)]
+
+
+def test_the_filled_count_beside_the_average_price_says_what_was_filled():
+    row = "BUY,AAPL,100,210,2025-02-03,USD,2,{},{}"
+    led = fills(row.format("Cancelled", "40@200.5"), row.format("Filled", "100@209"), row.format("Cancelled", "0@0.00"),
+                head="side,symbol,quantity,price,time,currency,total fees,status,Filled@Avg Price")
+    assert [(x.qty, x.price) for x in led.trades] == [(40, 200.5), (100, 209)]
+    assert [s.why for s in led.skipped] == ["cancelled"]
+
+
+@pytest.mark.parametrize(("status", "why"), [
+    ("Filled", None), ("全部成交", None), ("已成交", None), ("", None), ("Executed", None), ("已失效", "cancelled"), ("已刪除", "cancelled"),
+    ("Not Filled", "cancelled"), ("Inactive", "cancelled"), ("Withdrawn", "cancelled"), ("Open", "cancelled"), ("已提交", "cancelled"),
+    ("Partially Filled", "status"), ("部成部撤", "status"), ("部分成交已撤单", "status"), ("Whatever", "status"),
+])
+def test_without_a_filled_quantity_only_a_known_status_counts(status, why):
+    asked = fills(f"2025-02-03,buy,AAPL,10,230,1,USD,{status}", head=PLAIN + ",status") if why is None else fills(
+        f"2025-02-03,buy,AAPL,10,230,1,USD,{status}", "2025-02-03,buy,MSFT,1,400,1,USD,Filled", head=PLAIN + ",status")
+    assert [s.why for s in asked.skipped] == ([] if why is None else [why])
+    filled = fills(f"2025-02-03,buy,AAPL,10,230,1,USD,{status}", head=PLAIN.replace("quantity", "filled qty") + ",status")
+    assert len(filled.trades) == 1
+
+
+def test_a_traditional_status_column_is_read():
+    row = "2025-02-03,buy,AAPL,10,230,1,USD,{}"
+    led = fills(row.format("已撤單"), row.format("全部成交"), head=PLAIN + ",訂單狀態")
+    assert (len(led.trades), [s.why for s in led.skipped]) == (1, ["cancelled"])
+
+
+@pytest.mark.parametrize("name", ["费用", "費用", "交易费用", "交易費用", "手续费", "手續費", "总费用", "總費用"])
+def test_every_name_of_the_fee_column(name):
+    assert fills("2025-02-03,buy,700,100,500,9", head=f"date,side,symbol,quantity,price,{name}").trades[0].fee == 9
+
+
+def test_a_hong_kong_code_says_its_currency():
+    led = fills("2025-02-03,buy,80700,100,350", "2025-02-03,buy,09834,100,30", "2025-02-03,buy,700,100,500",
+                head="date,side,symbol,quantity,price")
+    assert [x.ccy for x in led.trades] == ["CNY", "USD", "HKD"]
+
+
+def test_us_trades_on_a_hong_kong_clock_go_back_to_new_yorks_day():
+    led = fills("2025-03-04 02:00:00,buy,AAPL,10,230,1,USD", "2025-03-04 22:30:00,sell,AAPL,10,231,1,USD",
+                "2025-03-04 10:00:00,buy,700,100,500,1,HKD", head=PLAIN)
+    assert [(x.key, x.day.isoformat(), x.time) for x in led.trades] == [
+        ("AAPL", "2025-03-03", "14:00:00"), ("00700.HK", "2025-03-04", "10:00:00"), ("AAPL", "2025-03-04", "10:30:00")]
+    late = "2025-03-04 02:00:00{},buy,AAPL,10,230,1,USD"
+    there = fills(late.format(""), *(f"2025-03-0{d} 11:30:00,sell,AAPL,5,231,1,USD" for d in (4, 5)), head=PLAIN)
+    assert there.trades[0].day == date(2025, 3, 4)
+    for said in (" EST", "Z", " +08:00", " 美东"):
+        assert fills(late.format(said), head=PLAIN).trades[0].day == date(2025, 3, 4)
+    midnight = fills("2025-03-04 00:00:00,buy,AAPL,10,230,1,USD", head=PLAIN)  # a date, not a time of day
+    assert midnight.trades[0].day == date(2025, 3, 4)
+    statement = read(annual({"证券-交易流水": [deal("2025-03-04 02:00:00", "AAPL", "买入", 10, 230, -2300)]}))
+    assert statement.trades[0].day == date(2025, 3, 3)
+
+
+def test_dates_that_could_be_either_way_round_are_pointed_out():
+    row = "{},buy,AAPL,10,230,1,USD"
+    assert fills(row.format("05/05/2025"), row.format("05/11/2025 10:30:00"), head=PLAIN).dates == {
+        "read": "mdy", "example": "05/11/2025"}
+    for other in ("25/11/2025", "11/25/2025"):
+        assert fills(row.format("05/11/2025"), row.format(other), head=PLAIN).dates is None
+    assert fills(row.format("05/05/2025"), row.format("2025-11-05"), head=PLAIN).dates is None
+
+
+def test_rows_that_repeat_another_are_counted_and_said():
+    row = "2025-02-03,buy,AAPL,10,230,1,USD"
+    led = fills(row, row, row, "2025-02-04,buy,AAPL,10,230,1,USD", "Total,,,40,,,", "Total,,,40,,,", head=PLAIN)
+    assert (len(led.trades), led.repeats) == (4, 2)
+
+
+def warned(r: Report, code: str) -> list[dict[str, Any]]:
+    return [{k: v for k, v in w.items() if k != "code"} for w in r.warnings if w["code"] == code]
+
+
+def test_a_price_far_from_the_market_is_left_out_and_an_odd_one_is_said():
+    rows = ["BUY,AAA,10,34,2025-09-30,USD,0", "SELL,AAA,10,3500,2025-09-30,USD,0", "BUY,AAA,10,70,2025-09-29,USD,0"]
+    r = review(fills(*rows), BIG)
+    assert warned(r, "price_left") == [{"key": "AAA", "day": date(2025, 9, 30), "price": 3500, "near": pytest.approx(35, rel=1e-3)}]
+    assert warned(r, "price_odd") == [{"key": "AAA", "day": date(2025, 9, 29), "price": 70, "near": pytest.approx(35, rel=1e-3)}]
+    assert r.total == pytest.approx(review(fills(rows[0], rows[2]), BIG).total)
+    before = review(fills("BUY,AAA,1,120,2025-03-31,USD,0", "BUY,AAA,1,9,2025-03-31,USD,0"), BIG)
+    assert warned(before, "price_left")[0]["near"] == pytest.approx(120, rel=1e-3)  # in the shares of that day
+
+
+def test_when_no_price_is_near_the_code_is_another_stock():
+    r = review(fills("BUY,AAA,10,3500,2025-09-30,USD,0", "SELL,AAA,10,70,2025-10-01,USD,0"), BIG)
+    assert codes(r) == ["mismatch"]
+    assert r.counts["trades"] == 2
+
+
+@pytest.mark.parametrize(("day", "price", "now"), [
+    ("2025-05-04", 33, 1), ("2025-05-04", 132, 4), ("2025-05-05", 33, 1), ("2025-05-05", 132, 4), ("2025-05-06", 33, 1),
+])
+def test_a_trade_beside_a_split_is_on_the_side_its_price_is(day, price, now):
+    table = PriceTable(make_table({"AAA": [130.0, 131.0, 33.0, 33.0, 33.0]}, splits={"AAA": [["2025-05-05", 4.0]]}))
+    r = review(fills(f"BUY,AAA,1,{price},{day},USD,0"), table)
+    assert r.total == pytest.approx(33 * now - price)
+
+
+def test_an_option_sold_first_without_holdings_is_pointed_out():
+    sold = "SELL,AAA250930C10,1,20,2025-08-01,USD,0"
+    assert warned(review(fills(sold), BIG), "sold_option") == [{"key": "AAA 250930 C 10"}]
+    for others in (("BUY,AAA250930C10,1,15,2025-07-01,USD,0",), ("BUY,AAA250930C10,2,15,2025-08-02,USD,0",),
+                   ("SELL,AAA,100,10,2025-09-30,USD,0", "BUY,AAA,100,35,2025-09-30,USD,0")):
+        assert "sold_option" not in codes(review(fills(sold, *others), BIG))
+    assert "sold_option" not in codes(review(fills("SELL,AAA250930C90,1,20,2025-08-01,USD,0"), BIG))
+
+
+def test_a_spin_off_is_income_without_tax_and_is_said():
+    rows = {"AAA": [100.0, 100.0, 50.0, 50.0, 50.0]}
+    split = {"AAA": [["2025-05-05", 2.0]]}
+    table = PriceTable(make_table(rows, splits=split, spins={"AAA": [["2025-04-10", 8.0]]}, dividends={"AAA": [["2025-04-10", 1.0]]}))
+    r = review(fills("BUY,AAA,10,100,2025-03-31,USD,0"), table)
+    assert r.total == pytest.approx(10 * (8 + 0.7))
+    assert warned(r, "spin") == [{"key": "AAA"}]
+    assert "spin" not in codes(review(fills("BUY,AAA,10,100,2025-04-10,USD,0"), table))
+
+
+def test_warrants_pay_no_stamp_duty():
+    day = date(2025, 3, 3)
+    assert hk_fees(20_000, day, "00700").stamp_duty == 20
+    assert [hk_fees(20_000, day, c).stamp_duty for c in ("28123", "55123", "10000", "79999")] == [0, 0, 0, 0]
+    assert hk_fees(20_000, day, "28123").exchange == hk_fees(20_000, day, "00700").exchange
+
+
+def test_a_year_only_traded_after_the_prices_end_says_so():
+    grid = ["2024-12-31", "2025-01-31", "2025-02-28"]
+    early = PriceTable(make_table({"AAA": [30.0, 31.0, 32.0]}, grid=grid, complete=False))
+    with pytest.raises(ReviewError) as e:
+        review(fills("BUY,AAA,1,32,2025-03-03,USD,0"), early)
+    assert e.value.code == "after"
+    assert "2025-02-28" in str(e.value)
+
+
+def test_the_order_of_the_warnings():
+    table = PriceTable(make_table({"AAA": [100.0, 100.0, 50.0, 50.0, 50.0]}, spins={"AAA": [["2025-04-10", 8.0]]}, stale={"AAA": "2025-06-30"}))
+    row = "09/02/2025,buy,AAA,1,{},{},{}"
+    led = fills(row.format(50, "", "USD"), row.format(50, "", "USD"), row.format(100, 1, "USD"), row.format(5000, 1, "USD"),
+                "03/03/2025,buy,AAA,1,100,1,USD", "03/03/2025,buy,ZZZ,1,1,1,USD", "03/03/2025,sell,AAA250930C10,1,20,1,USD",
+                "03/03/2025,buy,YYY,1,1,1,XXX", "x,,,y,,,", head=PLAIN)
+    r = review(led, table)
+    assert codes(r) == ["no_rate", "dates", "price_left", "price_odd", "fees_missing", "unpriced", "stale", "spin", "sold_option",
+                        "skipped", "repeats"]
+    text = printed(r)
+    beside, below = text.index("Dates such as 09/02/2025 are read as month first."), text.index("Rows that repeat another row")
+    assert text.index("Your trades") < beside < below
+    assert "AAA at 5,000.00 on 2025-09-02 is left out: the market was near 50.0" in " ".join(text.split())
 
 
 # --------------------------------------------------------------------------- Futu's annual statement

@@ -15,7 +15,7 @@ import math
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from futu_algo.review.fees import exchange_lines, hk_fees, us_fee
@@ -29,7 +29,8 @@ INDEXES = ("VOO", "02800.HK")
 SAME_END = 4
 # An exercise settles into shares within days of the expiry.
 SETTLED = 4
-WRONG_STOCK = 2.5
+# A price this many times beyond the week's closes is not that week's; this many, not that stock's.
+OFF, FAR = 1.5, 5.0
 HOLDS = (("d0", 0), ("w1", 7), ("m1", 30), ("m3", 90), ("long", math.inf))
 EPS = 1e-9
 
@@ -77,16 +78,28 @@ def _plain(x: Any) -> Any:
 
 @dataclass
 class _Mark:
-    """What one unit is worth at the end, and how it got there."""
+    """What one unit is worth at the end, and what it pays on the way there."""
 
     price: float
     by: str
     # The table's prices are this security's; otherwise its splits and dividends are not either.
     priced: bool
-    dividends: list[tuple[date, float]]
+    income: list[tuple[date, float]]
 
     def paid(self, after: date, until: date) -> float:
-        return sum(a for d, a in self.dividends if after < d <= until)
+        return sum(a for d, a in self.income if after < d <= until)
+
+
+@dataclass
+class _Check:
+    """One price against the table's around that day."""
+
+    # Shares at the end for one of the trade's, on the side of a split its price belongs to.
+    factor: float
+    # The nearest close, in the shares of the trade; None when there is none to compare with.
+    near: float | None
+    off: bool = False
+    far: bool = False
 
 
 @dataclass
@@ -132,6 +145,8 @@ class _Review:
 
         inside = [x for x in ledger.trades if self.start < x.day <= self.end]
         later = sum(x.day > self.end and x.day.year == table.year for x in ledger.trades)
+        if later and not inside:
+            raise ReviewError("after", year=table.year, end=self.end)
         if later:
             self._warn("after_table", n=later)
         self.trades = [x for x in inside if self._rate(x.ccy) is not None]
@@ -140,11 +155,10 @@ class _Review:
         if not self.trades:
             years = ", ".join(map(str, years_of(ledger)))
             raise ReviewError("no_trades_year", year=table.year, years=years)
+        if ledger.dates:
+            self._warn("dates", **ledger.dates)
 
         self.held = self._held_at_end()
-        self.by_key: dict[str, list[Trade]] = defaultdict(list)
-        for x in self.trades:
-            self.by_key[x.key].append(x)
         self.left = {m.key: m.day for m in ledger.moves if m.kind == "expiry" and m.day <= self.end}
         self.opened = {p.key for p in ledger.opening.positions} if ledger.opening else set()
         self.securities = {x.key: x.security for x in self.trades}
@@ -154,9 +168,12 @@ class _Review:
         for m in ledger.moves:
             market: Market | None = "HK" if m.key.endswith(".HK") else "US" if m.key in table else None
             self.securities.setdefault(m.key, Security(m.key, market, m.key))
+        self._check_prices()
+        self.by_key: dict[str, list[Trade]] = defaultdict(list)
+        for x in self.trades:
+            self.by_key[x.key].append(x)
         self.tax = self._withholding()
         self.mults = {k: self._mult(k) for k in self.by_key}
-        self.mismatched = {k for k in self.by_key if self._wrong_stock(k)}
         self.marks = {k: self._mark(k) for k in self.by_key}
         self.fees, self.hk_lines = self._fees()
         self.scored = [self._score(i, x) for i, x in enumerate(self.trades)]
@@ -210,18 +227,53 @@ class _Review:
     def _in_table(self, sec: Security) -> bool:
         return sec.market is not None and sec.option is None and sec.key in self.table
 
-    def _wrong_stock(self, key: str) -> bool:
-        """A code can be reused, or stand for something else abroad: then no trade is near the price."""
-        if not self._in_table(self.securities[key]):
-            return False
-        for x in self.by_key[key]:
-            close = self.table.close_near(key, x.day)
-            if close is None:
-                return False
-            ratio = x.value / x.qty / self.table.split_factor(key, x.day) / close
-            if 1 / WRONG_STOCK <= ratio <= WRONG_STOCK:
-                return False
-        return True
+    def _check_prices(self) -> None:
+        """Hold every stock's prices against the table's. With none of them near, the code stands for
+        something else there and the table is not used for it; one far out among others is a slip in
+        the file and cannot count."""
+        checks: dict[int, _Check] = {}
+        by_key: dict[str, list[_Check]] = defaultdict(list)
+        for i, x in enumerate(self.trades):
+            if self._in_table(x.security):
+                checks[i] = self._check(x.key, x.price, x.day)
+                by_key[x.key].append(checks[i])
+        if self.ledger.opening:
+            traded = {x.key for x in self.trades}
+            for p in self.ledger.opening.positions:
+                if p.key not in traded and p.price > 0 and not p.fund and self._in_table(p.security):
+                    by_key[p.key].append(self._check(p.key, p.price, self.start))
+        # A list and not a set: the warnings follow it.
+        self.mismatched = [k for k, mine in by_key.items() if all(c.off for c in mine)]
+        self.factors: dict[int, float] = {}
+        kept = []
+        for code in ("price_left", "price_odd"):
+            for i, x in enumerate(self.trades):
+                c = checks.get(i)
+                bad = c is not None and c.off and x.key not in self.mismatched
+                if c and bad and c.far == (code == "price_left"):
+                    self._warn(code, key=x.key, day=x.day, price=x.price, near=c.near)
+        for i, x in enumerate(self.trades):
+            c = checks.get(i)
+            if c and x.key not in self.mismatched:
+                if c.far:
+                    continue
+                self.factors[id(x)] = c.factor
+            kept.append(x)
+        self.trades = kept
+
+    def _check(self, key: str, price: float, day: date) -> _Check:
+        around = self.table.closes_around(key, day)
+        # The day itself, the day before and the day after: a trade by a split may be dated by another
+        # clock, and its price shows which shares it was in.
+        factors = [self.table.split_factor(key, day + timedelta(days=n)) for n in (0, -1, 1)]
+        if not around:
+            return _Check(factors[0], None)
+        if price <= 0:
+            return _Check(factors[0], around[0] * factors[0])
+        factor = min(factors, key=lambda f: abs(math.log(price / f / around[0])))
+        own = price / factor
+        return _Check(factor, around[0] * factor, own > OFF * max(around) or own < min(around) / OFF,
+                      own > FAR * max(around) or own < min(around) / FAR)
 
     def _priced(self, key: str) -> bool:
         return self._in_table(self.securities[key]) and key not in self.mismatched
@@ -231,7 +283,7 @@ class _Review:
 
     def _own_price(self, x: Trade) -> float:
         """The trade's price per unit in end-of-year shares, from its gross amount."""
-        return x.value / (x.qty * self._split(x.key, x.day) * self.mults[x.key])
+        return x.value / (x.qty * self.factors.get(id(x), 1.0) * self.mults[x.key])
 
     def _ended(self, key: str) -> date | None:
         """When an option stopped existing: at expiry, or earlier when it was assigned."""
@@ -245,30 +297,48 @@ class _Review:
         """What an option was worth when it ended. One the file shows expiring or being exercised is
         worth nothing: the shares it turned into are a trade of their own at the strike. One held
         since before the year and sold would, left alone, have been held to its expiry."""
+        return self._unsettled(key) if key in self.opened else 0.0
+
+    def _unsettled(self, key: str) -> float:
+        """A US option's value at its expiry by the close of its stock; 0 when the file shows how it ended."""
         sec = self.securities[key]
         option = sec.option
-        if option is None or sec.market != "US" or key not in self.opened or key in self.left:
+        if option is None or sec.market != "US" or key in self.left or option.root not in self.table:
             return 0.0
-        root = option.root
         settled = any(abs(x.price - option.strike) < 0.005 and abs((x.day - option.expiry).days) <= SETTLED
-                      for x in self.by_key.get(root, ()))
-        spot = self.table.traded_near(root, option.expiry) if root in self.table else None
+                      for x in self.by_key.get(option.root, ()))
+        spot = self.table.traded_near(option.root, option.expiry)
         if settled or spot is None:
             return 0.0
         return max(spot - option.strike if option.right == "C" else option.strike - spot, 0.0)
 
+    def _sold_first(self) -> list[str]:
+        """Options whose first trade of the year is a sale, in a file with no holdings, worth something
+        at expiry: written, as they are counted, or held since last year."""
+        if self.ledger.opening is not None:
+            return []
+        out = []
+        for key in self.by_key:
+            sec = self.securities[key]
+            if sec.option is None or sec.option.expiry > self.end:
+                continue
+            mine = self.by_key[key]
+            if mine[0].side < 0 and sum(x.side * x.qty for x in mine) < 0 and self._unsettled(key) > 0:
+                out.append(key)
+        return out
+
     def _mark(self, key: str) -> _Mark:
         priced = self._priced(key)
         keep = 1 - self.tax.get(self.securities[key].market or "", 0.0)
-        dividends = [(d, a * keep) for d, a in self.table.dividends(key)] if priced else []
+        income = [(d, a * keep) for d, a in self.table.dividends(key)] + self.table.spins(key) if priced else []
         if key in self.held:
-            return _Mark(self.held[key].price, "statement", priced, dividends)
+            return _Mark(self.held[key].price, "statement", priced, income)
         if self._ended(key):
             return _Mark(self._at_expiry(key), "expired", False, [])
         if priced and (last := self.table.closes(key)[-1]) is not None:
-            return _Mark(last, "table", True, dividends)
+            return _Mark(last, "table", True, income)
         trades = self.by_key.get(key)
-        return _Mark(self._own_price(trades[-1]) if trades else 0.0, "last", priced, dividends)
+        return _Mark(self._own_price(trades[-1]) if trades else 0.0, "last", priced, income)
 
     # ------------------------------------------------------------------- fees
 
@@ -314,7 +384,7 @@ class _Review:
 
     def _score(self, i: int, x: Trade) -> _Scored:
         mark, mult = self.marks[x.key], self.mults[x.key]
-        qty, price = x.qty * self._split(x.key, x.day), self._own_price(x)
+        qty, price = x.qty * self.factors.get(id(x), 1.0), self._own_price(x)
         rate = self._rate(x.ccy) or 0.0
         gain = mark.price + mark.paid(x.day, self.end) - price
         return _Scored(i, x, qty, price, mult, rate, self.fees[i] * rate, x.side * qty * mult * gain * rate, gain)
@@ -328,10 +398,15 @@ class _Review:
         unpriced = {k for k in self.open if self.marks[k].by == "last"}
         # Still open at a price the market has not confirmed for a while: halted or delisted.
         stale = {k for k in self.open if self.marks[k].by == "table" and k in self.table.stale}
-        for code, found in (("mismatch", self.mismatched), ("unpriced", unpriced), ("stale", stale)):
+        # The shares handed out count at what they were worth that day, not at the end.
+        spun = {k for k in self.by_key if self._priced(k)
+                and any(x.day < d for x in self.by_key[k] for d, _ in self.table.spins(k))}
+        for code, found in (("mismatch", self.mismatched), ("unpriced", unpriced), ("stale", stale), ("spin", spun)):
             for key in self.by_key:
                 if key in found:
                     self._warn(code, key=key)
+        for key in self._sold_first():
+            self._warn("sold_option", key=key)
         account = self._account(total)
         # A cancelled order was read and is rightly not a trade; the warning is for rows that were not read.
         why = Counter(s.why for s in self.ledger.skipped if s.why != "cancelled")
@@ -339,6 +414,8 @@ class _Review:
             self._warn("forex")
         if why:
             self._warn("skipped", n=sum(why.values()), why=dict(why))
+        if self.ledger.repeats:
+            self._warn("repeats", n=self.ledger.repeats)
         options = sum(self.securities[k].option is not None for k in self.by_key)
         return Report(
             year=self.table.year, start=self.start, end=self.end, complete=self.table.complete,
