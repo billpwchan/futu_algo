@@ -73,3 +73,21 @@ def test_random_fills(seed: int, tmp_path: Path) -> None:
     with path.open("w", newline="") as f:
         csv.writer(f).writerows([["date", "side", "symbol", "quantity", "price", "fee", "currency"], *rows])
     assert differences(javascript(path), python(path)) == []
+
+
+def test_rows_that_cannot_be_read_are_counted_alike(tmp_path: Path) -> None:
+    path = tmp_path / "fills.csv"
+    path.write_text(
+        "date,side,symbol,quantity,price,fee,currency,status\n"
+        "2025-02-03,buy,AAPL,10,230,1,USD,Filled\n"
+        "2025-02-04,buy,AAPL,10,231,1,USD,Cancelled\n"
+        ",buy,NVDA,10,120,1,USD,Filled\n"
+        "2025-02-05,transfer,NVDA,10,120,1,USD,Filled\n"
+        "2025-02-06,buy,NVDA,10,,1,USD,Filled\n"
+        "2025-02-07,sell,28123,1000,0.2,1,HKD,Filled\n")
+    js, py = javascript(path), python(path)
+    # Each names the reasons in its own words; how many rows are missing is the same.
+    for report in (js, py):
+        assert isinstance(report, dict)
+        assert [w.pop("why", None) and w["n"] for w in report["warnings"]] == [None, 3]
+    assert differences(js, py) == []

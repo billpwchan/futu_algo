@@ -49,7 +49,33 @@ the header row is enough, never the trades.
 uvx futu-algo review statement.xlsx
 ```
 
-<!-- review-terminal -->
+```text
+Futu annual statement · 2025-01-01 → 2025-12-31 · 56 trades
+
+Your trades in 2025 cost you HK$338,866 against doing nothing.
+24 of 56 trades beat leaving things as they were.
+
+Round trips that made money   +58,131                                  █████
+Round trips that lost money  −288,885              ▐████████████████████████
+Bought and still held         −10,118             ▐▏
+Sold what you already had     −94,545     ▐███████▎
+Fees                           −3,450     ▏
+Total                        −338,866     █████████████████████████████
+
+The account over the year
+Your account         +23.2%  ███████████████████▊
+Doing nothing        +55.4%  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+S&P 500 (VOO)        +18.9%  ━━━━━━━━━━━━━━━━
+Tracker Fund 2800    +32.4%  ━━━━━━━━━━━━━━━━━━━━━━━━━━━╸
+
+Sold too early
+17 of 28 sales came too early: by 2025-12-31 those shares had made
+HK$421,939 more. The other 11 avoided a fall of HK$161,957.
+                      quantity   price   since  made more
+04-08     sell  NVDA       100   96.60  +93.1%    +69,964
+02-19     sell  PLTR       100  111.48  +59.4%    +51,562
+01-08     sell  PLTR        50   68.28   +160%    +42,587
+```
 
 `--json` gives every number, `--detail` every trade. `--opend` reads the year's fills from a running
 [Futu OpenD](https://openapi.futunn.com/futu-api-doc/en/), read-only. Without

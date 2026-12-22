@@ -728,19 +728,19 @@ def test_money_without_a_rate_leaves_the_account_out(part):
     assert review(read(annual(rows)), BIG).account is not None
 
 
-def test_an_account_on_borrowed_money_is_not_warned_about_small_change():
-    def of(interest: float) -> Report:
+def test_what_the_trades_do_not_explain_is_warned_about_when_there_is_capital_to_compare():
+    def of(opening: float, interest: float) -> Report:
         return review(read(annual({
             "证券-交易流水": [deal("2025-08-01 10:00:00", "CCC", "买入", 1, 50, -50)],
             "证券-持仓总览": [held("期末", "CCC", 1, 61.25)],
-            "证券-资金总览": [cash("期初", -10_000), cash("期末", -10_050 + 1.5 * 0.7 + interest)],
+            "证券-资金总览": [cash("期初", opening), cash("期末", opening - 50 + 1.5 * 0.7 + interest)],
         })), BIG)
 
-    small, large = of(-20), of(-900)
-    assert small.account is not None and small.account["capital"] < 0
-    assert codes(small) == []
-    assert large.warnings == [{"code": "other_large", "share": pytest.approx(-900 / large.account["capital"])}]
+    large = of(10_000, -900)
+    assert large.warnings == [{"code": "other_large", "share": pytest.approx(-0.09)}]
     assert "−US$900 of the account's result" in " ".join(printed(large).split())
+    assert of(10_000, -20).warnings == []
+    assert of(-10_000, -900).warnings == []  # borrowed money: the capital is below zero
 
 
 def test_moves_that_are_not_money_from_outside():

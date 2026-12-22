@@ -524,9 +524,8 @@ class _Review:
             for k in INDEXES:
                 grown = [(x, self._growth(k, d)) for d, x in [(self.start, opened), *paid_in]]
                 pct[k] = None if any(g is None for _, g in grown) else math.fsum(x * (g or 0.0) for x, g in grown) / capital
-        # Borrowed money can make the capital negative; the comparison is with its size.
-        if abs(round(other, 2)) > 0.03 * abs(capital):
-            self._warn("other_large", share=other / capital if capital else None)
+            if abs(other) > 0.03 * capital:
+                self._warn("other_large", share=other / capital)
         return {"open": opened, "close": closed, "external": external, "profit": profit, "nothing": nothing,
                 "other": other, "capital": capital, "pct": pct}
 

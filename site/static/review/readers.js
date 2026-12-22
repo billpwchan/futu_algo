@@ -226,7 +226,10 @@ function finish(ledger) {
     sizes.set(t.key, seen.set(t.mult, (seen.get(t.mult) ?? 0) + 1));
   }
   for (const t of trades) if (sizes.get(t.key)?.size > 1) [[t.mult]] = [...sizes.get(t.key)].sort((a, b) => b[1] - a[1]);
-  return { ...ledger, base: ledger.base || largest(trades), trades };
+  // Futu's statement names no currency of its own; its totals are in Hong Kong dollars.
+  const hkd = ledger.source === 'futu-annual' && ([...trades, ...ledger.flows].some((x) => x.ccy === 'HKD')
+    || [ledger.opening, ledger.closing].some((b) => b && 'HKD' in b.cash));
+  return { ...ledger, base: ledger.base || (hkd ? 'HKD' : largest(trades)), trades };
 }
 
 /** Positions of one key from several accounts as one. */
