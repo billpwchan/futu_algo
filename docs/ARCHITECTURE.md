@@ -17,6 +17,8 @@ src/futu_algo/
 ├── strategy/          Strategy API, registry, built-in strategies, look-ahead check
 ├── verify/            the cost statement: engine, terminal and image renderers, index
 │                      membership (universes/), the strategy board
+├── review/            a year of someone's own trades against doing nothing: file readers, price
+│                      tables, engine, terminal statement, read-only OpenD source
 ├── backtest/          simulator, metrics, runner and JSON/CSV reports
 ├── live/              engine, executor, brokers (Futu, local sim), bar feed, risk, SQLite state
 ├── screener/          Futu server-side screening + optional strategy confirmation
@@ -92,10 +94,30 @@ judged against it, not against zero.
 adds or changes and writes their statements into the check summary. On master the `Pages`
 workflow reruns every entry on the published archive (`futu-algo board --offline`, which writes
 `board/results.json`) and builds `site/` with the console's own stylesheet and chart code into the
-GitHub Pages site, so nothing is committed back to the branch: the board, and a
-trading bill that reads a Futu fills export in the browser (`site/static/bill-core.js`, with the
-fee schedule ported to `hkfees.js` and tested against `market/costs.py`). The bill page uploads
-nothing.
+GitHub Pages site, so nothing is committed back to the branch.
+
+## The trade review
+
+`/` on the site and `futu-algo review` answer the same question, whose arithmetic is in
+[review.md](review.md). They are two implementations of one specification, written separately:
+`site/static/review/` (ES modules without a DOM or a dependency, so Node can test them) and
+`src/futu_algo/review/`. `tests/test_review_parity.py` runs both on the example account in three
+brokers' formats and on random ledgers and compares every number in the two reports.
+`tests/test_review_truth.py` checks both against accounts simulated day by day beside a twin that
+makes no trades, and `tests/test_review_cases.py` against answers worked out by hand.
+
+- **Readers** turn a file into a ledger: trades, opening and closing holdings, cash movements,
+  corporate actions. A file is recognised by its content. A row that cannot be read is counted and
+  shown, never guessed.
+- **Price tables.** `scripts/price_tables.py` writes one file a year with the weekly closes, splits
+  and dividends of every US and Hong Kong stock, about 1 MB compressed. The `Prices` workflow rebuilds
+  the current year after each US close and keeps the files on the `data` release; `Pages` copies them
+  into the site, because release assets cannot be fetched from another origin. A page or a terminal
+  asks for a whole year, so no server learns a symbol.
+- **The page** (`site/static/home/`) uploads nothing and keeps nothing between visits. The fee
+  schedules are ported from `market/costs.py` to `hkfees.js` and `usfees.js` and tested against it.
+- **The example account** comes from `scripts/sample_statement.py`: invented orders at the closes of
+  the day, written in three file formats that must read back as the same trades.
 
 ## Live engine
 

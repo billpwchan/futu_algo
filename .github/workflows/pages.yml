@@ -1,6 +1,7 @@
 name: Pages
 
-# Runs every board entry on the published data and deploys the site: the board and the bill page.
+# Runs every board entry on the published data and deploys the site: the trade review, with its
+# price tables, and the strategy board.
 on:
   push:
     branches: [master]
@@ -8,9 +9,10 @@ on:
       - "site/**"
       - "board/**"
       - "src/futu_algo/**"
+      - "tests/fixtures/review/**"
       - ".github/workflows/pages.yml"
   workflow_run:
-    workflows: [Data]
+    workflows: [Data, Prices]
     types: [completed]
     branches: [master]
   workflow_dispatch:
@@ -55,8 +57,12 @@ jobs:
           set -e
           # 2: some entries failed; the rest are ranked and the failures are listed above.
           if [ "$rc" -eq 2 ]; then echo "::warning::Some board entries failed; see the log."; elif [ "$rc" -ne 0 ]; then exit "$rc"; fi
+      - name: Price tables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download data --dir prices --pattern 'prices-*.bin' --pattern names-hk.json
       - name: Build
-        run: site/build.sh _site
+        run: PRICES=prices site/build.sh _site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

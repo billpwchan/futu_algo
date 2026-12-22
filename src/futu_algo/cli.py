@@ -1,6 +1,7 @@
 """``futu-algo`` command line.
 
     futu-algo verify "<formula>" 00700     what a strategy keeps after HK costs (no account needed)
+    futu-algo review statement.xlsx        did this year's trades beat doing nothing (file or --opend)
     futu-algo init config.yaml             write a commented starter config (+ .env.example)
     futu-algo check -c config.yaml         validate config and test the OpenD connection
     futu-algo web -c config.yaml           web console (add --engine to start trading)
@@ -507,6 +508,39 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_review(args: argparse.Namespace) -> int:
+    from futu_algo.i18n import current, set_lang, t
+    from futu_algo.review import PriceTables, ReviewError, read, read_file, review_year
+    from futu_algo.review.render import render
+
+    set_lang(args.lang)
+    tables = PriceTables(Path(args.prices) if args.prices else None, offline=args.offline)
+    try:
+        if bool(args.file) == args.opend:
+            raise ReviewError("source")
+        if args.opend:
+            from futu_algo.review.opend import read_opend
+
+            ledger = read_opend(args.year or date.today().year, host=args.host, port=args.port)
+        elif args.file == "-":
+            ledger = read(sys.stdin.buffer.read())
+        else:
+            ledger = read_file(Path(args.file))
+        report = review_year(ledger, tables.load, args.year)
+    except FutuAlgoError as exc:
+        print(f"{t('verify.error')}{exc}", file=sys.stderr)
+        return 2
+    payload = json.dumps(report.to_dict(), ensure_ascii=False, indent=2, allow_nan=False)
+    if args.out:
+        Path(args.out).write_text(payload, encoding="utf-8")
+    if args.json:
+        print(payload)
+    else:
+        listed = any(x["key"].endswith(".HK") for x in report.stocks)
+        render(report, detail=args.detail, names=tables.hk_names(current()) if listed else None)
+    return 0
+
+
 def cmd_board(args: argparse.Namespace) -> int:
     from futu_algo.data.public import PublicSource
     from futu_algo.i18n import set_lang
@@ -607,6 +641,27 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--lang", help="en, zh-Hans or zh-Hant (default: system language)")
     s.add_argument("--offline", action="store_true", help="use cached data only")
     s.set_defaults(func=cmd_verify)
+    s = sub.add_parser(
+        "review",
+        help="did this year's trades beat doing nothing; from your broker's file, read on this computer",
+        description="Read a Futu/moomoo annual statement (.xlsx), an IBKR activity statement (.csv) or any list of "
+        "fills, price every trade again at the end of the year, and show what the trades added or cost "
+        "against making none of them. The file stays on this computer.",
+    )
+    s.add_argument("file", nargs="?", metavar="FILE", help="the statement or list of fills, or - for stdin")
+    s.add_argument("--opend", action="store_true",
+                   help="read your own fills from a running Futu OpenD instead of a file (only queries, never orders)")
+    s.add_argument("--host", default="127.0.0.1", help="OpenD address (default 127.0.0.1)")
+    s.add_argument("--port", type=int, default=11111, help="OpenD port (default 11111)")
+    s.add_argument("--year", type=int, help="default: the latest year with trades, in January and February the one before; "
+                        "with --opend, this year")
+    s.add_argument("--detail", action="store_true", help="also show every stock and every trade")
+    s.add_argument("--json", action="store_true", help="print every number as JSON")
+    s.add_argument("--out", metavar="PATH", help="also write the JSON to this file")
+    s.add_argument("--lang", help="en, zh-Hans or zh-Hant (default: system language)")
+    s.add_argument("--prices", metavar="DIR", help="folder with prices-YEAR.bin, instead of downloading them")
+    s.add_argument("--offline", action="store_true", help="use cached prices only")
+    s.set_defaults(func=cmd_review)
 
     s = sub.add_parser(
         "board",

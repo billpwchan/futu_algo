@@ -1,0 +1,4 @@
+date,side,symbol,quantity,price,fee,currency
+2025-03-03,buy,AAPL,20,238.10,2.00,USD
+2025-06-12,sell,AAPL,20,199.20,2.05,USD
+2025-04-08,buy,0700.HK,100,435.20,58.10,HKD

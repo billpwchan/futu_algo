@@ -1,0 +1,174 @@
+"""Browser tests: the trade review on the built site, with a statement dropped in."""
+
+from __future__ import annotations
+
+import functools
+import http.server
+import os
+import subprocess
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.e2e
+
+playwright_api = pytest.importorskip("playwright.sync_api")
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "tests" / "fixtures" / "review"
+TOTAL = "−HK$338,866"
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory) -> Iterator[str]:
+    work: Path = tmp_path_factory.mktemp("site")
+    prices = work / "prices"
+    prices.mkdir()
+    (prices / "prices-2025.bin").write_bytes((FIXTURES / "prices-2025.bin").read_bytes())
+    (prices / "names-hk.json").write_text('{"00700": ["TENCENT", "腾讯控股", "騰訊控股"]}', encoding="utf-8")
+    subprocess.run([str(ROOT / "site" / "build.sh"), str(work / "out")], check=True, env={**os.environ, "PRICES": str(prices)})
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *_: object) -> None:
+            pass
+
+    class Server(http.server.ThreadingHTTPServer):
+        request_queue_size = 128  # the page asks for a dozen modules at once; five waiting is the default
+
+    server = Server(("127.0.0.1", 0), functools.partial(Quiet, directory=str(work / "out")))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}/"
+    server.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with playwright_api.sync_playwright() as p:
+        b = p.chromium.launch(executable_path=os.environ.get("FUTU_ALGO_CHROMIUM") or None)
+        yield b
+        b.close()
+
+
+@pytest.fixture
+def page(browser, site):
+    problems: list[str] = []
+    p = browser.new_page(viewport={"width": 1280, "height": 800}, locale="en-US")
+    p.set_default_timeout(8000)
+    p.on("pageerror", lambda e: problems.append(str(e)))
+    p.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
+    p.goto(site)
+    p.wait_for_selector(".gap-curve")
+    yield p
+    p.close()
+    assert problems == []
+
+
+def test_opens_on_the_example(page) -> None:
+    assert page.locator(".hero .figure").inner_text() == TOTAL
+    assert "invented" in page.locator(".which").inner_text()
+    assert page.locator(".stems .stem").count() == 56
+
+
+@pytest.mark.parametrize("name", ["futu-annual-2025.xlsx", "ibkr-activity-2025.csv", "futu-fills-2025.csv"])
+def test_reads_a_file_and_sends_nothing(page, site, name: str) -> None:
+    asked: list[tuple[str, str]] = []
+    page.on("request", lambda r: asked.append((r.method, r.url.removeprefix(site))))
+    page.set_input_files("input[type=file]", FIXTURES / name)
+    page.wait_for_selector(".mine")
+    assert page.locator(".hero .figure").inner_text() == TOTAL
+    # One file for everybody's 2025, and nothing of what was dropped in.
+    assert asked == [("GET", "data/prices-2025.bin")]
+
+
+def test_a_stock_opens_from_its_trade(page) -> None:
+    page.locator(".stems").scroll_into_view_if_needed()
+    box = page.locator(".stems").bounding_box()
+    page.mouse.move(box["x"] + box["width"] * 0.29, box["y"] + box["height"] * 0.8)
+    assert "NVDA" in page.locator(".each .readout").inner_text()
+    page.mouse.down()
+    page.mouse.up()
+    assert page.locator(".tile.open .tile-name").inner_text().startswith("NVDA")
+    assert page.locator(".tile.open tbody tr").count() == 5
+
+
+def test_language_and_names(page) -> None:
+    page.click("[data-lang=zh-Hant]")
+    assert page.locator(".tile-name", has_text="騰訊控股").count() == 1
+    assert "帳戶" in page.locator(".hero .caption").inner_text()
+
+
+def test_says_what_is_wrong_with_a_file(page, tmp_path: Path) -> None:
+    bad = tmp_path / "contacts.csv"
+    bad.write_text("Name,Phone\nA,1\n")
+    page.set_input_files("input[type=file]", bad)
+    page.wait_for_selector(".sheet-error")
+    assert "Name, Phone" in page.locator(".sheet-error").inner_text()
+    old = tmp_path / "old.csv"
+    old.write_text("date,side,symbol,quantity,price\n2019-03-04,buy,AAPL,10,170\n")
+    page.set_input_files("input[type=file]", old)
+    page.wait_for_function("document.querySelector('.sheet-error')?.textContent.includes('2019')")
+    # The example stays on screen under the message.
+    assert page.locator(".hero .figure").inner_text() == TOTAL
+
+
+def test_a_gap_in_the_prices_stands_beside_the_number(page, tmp_path: Path) -> None:
+    fills = tmp_path / "fills.csv"
+    fills.write_text("date,side,symbol,quantity,price,fee,currency\n2025-02-10,buy,28123,200000,0.105,60,HKD\n"
+                     "2025-04-08,buy,NVDA,60,97,2,USD\n,buy,AAPL,10,200,1,USD\n")
+    page.set_input_files("input[type=file]", fills)
+    page.wait_for_selector(".mine")
+    said = page.locator(".hero .caveat").all_inner_texts()
+    assert len(said) == 2 and "read 1 of" in said[0] and "28123" in said[1]
+
+
+def test_many_notes_fold_into_one_line(page, tmp_path: Path) -> None:
+    fills = tmp_path / "fills.csv"
+    fills.write_text("date,side,symbol,quantity,price,fee,currency\n2025-02-10,buy,28123,200000,0.105,60,HKD\n"
+                     "2025-04-08,buy,NVDA,60,180,2,USD\n2025-04-08,buy,NVDA,60,180,2,USD\n,buy,AAPL,10,200,1,USD\n")
+    page.set_input_files("input[type=file]", fills)
+    page.wait_for_selector(".mine")
+    notes = page.locator(".hero .caveat")
+    assert [notes.nth(i).is_visible() for i in range(notes.count())] == [True, False, False, False]
+    # The two fills of one order at one price are said once.
+    assert notes.nth(1).text_content().count("180") == 1
+    page.locator(".hero .caveats summary").click()
+    assert all(notes.nth(i).is_visible() for i in range(notes.count()))
+
+
+def test_the_share_image_leaves_amounts_out(page) -> None:
+    make = """async (amounts) => {
+      const [{ cardSVG }, { readFile }, { readTable }, { review }] = await Promise.all([
+        import('./static/home/card.js'), import('./static/review/readers.js'),
+        import('./static/review/table.js'), import('./static/review/review.js')]);
+      const get = async (u) => (await fetch(u)).arrayBuffer();
+      const ledger = await readFile('a.xlsx', await get('samples/futu-annual-2025.xlsx'));
+      const report = review(ledger, await readTable(await get('samples/prices-2025.bin')), { year: 2025 });
+      return cardSVG({ report, amounts, sample: false, name: (k) => k });
+    }"""
+    assert "HK$" not in page.evaluate(make, False)
+    assert "338,866" in page.evaluate(make, True)
+    page.click(".share")
+    page.wait_for_function("document.querySelector('dialog img')?.naturalWidth === 1080")
+    page.keyboard.press("Escape")
+    page.wait_for_function("!document.querySelector('dialog')")
+
+
+@pytest.mark.parametrize("width", [320, 390, 768, 1024, 1440])
+def test_nothing_runs_off_the_side(browser, site, width: int) -> None:
+    p = browser.new_page(viewport={"width": width, "height": 800}, locale="en-US")
+    p.set_default_timeout(8000)
+    p.goto(site)
+    p.wait_for_selector(".gap-curve")
+    assert p.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+    p.close()
+
+
+def test_old_addresses_still_lead_somewhere(browser, site) -> None:
+    p = browser.new_page()
+    p.set_default_timeout(8000)
+    p.goto(site + "bill/")
+    p.wait_for_selector(".gap-curve")
+    assert p.url == site
+    p.close()

@@ -51,39 +51,11 @@
   .top .code { display: none; }
 }
 
-/* bill */
-.bill-sheet { max-width: 840px; }
 .lead { margin: 14px 0 0; font-size: 17px; line-height: 1.6; color: var(--ink2); max-width: 36em; }
-.drop {
-  margin-top: 40px; padding: 40px 36px 34px; border-radius: 3px; background: var(--field);
-  display: flex; flex-direction: column; align-items: flex-start; gap: 16px;
-  transition: box-shadow .2s var(--ease);
-}
-.drop p { margin: 0; font-size: 17px; }
-body.dragging .drop { box-shadow: inset 0 0 0 1.5px var(--ink); }
 .go.pick { position: static; box-shadow: none; width: auto; margin: 0; padding: 0 26px; justify-content: center; }
-.drop .more { margin-top: 4px; }
-.private { margin: 14px 0 0; font-size: 13px; color: var(--ink3); }
-.how .steps { margin-top: 0; }
-.how .steps li { margin-top: 18px; }
-.bill-sheet .sheet-error { margin: 28px 0 0; }
-.years-pick { margin: 26px 0 0; }
-.bill-sheet .hero .figure { font-size: 104px; }
-.trips .say, .bill-sheet .say { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
-.trips .fall { margin-top: 22px; }
-.trips .basis { margin: 14px 0 0; font-size: 15px; color: var(--ink2); }
-.ledger.stocks th.txt, .ledger.stocks td.txt { text-align: left; }
-.ledger.stocks th.num, .ledger.stocks td.num { text-align: right; }
-.ledger.stocks td { border-top: 1px solid var(--ghost); padding-top: 9px; padding-bottom: 9px; }
-.ledger.stocks tr.rest td { color: var(--ink3); }
-@media (max-width: 640px) {
-  .bill-sheet .hero .figure { font-size: min(76px, 17vw); }
-  .drop { padding: 28px 22px 24px; }
-  .ledger.stocks th:nth-child(3), .ledger.stocks td:nth-child(3) { display: none; }
-}
 
 /* type that wraps well in Chinese: no last line of one character */
-.page .hero .caption, .lead, .entry .say, .trips .say, .rank.board td.txt .name, .join p, .use p { text-wrap: pretty; }
+.page .hero .caption, .lead, .entry .say, .rank.board td.txt .name, .join p, .use p { text-wrap: pretty; }
 
 @media (max-width: 640px) {
   .top { gap: 18px; white-space: nowrap; }
@@ -96,8 +68,5 @@ body.dragging .drop { box-shadow: inset 0 0 0 1.5px var(--ink); }
 @media (max-width: 370px) {
   .top .mark { display: none; }
 }
-.page .bill-sheet { max-width: 840px; }
-.trips .fall { max-width: 720px; }
-@media (max-width: 640px) { .trips .fall { max-width: none; } }
 .rank.board td.txt .by a { color: inherit; text-decoration: none; }
 .rank.board td.txt .by a:hover { color: var(--ink2); text-decoration: underline; text-underline-offset: 2px; }
