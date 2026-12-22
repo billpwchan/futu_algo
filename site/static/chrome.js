@@ -3,12 +3,6 @@
 import { lang, setLang } from './js/ui.js';
 import { t } from './strings.js';
 
-function theme() {
-  const saved = localStorage.getItem('futu-algo.theme');
-  if (saved === 'paper' || saved === 'ink') return saved;
-  return matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'paper';
-}
-
 export function chrome(page, { relabel, repaint }) {
   const button = document.getElementById('theme');
   const apply = (name) => {
@@ -25,8 +19,7 @@ export function chrome(page, { relabel, repaint }) {
     for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
     apply(document.documentElement.dataset.theme);
   };
-  apply(theme());
-  label();
+  label(); // first.js has already set the theme
   button.addEventListener('click', () => {
     const next = document.documentElement.dataset.theme === 'ink' ? 'paper' : 'ink';
     localStorage.setItem('futu-algo.theme', next);

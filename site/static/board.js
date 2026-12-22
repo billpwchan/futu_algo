@@ -145,7 +145,7 @@ function table() {
 
 function render() {
   if (failed) { view.replaceChildren(h('p', { class: 'empty' }, t('b.load_error'))); return; }
-  if (!data) { view.replaceChildren(h('p', { class: 'empty' }, t('b.loading'))); return; }
+  if (!data) { view.replaceChildren(h('div', { class: 'sheet board-sheet' }, h('h1', { class: 'stock' }, t('b.title')), h('p', { class: 'empty' }, t('b.loading')))); return; }
   const T = data.terms;
   const E = data.entries;
   const beat = E.filter((e) => e.net > data.hold).length;

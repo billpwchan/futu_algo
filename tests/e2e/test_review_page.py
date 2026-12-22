@@ -172,3 +172,52 @@ def test_old_addresses_still_lead_somewhere(browser, site) -> None:
     p.wait_for_selector(".gap-curve")
     assert p.url == site
     p.close()
+
+
+SHELL = """() => [...document.querySelectorAll('.top a, .top button, h1, .lead, .take, .which, .share, .figure, .caption, .readout')].map((el) => {
+  const b = el.getBoundingClientRect();
+  return [el.innerText.replace(/\\s+/g, ' ').trim(), Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)];
+})"""
+
+
+@pytest.mark.parametrize("locale, scheme, width", [("en-US", "dark", 1280), ("zh-CN", "light", 390), ("zh-HK", "dark", 1280), ("en-US", "light", 390)])
+def test_the_first_screen_is_there_before_the_scripts_and_stays(browser, site, locale: str, scheme: str, width: int) -> None:
+    ctx = browser.new_context(viewport={"width": width, "height": 800}, locale=locale, color_scheme=scheme)
+    # Everything but the small script in the head: what is drawn while the rest is on its way.
+    ctx.route("**/*.js", lambda r: r.continue_() if r.request.url.endswith("/first.js") else r.abort())
+    p = ctx.new_page()
+    p.goto(site)
+    p.evaluate("document.fonts.ready")
+    before = p.evaluate(SHELL), p.title(), p.evaluate("[document.documentElement.lang, document.documentElement.dataset.theme]")
+    assert before[2] == [{"en-US": "en", "zh-CN": "zh-Hans", "zh-HK": "zh-Hant"}[locale], "ink" if scheme == "dark" else "paper"]
+    assert p.locator(".figure").is_visible() and p.locator(".figure").inner_text() == TOTAL
+    ctx.unroute("**/*.js")
+    p.goto(site)
+    p.wait_for_selector(".wide svg")
+    p.evaluate("document.fonts.ready")
+    after = p.evaluate(SHELL)[:len(before[0])], p.title()
+    assert after == before[:2]
+    ctx.close()
+
+
+def test_a_file_chosen_before_the_scripts_have_loaded_is_read(browser, site, tmp_path: Path) -> None:
+    fills = tmp_path / "early.csv"
+    fills.write_text("date,side,symbol,quantity,price,fee,currency\n2025-04-08,buy,NVDA,60,97,2,USD\n")
+    p = browser.new_page(locale="en-US")
+    held = []
+    p.route("**/home/main.js", lambda r: held.append(r))
+    p.goto(site, wait_until="commit")
+    p.set_input_files("input[type=file]", fills)
+    while not held:
+        p.wait_for_timeout(20)
+    held[0].continue_()
+    p.wait_for_selector(".mine", timeout=8000)
+    assert "early.csv" in p.locator(".mine .meta").inner_text()
+    p.close()
+
+
+def test_every_module_is_asked_for_at_once(page) -> None:
+    asked, loaded = page.evaluate("""() => [
+      [...document.querySelectorAll('link[rel=modulepreload], script[type=module]')].map((x) => x.href || x.src).sort(),
+      performance.getEntriesByType('resource').map((x) => x.name).filter((x) => x.endsWith('.js') && !x.endsWith('/first.js')).sort()]""")
+    assert asked == sorted(set(loaded))

@@ -74,9 +74,9 @@ async function takeFile(file) {
   if (file) await take(file.name, await file.arrayBuffer());
 }
 
-async function openSample() {
+async function openSample(first) {
   const [file, prices] = await Promise.all([
-    fetch('samples/futu-annual-2025.xlsx').then((r) => r.arrayBuffer()), table('samples/prices-2025.bin')]);
+    fetch('samples/futu-annual-2025.xlsx').then((r) => r.arrayBuffer()), table('samples/prices-2025.bin'), first]);
   const ledger = await readFile('sample.xlsx', file);
   Object.assign(state, { sample: true, name: '', ledger, base: ledger.base, year: 2025, table: prices, open: null, all: false, allRows: false, error: null });
   state.report = review(ledger, prices, { year: 2025 });
@@ -424,7 +424,13 @@ addEventListener('paste', (e) => {
   else if (/\n/.test(text.trim())) take('', new TextEncoder().encode(text).buffer);
 });
 
+// A file can be chosen on the first screen before this script is here to take it.
+const early = view.querySelector('input[type=file]');
+let waiting = early?.files[0] ?? null;
+early?.addEventListener('change', () => { if (state.report) takeFile(early.files[0]); else [waiting] = early.files; });
+
 chrome('review', { relabel: render });
 const load = (url, set) => fetch(url).then((r) => (r.ok ? r.json() : null)).then((x) => { if (x) set(x); }).catch(() => {});
-await Promise.all([load('data/names-hk.json', (x) => { names = x; }), load('data/years.json', (x) => { index = x; })]);
-await openSample();
+const lists = Promise.all([load('data/names-hk.json', (x) => { names = x; }), load('data/years.json', (x) => { index = x; })]);
+await openSample(lists);
+if (waiting) await takeFile(waiting);
