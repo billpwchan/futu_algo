@@ -104,7 +104,7 @@ GitHub Pages site, so nothing is committed back to the branch.
 `src/futu_algo/review/`. `tests/test_review_parity.py` runs both on the example account in three
 brokers' formats and on random ledgers and compares every number in the two reports.
 `tests/test_review_truth.py` checks both against accounts simulated day by day beside a twin that
-makes no trades.
+makes no trades, and `tests/test_review_cases.py` against answers worked out by hand.
 
 - **Readers** turn a file into a ledger: trades, opening and closing holdings, cash movements,
   corporate actions. A file is recognised by its content. A row that cannot be read is counted and

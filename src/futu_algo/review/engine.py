@@ -14,12 +14,12 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from datetime import date, timedelta
 from typing import Any
 
 from futu_algo.review.fees import exchange_lines, hk_fees, us_fee
-from futu_algo.review.ledger import Ledger, Market, Position, ReviewError, Security, Trade
+from futu_algo.review.ledger import Ledger, Market, Position, ReviewError, Security, Trade, struck
 from futu_algo.review.table import PriceTable
 
 # Tax kept from dividends when the statement does not show it. Funds pay Hong Kong's net.
@@ -130,9 +130,28 @@ def review(ledger: Ledger, table: PriceTable, year: int | None = None) -> Report
     return _Review(ledger, table).report()
 
 
+def _settled_strikes(ledger: Ledger, table: PriceTable) -> Ledger:
+    """Read a strike that could be 1,100 or 1.1 as the one nearer the price of its stock."""
+    settled: dict[str, Security] = {}
+    for x in ledger.trades:
+        option = x.security.option
+        if option is None or option.plain is None or x.key in settled:
+            continue
+        spot = table.traded_near(option.root, x.day) if option.root in table else None
+        if spot:
+            plain = abs(math.log(option.plain / spot)) < abs(math.log(option.strike / spot))
+        else:
+            # A US root the table lacks is an index; Hong Kong's are written in thousandths.
+            plain = x.security.market == "US"
+        settled[x.key] = struck(x.security, option.plain if plain else option.strike)
+    if not settled:
+        return ledger
+    return replace(ledger, trades=[replace(x, security=settled.get(x.key, x.security)) for x in ledger.trades])
+
+
 class _Review:
     def __init__(self, ledger: Ledger, table: PriceTable) -> None:
-        self.ledger = ledger
+        self.ledger = ledger = _settled_strikes(ledger, table) if ledger.source == "fills" else ledger
         self.table = table
         self.start, self.end = table.start, table.end
         self.warned: list[dict[str, Any]] = []

@@ -40,6 +40,7 @@ from futu_algo.review.ledger import (
     Trade,
     busiest_currency,
     in_order,
+    struck,
 )
 
 Row = list[Any]
@@ -169,6 +170,7 @@ def _option(s: str) -> Option | None:
     root = right = ""
     expiry: date | None = None
     strike = 0.0
+    plain: float | None = None
     try:
         if m := re.fullmatch(r"([-.]?)([A-Z][A-Z0-9.]{0,6}?)\s*(\d{6})([CP])(\d+(?:\.\d+)?)", s):
             lead, root, ymd, right, digits = m.groups()
@@ -176,6 +178,7 @@ def _option(s: str) -> Option | None:
             strike = float(digits)
             # OCC and Futu write thousandths; Fidelity (-AAPL250117C200) and others the plain strike.
             if not lead and "." not in digits and (len(digits) == 8 or strike >= 500):
+                plain = strike if len(digits) < 5 else None
                 strike /= 1000
         elif m := re.fullmatch(r"([A-Z0-9.]+) (\d{1,2}[A-Z]{3}\d{2}) ([\d.]+) ([CP])", s):
             root, ymd, right = m[1], m[2], m[4]
@@ -193,7 +196,22 @@ def _option(s: str) -> Option | None:
         return None
     if expiry is None:
         return None
-    return Option(root, expiry, "C" if right == "C" else "P", strike)
+    return Option(root, expiry, "C" if right == "C" else "P", strike, plain)
+
+
+_COMPACT = re.compile(r"[A-Z][A-Z0-9.]{0,6}?\s*\d{6}[CP](\d+(?:\.\d+)?)")
+
+
+def _settle_strikes(trades: list[Trade], codes: Iterable[Any]) -> None:
+    """A file writes all its strikes one way: C200 or C7.5 says plainly, C100000 in thousandths. When
+    nothing in it says, the review asks the price of the stock."""
+    digits = [m[1] for m in (_COMPACT.search(_text(c).upper()) for c in codes) if m]
+    plain = any("." in d or float(d) < 500 for d in digits)
+    if plain == any("." not in d and len(d) > 4 for d in digits):
+        return
+    for x in trades:
+        if (option := x.security.option) and option.plain:
+            x.security = struck(x.security, option.plain if plain else option.strike)
 
 
 def security(cell: Any, exchange: Any = "", ccy: str = "", name: Any = "") -> Security | None:
@@ -981,6 +999,7 @@ def _fills(rows: list[Row]) -> Ledger:
             if _bare_clock(out[-1], cell(r, "time"), cell(r, "date")):
                 clocks.append(out[-1])
     _to_new_york(clocks)
+    _settle_strikes(out, (cell(head, f) for _, head, _ in groups for f in ("code", "name")))
     return Ledger("fills", busiest_currency(out), in_order(out), skipped=skipped,
                   dates={"read": "mdy", "example": unsure} if unsure else None,
                   repeats=_repeats(counted), amounts=amounts)
@@ -1081,7 +1100,8 @@ def _tidy(rows: list[Row], head: Row, at: dict[str, int]) -> list[Row]:
     cells = [(r, k) for r in rows for k in columns if k < len(r) and isinstance(r[k], str)]
     commas = [_DECIMAL_COMMA.fullmatch(_text(r[k])) is not None for r, k in cells]
     if any(commas):
-        points = any(re.search(r"\.\d+\D*$", _text(r[k])) for r, k in cells)
+        # Beside a decimal comma, 1.200 is twelve hundred; 1.25 is a point after all.
+        points = any(re.search(r"\.(?:\d{1,2}|\d{4,})\D*$", _text(r[k])) for r, k in cells)
         for (r, k), comma in zip(cells, commas, strict=True):
             if comma or not points:
                 r[k] = _text(r[k]).replace(".", "").replace(",", ".")

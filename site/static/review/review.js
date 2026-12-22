@@ -4,6 +4,7 @@
 
 import { broker, FUTU, isFund, isWarrant, statutory } from '../hkfees.js';
 import { usFees } from '../usfees.js';
+import { struck } from './readers.js';
 import { dayNumber } from './table.js';
 import { ReadError } from './xlsx.js';
 
@@ -137,6 +138,21 @@ export function review(ledger, table, { year = table.year } = {}) {
   if (!(table.rate(base, G) > 0)) { warn('no_rate', { ccy: [base] }); base = 'USD'; }
   const fx = (ccy, g = G) => table.rate(base, g) / table.rate(ccy, g);
   const fxAt = (from, to, day) => { const g = table.nearest(day); return table.rate(to, g) / table.rate(from, g); };
+
+  // A strike that could be 1,100 or 1.1 is the one nearer the price of its stock.
+  const strikes = new Map();
+  const settle = (t) => {
+    if (!strikes.has(t.key)) {
+      const { root, strike, plain } = t.option;
+      const g = table.nearest(t.day);
+      const spot = table.has(root) ? table.closes(root)[g] : NaN;
+      const apart = (k) => Math.abs(Math.log(k / spot));
+      // A US root the table lacks is an index; Hong Kong's are written in thousandths.
+      strikes.set(t.key, (spot > 0 ? apart(plain) < apart(strike) : t.market === 'US') ? plain : strike);
+    }
+    return struck(t, strikes.get(t.key));
+  };
+  if (ledger.source === 'fills') ledger = { ...ledger, trades: ledger.trades.map((t) => (t.option?.plain ? settle(t) : t)) };
 
   const inside = [];
   let late = 0;

@@ -8,7 +8,7 @@ currency in the key, ``600519.CNY``, so that it can never pick up a US ticker's 
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from itertools import pairwise
 from typing import Literal
@@ -36,6 +36,8 @@ class Option:
     expiry: date
     right: Literal["C", "P"]
     strike: float
+    # NFLX250919C1100 is a strike of 1,100 to some and of 1.1 in OCC's thousandths; this is the plain one.
+    plain: float | None = field(default=None, compare=False)
 
     @property
     def key(self) -> str:
@@ -49,6 +51,14 @@ class Security:
     code: str
     name: str = ""
     option: Option | None = None
+
+
+def struck(sec: Security, strike: float) -> Security:
+    """The same contract with its strike settled."""
+    if sec.option is None:
+        return sec
+    option = replace(sec.option, strike=strike, plain=None)
+    return replace(sec, key=option.key, code=option.key, option=option)
 
 
 @dataclass

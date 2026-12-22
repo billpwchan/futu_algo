@@ -19,7 +19,7 @@ If `uvx` is missing: `pip install futu-algo`, then `futu-algo review ...`.
 
 - It reads by content, not by name: Futu yearly statement (`.xlsx`, 年度账单), IBKR activity statement (`.csv`, English), the fills exported from the Futu or moomoo desktop app, and any table with a header that has side, symbol, quantity and price. `-` reads CSV from stdin.
 - `--json` gives every number; read it instead of the printed statement. Without it the same result prints for a person, in `--lang zh-Hans|zh-Hant|en`.
-- `--year` picks the year; without it, the latest one in the file. Prices cover 2023 on.
+- `--year` picks the year; without it, the latest one in the file, or in January and February the one just finished. Prices cover 2023 on.
 - It downloads one table of closes for all US and HK stocks, the same for everyone, so no symbol leaves the machine.
 
 ## A file it cannot read

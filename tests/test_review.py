@@ -1128,7 +1128,7 @@ def test_one_bad_row_does_not_stop_the_file():
 def test_every_code_has_words():
     source = "".join(p.read_text(encoding="utf-8") for p in Path(opend_module.__file__).parent.glob("*.py"))
     raised = set(re.findall(r'ReviewError\(\s*"(\w+)"', source))
-    warned = set(re.findall(r'_warn\(\s*"(\w+)"', source)) | {"mismatch", "unpriced", "stale"}
+    warned = set(re.findall(r'_warn\(\s*"(\w+)"', source)) | {"mismatch", "unpriced", "stale", "spin", "expired", "expired_blind"}
     why = set(re.findall(r'Skipped\([^)\n]*?"(\w+)"\)', source)) | set(re.findall(r'"(\w+)" if \w+ is None', source))
     assert len(raised) >= 15 and len(warned) >= 11 and len(why) >= 6
     wanted = [f"review.err.{x}" for x in raised] + [f"review.w.{x}" for x in warned]

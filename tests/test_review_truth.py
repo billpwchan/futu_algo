@@ -80,6 +80,13 @@ def rate(ccy: str, base: str, day: date) -> float:
     return got
 
 
+def quoted(key: str, day: date) -> float:
+    """The week's close in the day's own shares: the nearest close can lie across a split."""
+    got = PRICES.close_near(key, day)
+    assert got is not None
+    return got * split_after(key, day)
+
+
 def last(key: str) -> float:
     got = PRICES.traded_near(key, END)
     assert got is not None
@@ -92,9 +99,7 @@ def live(seed: int) -> dict[str, object]:
     fx = "CNY" if base == "CNH" else base
 
     def price(key: str, day: date) -> float:
-        got = PRICES.traded_near(key, day)
-        assert got is not None
-        return round(got * rnd.uniform(0.95, 1.05), 2)
+        return round(quoted(key, day) * rnd.uniform(0.95, 1.05), 2)
 
     acting, still = Account(), Account()
     opening_shares = {k: rnd.randint(1, 9) * 50 * rnd.choice([1, 1, 1, -1]) for k in rnd.sample(list(STOCKS), rnd.randint(0, 5))}
@@ -114,7 +119,8 @@ def live(seed: int) -> dict[str, object]:
 
     external = 0.0
     sold_option = START + timedelta(days=rnd.randint(5, 160))
-    bought = {("NVDA", "C", float(rnd.choice([120, 200]))): rnd.choice([1, 3]), ("AAPL", "P", float(rnd.choice([150, 230]))): rnd.choice([-2, 2])}
+    bought = {("NVDA", "C", float(rnd.choice([20, 60, 120, 200]))): rnd.choice([1, 3, -2]),
+              ("AAPL", "P", float(rnd.choice([150, 230, 400, 1200]))): rnd.choice([-2, 2])}
     bought.pop(held_option, None)  # type: ignore[arg-type]
     option_day = {o: START + timedelta(days=rnd.randint(5, 160)) for o in bought}
     orders: dict[date, int] = defaultdict(int)
@@ -139,7 +145,7 @@ def live(seed: int) -> dict[str, object]:
             external += amount * rate(ccy, fx, day)
         if rnd.random() < 0.008:
             key, qty = rnd.choice(list(STOCKS)), rnd.choice([30, 100])
-            worth = qty * (PRICES.traded_near(key, day) or 0)
+            worth = qty * quoted(key, day)
             for a in (acting, still):
                 a.shares[key] += qty
             acting.log.append(("Transfers", ["Stocks", STOCKS[key], ibkr(key), day, "ATON", "In", "--", "--", qty, "--", worth, 0, 0, ""]))
@@ -219,6 +225,20 @@ def statement(life: dict[str, object], path: Path) -> None:
             section(name, head, [r for n, r in acting.log if n == name])
 
 
+def fills(life: dict[str, object], path: Path) -> None:
+    """The same trades as a plain list: no holdings, no dividends or splits, and no word on options that ran out."""
+    acting = life["acting"]
+    assert isinstance(acting, Account)
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["Symbol", "Side", "Quantity", "Price", "Amount", "Fee", "Currency", "Date"])
+        for name, row in acting.log:
+            if name == "Trades" and row[-1] != "Ep":
+                _, _, ccy, symbol, when, qty, at, _, amount, fee, *_ = row
+                assert isinstance(qty, (int, float)) and isinstance(amount, (int, float)) and isinstance(fee, (int, float))
+                w.writerow([symbol, "Buy" if qty > 0 else "Sell", abs(qty), at, abs(amount), -fee, ccy, str(when)[:10]])
+
+
 @pytest.mark.parametrize("seed", range(24))
 def test_the_difference_two_accounts_end_the_year_with(seed: int, tmp_path: Path) -> None:
     life = live(seed)
@@ -231,6 +251,13 @@ def test_the_difference_two_accounts_end_the_year_with(seed: int, tmp_path: Path
     assert isinstance(interest, float) and isinstance(opened, float) and isinstance(external, float)
     want = {"total": close - interest - untouched, "open": opened, "close": close, "external": external,
             "nothing": untouched - opened - external, "other": interest}
+
+    plain = tmp_path / "fills.csv"
+    fills(life, plain)
+    for got in (javascript(plain), review(read(plain.read_bytes()), PRICES, 2025).to_dict()):
+        assert isinstance(got, dict)
+        assert got["total"] * rate(got["base"], fx, END) == pytest.approx(want["total"], abs=max(1.0, 2e-6 * abs(opened)))
+        assert {w["code"] for w in got["warnings"]} <= {"expired"}
 
     js = javascript(path)
     py = review(read(path.read_bytes()), PRICES, 2025).to_dict()

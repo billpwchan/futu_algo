@@ -16,9 +16,11 @@ Did your trading beat doing nothing? 3.1 asks of your own trades what `verify` a
   the S&P 500 and the Hang Seng, how long positions were held, and the fees with Hong Kong stamp duty
   on its own. The share image leaves amounts out unless you turn them on.
 - What changes the total stands right under it: a price that cannot be right and is left out, a stock
-  without a market price, rows that could not be read, dates that could be read two ways.
-- The review is written twice, in JavaScript and in Python. The tests hold both to each other and to
-  invented accounts lived through day by day beside a twin that makes no trades.
+  without a market price, an option the file does not show ending, rows that could not be read or
+  repeat another, dates that could be read two ways.
+- The review is written twice, in JavaScript and in Python. The tests hold both to each other, to
+  cases worked out by hand, and to invented accounts lived through day by day beside a twin that
+  makes no trades.
 - The file is read in the page and never uploaded. Prices are one file a year with 10,000 to 16,000 US and
   Hong Kong stocks, rebuilt after every US close, so the request says nothing about the holdings.
 - `futu-algo review FILE` prints the same statement in a terminal, with `--json` and `--detail`;

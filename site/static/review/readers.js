@@ -105,8 +105,11 @@ function parseOption(text) {
   let m = t.match(/^(-?)([A-Z][A-Z0-9.]{0,5}?) ?(\d{2})(\d{2})(\d{2})([CP])(\d+(?:\.\d+)?)$/);
   if (m) {
     // Strikes come in thousandths; Fidelity's, marked by the leading dash, in dollars.
-    const plainStrike = m[1] || m[7].includes('.') || +m[7] < 500;
-    return option(m[2], ymd(m[3], m[4], m[5]), m[6], plainStrike ? +m[7] : +m[7] / 1000);
+    const plainStrike = m[1] || m[7].includes('.') || (+m[7] < 500 && m[7].length < 8);
+    const o = option(m[2], ymd(m[3], m[4], m[5]), m[6], plainStrike ? +m[7] : +m[7] / 1000);
+    // C1100 is 1,100 to some and 1.1 in thousandths. `plain` keeps the other reading until something settles it.
+    if (o && !plainStrike && m[7].length < 5) o.plain = +m[7];
+    return o;
   }
   if ((m = t.match(/^([A-Z0-9]+(?: [A-Z])?) (\d{1,2})([A-Z]{3})(\d{2}) ([\d.]+) ([CP])$/))) {
     return option(m[1], ymd(m[4], monthOf(m[3]), m[2]), m[6], +m[5]);
@@ -128,6 +131,22 @@ function option(root, expiry, right, strike) {
 }
 
 const optionKey = (o) => `${o.root} ${o.expiry.slice(2).replace(/-/g, '')} ${o.right} ${o.strike}`;
+
+/** The same contract with its strike settled. */
+export function struck(x, strike) {
+  const { plain: _, ...rest } = x.option;
+  const o = { ...rest, strike };
+  return { ...x, key: optionKey(o), code: optionKey(o), option: o };
+}
+
+const COMPACT = /[A-Z][A-Z0-9.]{0,5}? ?\d{6}[CP](\d+(?:\.\d+)?)/;
+
+/** A file writes all its strikes one way: C200 or C7.5 says plainly, C100000 in thousandths. Null when nothing says. */
+function plainStrikes(codes) {
+  const digits = codes.map((c) => plain(c).toUpperCase().match(COMPACT)?.[1]).filter(Boolean);
+  const [dollars, thousandths] = [digits.some((d) => d.includes('.') || +d < 500), digits.some((d) => !d.includes('.') && d.length > 4)];
+  return dollars === thousandths ? null : dollars;
+}
 
 /**
  * What a cell names: {key, market, code, name, option}, or null when it names nothing traded.
@@ -776,7 +795,8 @@ function tidied(rows, at, head) {
   const figures = [...new Set([...['qty', 'price', 'value', 'mult', 'total', ...ITEMS].filter((k) => k in at).map((k) => at[k]), ...at.extras])];
   const cells = rows.flatMap((r) => figures.map((i) => plain(r[i])));
   if (!cells.some((c) => COMMA.test(c))) return rows;
-  const everywhere = !cells.some((c) => /\.\d+\D*$/.test(c));
+  // Beside a decimal comma, 1.200 is twelve hundred; 1.25 is a point after all.
+  const everywhere = !cells.some((c) => /\.(?:\d{1,2}|\d{4,})\D*$/.test(c));
   const point = (c) => (everywhere || COMMA.test(plain(c)) ? plain(c).replace(/\./g, '').replace(',', '.') : c);
   return rows.map((r) => r.map((c, i) => (figures.includes(i) ? point(c) : c)));
 }
@@ -909,6 +929,8 @@ function readTableOfFills(rows, where) {
         t.fee = t.items.stamp + t.items.exchange + t.items.broker;
       } else if ([...Object.values(lines), ...others].some((x) => x !== null)) t.fee = ITEMS.reduce((a, name) => a + lines[name], other);
       t.fee = item('total') ?? t.fee;
+      // The lines add up to the fee; what the file does not name is the broker's.
+      if (t.items && item('total') !== null) t.items.broker = Math.max(t.fee - t.items.stamp - t.items.exchange, 0);
       // An amount that already has the fee in it is not the gross one.
       const gross = t.qty * t.price * t.mult;
       if (t.fee > 0.01 && Math.abs(t.value - (gross + side * t.fee)) < 0.006 && Math.abs(t.value - gross) > 0.006) t.value = gross;
@@ -916,6 +938,8 @@ function readTableOfFills(rows, where) {
       out.trades.push(t);
     });
   });
+  const dollars = plainStrikes(groups.flatMap((g) => [cell(g.order, 'code'), cell(g.order, 'name')]));
+  if (dollars !== null) out.trades = out.trades.map((t) => (t.option?.plain ? struck(t, dollars ? t.option.plain : t.option.strike) : t));
   return finish(out);
 }
 

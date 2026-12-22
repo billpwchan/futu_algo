@@ -62,7 +62,11 @@ A statement's own closing prices are used before the table's.
 - A [test](../tests/test_review_truth.py) lives through invented accounts day by day: long and short
   positions, margin, deposits, shares moved in, options that expire, are exercised or are sold early,
   splits and dividends, in three base currencies. It keeps a second account that makes none of the
-  trades, and the review has to find the difference between the two from the statement alone.
+  trades, and the review has to find the difference between the two from the statement alone, and
+  again from nothing but the list of fills.
+- [Files with something wrong in them](../tests/test_review_cases.py), such as a digit too many, an
+  assignment far from the market or one export joined to itself, each with its answer worked out by
+  hand.
 - The review is written twice, in JavaScript and in Python. Both have to give the
   [same report](../tests/test_review_parity.py), field by field.
 
@@ -71,9 +75,16 @@ A statement's own closing prices are used before the table's.
 The page and the terminal say these things right under the total, because they change it.
 
 - A price five times above or below the closes around its day is a slip in the file or a misread date.
-  That trade is left out and named. One and a half times is counted and named.
-- When none of a stock's prices fit, the ticker has passed to another company. The table is not used
-  for it.
+  That trade is left out and named. One and a half times is counted and named. Shares that changed
+  hands at the strike of an option in the file are an exercise or an assignment and are not checked.
+- When a stock's prices fit on none of its days, or its only price is five times off, the ticker has
+  passed to another company. The table is not used for it, and the stock is named.
+- An amount that is not quantity × price, beyond what fees and rounding explain, is not used. The
+  number of such rows is given.
+- An option that ran out in the money while the file does not show how it ended counts at what it was
+  worth that day, by the close of its stock, and is named. If the stock has no price it counts as
+  worth nothing, and is named too.
+- Rows that repeat another one exactly are counted, and their number is given.
 - Rows that could not be read, orders whose status does not say they were filled, and currencies
   without a rate are left out and counted.
 - Dates that could be day first or month first are read as month first.
@@ -81,11 +92,11 @@ The page and the terminal say these things right under the total, because they c
 ## Limits
 
 - Prices start on 31 December 2022.
-- Options and warrants have no market price in the table. With a statement, positions closed or
-  expired within the year are exact, and an option held since the year before and sold early is
-  compared with what it was worth on its last day. One still open at the end is priced from the
-  statement, or at its last trade. A list of fills cannot tell an option you wrote from one you
-  already had; it is taken as written, and the page says so when that matters.
+- Options and warrants have no market price in the table. One bought and sold within the year needs
+  none. One still open at the end is priced from the statement, or at its last trade. One held since
+  the year before and sold early is compared with what it was worth on its last day, by its stock's
+  close of that week. For Hong Kong options the file names the stock by letters the table does not
+  know, so those count as worth nothing at expiry, and the page names them.
 - Stocks that left the exchange, or changed ticker, before December 2026 are missing from the table in
   every year. They are priced at their last trade.
 - Shares of another company handed out (a spin-off) count at their value on that day, and the page
