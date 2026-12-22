@@ -158,6 +158,7 @@ add({
     '账单不是全年的，所以没有收益率可比。',
     '結單不是全年的，所以沒有收益率可比。',
   ],
+  'w.rest': ['{n} more notes on this number', '这个数还有 {n} 处要留意', '這個數還有 {n} 處要留意'],
   'w.dates': ['Dates such as {x} are read as month first.', '像 {x} 这样的日期按「月/日/年」读。', '像 {x} 這樣的日期按「月/日/年」讀。'],
   'w.price_left': [
     'Left out, because the price is nowhere near the market: {x}.',
@@ -185,6 +186,11 @@ add({
     '查不到 {x} 到期时值多少，按 0 计算。',
     '查不到 {x} 到期時值多少，按 0 計算。',
   ],
+  'w.carried': [
+    'Stock trades that came from options already held when the year began: {n}. They would have happened without any trading, so they are in both accounts and are not scored.',
+    '有 {n} 笔股票成交来自年初就持有的期权行权或被指派。什么都不做它们也会发生，两边都有，不计分。',
+    '有 {n} 筆股票成交來自年初就持有的期權行權或被指派。什麼都不做它們也會發生，兩邊都有，不計分。',
+  ],
   'w.amount': [
     'Rows where the amount is not quantity × price: {n}. Quantity × price is used.',
     '有 {n} 行的金额和数量 × 价格对不上，用的是数量 × 价格。',
@@ -207,6 +213,11 @@ add({
   'e.empty': ['There are no trades in this file. Check the dates chosen when exporting it.', '这个文件里没有买卖。看看导出时选的日期。', '這個檔案裡沒有買賣。看看匯出時選的日期。'],
   'e.type': ['This file cannot be read. Export it as .xlsx or .csv.', '读不了这个文件。请导出成 .xlsx 或 .csv。', '讀不了這個檔案。請匯出成 .xlsx 或 .csv。'],
   'e.years': ['The trades are from {y}; prices go back to {first}.', '这些买卖是 {y} 年的，价格表从 {first} 年开始。', '這些買賣是 {y} 年的，價格表從 {first} 年開始。'],
+  'e.only_carried': [
+    'Every trade in {y} came from options already held when the year began. Doing nothing would have given the same.',
+    '{y} 年的成交全部来自年初就持有的期权。什么都不做，结果也一样。',
+    '{y} 年的成交全部來自年初就持有的期權。什麼都不做，結果也一樣。',
+  ],
   'e.after': [
     'These trades are later than the latest prices, which are from {d}. Try again after the next close.',
     '价格更新到{d}，这些买卖在那之后。等下一次收盘后再试。',

@@ -281,6 +281,8 @@ def _contract(sec: Security, told: float | None, value: float | None, qty: float
 
 
 _CLOCK = re.compile(r"\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?")
+_ASIA = re.compile(r"\b(?:hkt|sgt)\b|香港|北京|新加坡")
+_NEW_YORK = re.compile(r"\be[sd]?t\b|美东|纽约")
 _ZONE = re.compile(r"\b(?:e[sd]?t|[cmp][sd]?t|hkt|sgt|gmt|utc)\b|美东|纽约|香港|北京|夏令|冬令")
 
 
@@ -296,6 +298,20 @@ def _bare_clock(x: Trade, *cells: Any) -> bool:
     return True
 
 
+def _to_its_market(x: Trade, *cells: Any) -> None:
+    """A trade with its clock named goes by the day of its own market: moomoo Singapore writes a night in
+    New York with two dates."""
+    told = " ".join(map(_plain, cells))
+    hours = -12 if x.security.market == "US" and _ASIA.search(told) else 12 if x.security.market == "HK" and _NEW_YORK.search(told) else 0
+    if hours and x.time not in ("", "00:00:00"):
+        _shift(x, hours)
+
+
+def _shift(x: Trade, hours: int) -> None:
+    at = datetime.combine(x.day, clock.fromisoformat(x.time)) + timedelta(hours=hours)
+    x.day, x.time = at.date(), f"{at:%H:%M:%S}"
+
+
 def _to_new_york(trades: list[Trade]) -> None:
     """Put the trades of a file kept on a Hong Kong clock on New York's: one night's session has two
     dates there, and a trade after midnight belongs to the day before."""
@@ -304,8 +320,7 @@ def _to_new_york(trades: list[Trade]) -> None:
     if hong_kong <= new_york:
         return
     for x in trades:
-        at = datetime.combine(x.day, clock.fromisoformat(x.time)) - timedelta(hours=12)
-        x.day, x.time = at.date(), f"{at:%H:%M:%S}"
+        _shift(x, -12)
 
 
 def _repeats(rows: list[Row]) -> int:
@@ -366,7 +381,8 @@ def _delimited(data: bytes) -> Ledger:
         except UnicodeError:
             continue
         rows = _split(text)
-        if any(r[:2] in (["Statement", "Header"], ["Statement", "Data"]) for r in rows[:50]):
+        # One section saved by itself has no title; its own header says whose it is.
+        if any(r[:2] in (["Statement", "Header"], ["Statement", "Data"]) or r[:3] == ["Trades", "Header", "DataDiscriminator"] for r in rows[:50]):
             return _with_trades(_Ibkr(rows).read())
         if sum(len(r) > 2 and r[1] in ("Header", "Data") for r in rows[:20]) > 5:
             raise ReviewError("ibkr_language")
@@ -508,6 +524,8 @@ class _Annual:
                              None if fee is None else abs(fee), ccy or ("HKD" if sec.market == "HK" else "USD")))
             if _bare_clock(out[-1], cell("成交时间", "日期")):
                 clocks.append(out[-1])
+            else:
+                _to_its_market(out[-1], cell("成交时间", "日期"))
         _to_new_york(clocks)
         self.repeats = _repeats(counted)
         return out, gone
@@ -998,6 +1016,8 @@ def _fills(rows: list[Row]) -> Ledger:
             counted.append(r)
             if _bare_clock(out[-1], cell(r, "time"), cell(r, "date")):
                 clocks.append(out[-1])
+            else:
+                _to_its_market(out[-1], cell(r, "time"), cell(r, "date"))
     _to_new_york(clocks)
     _settle_strikes(out, (cell(head, f) for _, head, _ in groups for f in ("code", "name")))
     return Ledger("fills", busiest_currency(out), in_order(out), skipped=skipped,

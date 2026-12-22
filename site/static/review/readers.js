@@ -47,7 +47,8 @@ export function when(s, dayFirst = false) {
   } else if ((m = t.match(/([a-z]{3,9})\.? (\d{1,2}),? (\d{4})/i))) day = ymd(m[3], monthOf(m[1]), m[2]);
   else if ((m = t.match(/(\d{1,2})[ -]?([a-z]{3})[a-z]*[ ,-]*(\d{4}|\d{2})(?!\d)/i))) day = ymd(m[3], monthOf(m[2]), m[1]);
   if (!day) return null;
-  return { day, time: clock(t), zoned: /\b(?:[ECP][SD]?T|HKT|UTC|GMT)\b|美东|美東|香港|\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:z\b|[+-]\d)/i.test(t) };
+  const zone = /\b(?:HKT|SGT)\b|香港|北京|新加坡/i.test(t) ? 'asia' : /\bE[SD]?T\b|美东|纽约/i.test(t) ? 'new york' : '';
+  return { day, time: clock(t), zoned: zone || /\b(?:[CP][SD]?T|UTC|GMT)\b|\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:z\b|[+-]\d)/i.test(t) };
 }
 
 function clock(t) {
@@ -257,16 +258,23 @@ function inOrder(trades) {
  */
 function onUsClock(ledger) {
   if (ledger.source === 'ibkr') return;
+  const move = (t, days) => {
+    const h = Number(t.time.slice(0, 2));
+    if (days < 0 ? h < 12 : h >= 12) t.day = new Date(Date.parse(`${t.day}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
+    t.time = `${pad((h + 12) % 24)}${t.time.slice(2)}`;
+  };
+  // With its clock named, a trade goes by the day of its own market: moomoo Singapore writes a night in New York with two dates.
+  for (const t of ledger.trades) {
+    if (!t.time || /^00:00(?::00)?$/.test(t.time)) continue;
+    if (t.market === 'US' && t.zoned === 'asia') move(t, -1);
+    else if (t.market === 'HK' && t.zoned === 'new york') move(t, 1);
+  }
   // A file of plain dates may write them all as midnight, which is no time of day.
   const us = ledger.trades.filter((t) => t.market === 'US' && t.time && !/^00:00(?::00)?$/.test(t.time) && !t.zoned);
   const there = us.filter((t) => t.time >= '09:30' && t.time < '16:00').length;
   const here = us.filter((t) => t.time >= '21:30' || t.time < '05:00').length;
   if (here <= there) return;
-  for (const t of us) {
-    const h = Number(t.time.slice(0, 2));
-    if (h < 12) t.day = new Date(Date.parse(`${t.day}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
-    t.time = `${pad((h + 12) % 24)}${t.time.slice(2)}`;
-  }
+  for (const t of us) move(t, -1);
 }
 
 function finish(ledger) {

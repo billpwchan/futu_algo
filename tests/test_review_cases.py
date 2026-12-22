@@ -34,6 +34,7 @@ END = close("TSLA", "2025-12-31")
 A, B, C = (close("TSLA", d) for d in (SPRING, SUMMER, AUTUMN))
 # NFLX split ten for one in November.
 NFLX, NVDA = close("NFLX", "2025-12-31") * 10, close("NVDA", "2025-12-31")
+NVDA_JUNE = close("NVDA", "2025-06-13")
 
 CASES: dict[str, tuple[list[str], float, list[str]]] = {
     "an extra digit in one amount": (
@@ -91,6 +92,20 @@ CASES: dict[str, tuple[list[str], float, list[str]]] = {
     "a plain strike by the others in the file": (
         [HEAD, f"{SPRING},buy,NFLX250919C1000,1,60,0,USD", f"{SPRING},buy,NVDA250919C300,1,1,0,USD"],
         100 * (close("NFLX", EXPIRY) - 1000 - 60) - 100, ["expired"]),
+    "a call bought before a split and sold after it": (
+        [HEAD, f"{SPRING},buy,NFLX251219C00900000,1,120,0,USD", "2025-12-01,sell,NFLX251219C00090000,10,18,0,USD"], 100 * (180 - 120), []),
+    "a put bought before a split and sold after it": (
+        [HEAD, f"{SPRING},buy,NFLX251219P01100000,1,30,0,USD", "2025-12-01,sell,NFLX251219P00110000,10,15,0,USD"], 100 * (150 - 30), []),
+    "a call that ran out after a split": (
+        [HEAD, f"{SPRING},buy,NFLX251219C00800000,1,190,0,USD"], 1000 * (close("NFLX", "2025-12-19") - 80) - 19000, ["expired"]),
+    "a call restated by the broker before the split": (
+        [HEAD, f"{SPRING},buy,NFLX251219C00090000,10,12,0,USD", "2025-12-01,sell,NFLX251219C00090000,10,18,0,USD"], 1000 * (18 - 12), []),
+    "a night in New York on Singapore's clock": (
+        ["Side,Symbol,Fill Qty,Fill Price,Fill Time,Platform Fees,Total,Currency", f'Buy,NVDA,10,{NVDA_JUNE},"Jun 11, 2025 03:30:00 SGT",0,0,USD',
+         f'Buy,TSLA,1,{B},"Jun 20, 2025 10:30:00 ET",0,0,USD'], 10 * (NVDA + 0.03 * 0.7 - NVDA_JUNE) + END - B, []),
+    "one section of an IBKR statement by itself": (
+        ["Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,C. Price,Proceeds,Comm/Fee,Basis,Realized P/L,MTM P/L,Code",
+         f'Trades,Data,Order,Stocks,USD,TSLA,"{SPRING}, 10:30:00",10,{A},{A},{-A * 10:.2f},-1,0,0,0,O'], 10 * (END - A) - 1, []),
     "both sides of a split": (
         [HEAD, f"{EXPIRY},buy,NFLX,3,{close('NFLX', EXPIRY)},0,USD", f"2025-12-31,sell,NFLX,10,{NFLX / 10:.2f},0,USD"],
         3 * (NFLX - close("NFLX", EXPIRY)), []),

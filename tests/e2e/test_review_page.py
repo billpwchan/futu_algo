@@ -120,7 +120,21 @@ def test_a_gap_in_the_prices_stands_beside_the_number(page, tmp_path: Path) -> N
     page.set_input_files("input[type=file]", fills)
     page.wait_for_selector(".mine")
     said = page.locator(".hero .caveat").all_inner_texts()
-    assert len(said) == 2 and "28123" in said[0] and "read 1 of" in said[1]
+    assert len(said) == 2 and "read 1 of" in said[0] and "28123" in said[1]
+
+
+def test_many_notes_fold_into_one_line(page, tmp_path: Path) -> None:
+    fills = tmp_path / "fills.csv"
+    fills.write_text("date,side,symbol,quantity,price,fee,currency\n2025-02-10,buy,28123,200000,0.105,60,HKD\n"
+                     "2025-04-08,buy,NVDA,60,180,2,USD\n2025-04-08,buy,NVDA,60,180,2,USD\n,buy,AAPL,10,200,1,USD\n")
+    page.set_input_files("input[type=file]", fills)
+    page.wait_for_selector(".mine")
+    notes = page.locator(".hero .caveat")
+    assert [notes.nth(i).is_visible() for i in range(notes.count())] == [True, False, False, False]
+    # The two fills of one order at one price are said once.
+    assert notes.nth(1).text_content().count("180") == 1
+    page.locator(".hero .caveats summary").click()
+    assert all(notes.nth(i).is_visible() for i in range(notes.count()))
 
 
 def test_the_share_image_leaves_amounts_out(page) -> None:

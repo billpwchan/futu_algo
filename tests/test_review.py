@@ -1007,14 +1007,23 @@ def test_an_option_sold_early_is_compared_with_holding_it_to_expiry(table):
     adds_up(r)
 
 
-def test_an_option_the_file_shows_ending_is_worth_nothing(table):
-    sold = deal("2025-02-03 10:00:00", "TSLA250321C00200000", "卖出平仓", 1, 190, 19000, kind="期权")
+def test_an_option_from_last_year_goes_on_in_the_shares_it_turned_into(table):
+    more = deal("2025-02-03 10:00:00", "TSLA", "买入开仓", 1, 380, -380)
     gone = {"日期": "20250321", "代码名称": "TSLA250321C00200000", "交易所/市场": "US", "方向": "Out", "数量": 1, "备注": "Opt EXP-TSLA"}
     shares = deal("2025-03-24 09:30:00", "TSLA", "买入开仓", 100, 200, -20000)
-    for led in (call_from_last_year(sold, moves=(gone,), left=19000), call_from_last_year(sold, shares, left=-1000)):
-        r = review(led, table)
-        assert {x["key"]: x["end_mark"] for x in r.stocks}["TSLA 250321 C 200"] == 0
-        assert r.account is not None and r.account["nothing"] == -20000
+    last = table.closes("TSLA")[-1]
+    r = review(call_from_last_year(more, shares, moves=(gone,)), table)
+    # The hundred shares are in both accounts; the one bought beside them is the year's only trade.
+    assert "carried" in codes(r) and r.counts["trades"] == 1
+    assert r.total == pytest.approx(last - 380)
+    assert r.account is not None and r.account["nothing"] == pytest.approx(100 * (last - 200) - 20000)
+    with pytest.raises(ReviewError) as e:
+        review(call_from_last_year(shares, moves=(gone,)), table)
+    assert e.value.code == "only_carried"
+    # It was worth 48 a share and the file has no shares for it: nobody can say what it came to.
+    r = review(call_from_last_year(more, moves=(gone,)), table)
+    assert "expired_blind" in codes(r)
+    assert r.account is not None and r.account["nothing"] == -20000
     # Bought this year, an option was never part of doing nothing.
     fresh = review(fills("BUY,TSLA250321C00200000,1,50,2025-02-03,USD,0"), table)
     assert -5000 < fresh.total < 0 and codes(fresh) == ["expired"]

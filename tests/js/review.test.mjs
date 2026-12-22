@@ -329,15 +329,20 @@ test('an option held from the year before and sold early is compared with keepin
   near(assert, r.curve[2][1], r.total, 1e-6);
 });
 
-test('an option that was exercised is counted once, in the shares it turned into', () => {
+test('an option from last year that was exercised would have been without any trade', () => {
   const t = table({ grid, closes: { NVDA: [130, 110, 150, 180, 190] } });
   const key = 'NVDA 250627 C 120';
   const o = call('NVDA', '2025-06-27', 120);
   const opening = { cash: { USD: 12000 }, positions: [position(key, 1, 20, { option: o, mult: 100 })] };
-  const closing = { cash: {}, positions: [position('NVDA', 100, 190)] };
-  const r = review(ledger([trade('2025-06-27', 'NVDA', 1, 100, 120, { fee: 0 })], statement({ base: 'USD', opening, closing })), t);
-  near(assert, r.total, 7000, 1e-3);
-  near(assert, r.account.nothing, -2000, 1e-3);
+  const shares = trade('2025-06-27', 'NVDA', 1, 100, 120, { fee: 0 });
+  assert.throws(() => review(ledger([shares], statement({ base: 'USD', opening, closing: { cash: {}, positions: [position('NVDA', 100, 190)] } })), t), { code: 'only_carried' });
+  // Ten more shares at 180 are the only thing the year added.
+  const closing = { cash: { USD: -1800 }, positions: [position('NVDA', 110, 190)] };
+  const r = review(ledger([shares, trade('2025-09-30', 'NVDA', 1, 10, 180, { fee: 0 })], statement({ base: 'USD', opening, closing })), t);
+  near(assert, r.total, 100, 1e-3);
+  assert.equal(r.counts.trades, 1);
+  assert.deepEqual(r.warnings, [{ code: 'carried', n: 1 }]);
+  near(assert, r.account.nothing, 5000, 1e-3);
   near(assert, r.account.other, 0, 1e-3);
 });
 

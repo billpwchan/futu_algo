@@ -18,6 +18,8 @@ Did your trading beat doing nothing? 3.1 asks of your own trades what `verify` a
 - What changes the total stands right under it: a price that cannot be right and is left out, a stock
   without a market price, an option the file does not show ending, rows that could not be read or
   repeat another, dates that could be read two ways.
+- Options held since the year before belong to doing nothing: when one is exercised or assigned, the
+  shares are in both accounts and are not scored. A contract follows its stock through a split.
 - The review is written twice, in JavaScript and in Python. The tests hold both to each other, to
   cases worked out by hand, and to invented accounts lived through day by day beside a twin that
   makes no trades.

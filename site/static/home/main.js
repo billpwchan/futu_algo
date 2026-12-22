@@ -166,7 +166,7 @@ function hero(r) {
   return h('section', { class: 'hero' },
     h('p', { class: 'figure' }, m(r.total)),
     h('p', { class: 'caption' }, t(r.total < 0 ? 'r.cap.neg' : 'r.cap.pos', { n, y: r.year })),
-    ...caveats(r).filter(([c]) => WEIGHTY.includes(c)).map(([, x]) => h('p', { class: 'caveat' }, x)),
+    ...beside(r),
     readout, holder);
 }
 
@@ -305,18 +305,28 @@ function caveats(r) {
     const keys = list.map((w) => w.key).filter(Boolean);
     const some = keys.slice(0, 4).map((k) => nameOf(k, r.stocks.find((x) => x.key === k)?.name)).join(lang === 'en' ? ', ' : '、');
     if (list[0].near) {
-      const at = list.slice(0, 3).map((w) => t('w.price_at', { s: nameOf(w.key), d: date(w.day), p: priceOf(w.price), m: priceOf(w.near) })).join(lang === 'en' ? '; ' : '；');
-      return [c, t(`w.${c}`, { x: list.length > 3 ? t('w.more', { x: at, n: list.length - 3, m: list.length }) : at })];
+      // An order filled in parts is one thing to say.
+      const each = [...new Set(list.map((w) => t('w.price_at', { s: nameOf(w.key), d: date(w.day), p: priceOf(w.price), m: priceOf(w.near) })))];
+      const at = each.slice(0, 3).join(lang === 'en' ? '; ' : '；');
+      return [c, t(`w.${c}`, { x: each.length > 3 ? t('w.more', { x: at, n: each.length - 3, m: each.length }) : at })];
     }
     if (c === 'dates') return [c, t('w.dates', { x: list[0].example })];
     const x = keys.length > 4 ? t('w.more', { x: some, n: keys.length - 4, m: keys.length }) : some;
     return [c, t(`w.${c}`, { x, n: list[0].n ?? list.length, d: date(r.end), c: (list[0].ccy ?? []).join(', '), p: list[0].share ? pct(list[0].share) : '' })];
   });
 }
-/** The ones that change the big number itself, so they stand beside it. */
+/** The ones that change the big number itself, so they stand beside it: first what is not in it, then what may be off. */
 const WEIGHTY = [
-  'price_left', 'price_odd', 'mismatch', 'dates', 'amount', 'repeats', 'expired', 'expired_blind', 'unpriced', 'stale', 'spin', 'after_table', 'no_rate', 'skipped',
+  'price_left', 'skipped', 'no_rate', 'after_table', 'mismatch', 'expired_blind', 'expired', 'price_odd', 'amount', 'repeats', 'unpriced', 'stale', 'spin', 'dates',
 ];
+
+/** One or two are read at once; of more, the first is, and the rest are a line to open. */
+function beside(r) {
+  const all = caveats(r).filter(([c]) => WEIGHTY.includes(c)).sort((a, b) => WEIGHTY.indexOf(a[0]) - WEIGHTY.indexOf(b[0]))
+    .map(([, x]) => h('p', { class: 'caveat' }, x));
+  if (all.length < 3) return all;
+  return [all[0], h('details', { class: 'caveats' }, h('summary', null, t('w.rest', { n: all.length - 1 })), ...all.slice(1))];
+}
 
 function notes(r) {
   const out = [];

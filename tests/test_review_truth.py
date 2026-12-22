@@ -27,15 +27,24 @@ PRICES = PriceTable(TABLE.read_bytes())
 START, END = PRICES.start, PRICES.end
 STOCKS = {"AAPL": "USD", "MSFT": "USD", "NVDA": "USD", "NFLX": "USD", "TSLA": "USD", "QQQ": "USD",
           "00700.HK": "HKD", "00005.HK": "HKD", "01211.HK": "HKD", "09992.HK": "HKD"}
-EXPIRY = date(2025, 6, 20)
+# One option runs out before NFLX splits ten for one in November, the other lives through it.
+JUNE, DECEMBER = date(2025, 6, 20), date(2025, 12, 19)
+Contract = tuple[str, str, float, date]
 
 
 def ibkr(key: str) -> str:
     return key.removesuffix(".HK").lstrip("0") if key.endswith(".HK") else key
 
 
-def option_name(o: tuple[str, str, float]) -> str:
-    return f"{o[0]} {EXPIRY:%d%b%y} {o[2]:g} {o[1]}".upper()
+def option_name(o: Contract) -> str:
+    return f"{o[0]} {o[3]:%d%b%y} {o[2]:g} {o[1]}".upper()
+
+
+def into_shares(o: Contract, day: date) -> float:
+    """What a share is worth to the option's holder on the day it runs out."""
+    spot = PRICES.traded_near(o[0], day)
+    assert spot is not None
+    return max(spot - o[2] if o[1] == "C" else o[2] - spot, 0.0)
 
 
 class Account:
@@ -44,7 +53,7 @@ class Account:
     def __init__(self) -> None:
         self.cash: dict[str, float] = defaultdict(float)
         self.shares: dict[str, float] = defaultdict(float)
-        self.options: dict[tuple[str, str, float], float] = defaultdict(float)
+        self.options: dict[Contract, float] = defaultdict(float)
         self.log: list[tuple[str, list[object]]] = []
 
     def morning(self, day: date) -> None:
@@ -59,6 +68,10 @@ class Account:
                     if tax:
                         self.log.append(("Withholding Tax", [ccy, day, f"{ibkr(key)}(US0) Cash Dividend", -tax]))
             ratio = split_after(key, day - timedelta(days=1)) / split_after(key, day)
+            if ratio != 1:
+                # The exchange turns every contract into as many more at a strike as much lower.
+                self.options = defaultdict(float, {
+                    (o[0], o[1], o[2] / ratio, o[3]) if o[0] == key else o: q * ratio if o[0] == key else q for o, q in self.options.items()})
             if ratio != 1 and self.shares[key]:
                 more = self.shares[key] * (ratio - 1)
                 self.shares[key] += more
@@ -93,6 +106,11 @@ def last(key: str) -> float:
     return got
 
 
+def started(o: Contract, held: Contract | None) -> bool:
+    """Whether a contract is the one held when the year began, before or after its split."""
+    return held is not None and (o == held or (o[0] == "NFLX" and o == (held[0], held[1], held[2] / 10, held[3])))
+
+
 def live(seed: int) -> dict[str, object]:
     rnd = random.Random(seed)
     base = ["HKD", "USD", "CNH"][seed % 3]
@@ -103,26 +121,35 @@ def live(seed: int) -> dict[str, object]:
 
     acting, still = Account(), Account()
     opening_shares = {k: rnd.randint(1, 9) * 50 * rnd.choice([1, 1, 1, -1]) for k in rnd.sample(list(STOCKS), rnd.randint(0, 5))}
-    # The option sold before it runs out: left alone it would have been worth its intrinsic value.
-    held_option = ("NVDA", rnd.choice("CP"), float(rnd.choice([100, 130, 160]))) if rnd.random() < 0.6 else None
+    # An option from the year before: all, half or none of it is sold before it runs out.
+    held_option: Contract | None = None
+    if rnd.random() < 0.7:
+        held_option = rnd.choice([("NVDA", rnd.choice("CP"), float(rnd.choice([100, 130, 160])), JUNE),
+                                  ("NFLX", rnd.choice("CP"), float(rnd.choice([800, 1000, 1200])), DECEMBER)])
+    held_qty, sold_qty = rnd.choice([2, 2, -2]), rnd.choice([2, 1, 0])
     opening_option = round(rnd.uniform(5, 30), 2)
     for a in (acting, still):
         a.cash["USD"] = 20_000.0
         a.cash["HKD"] = 300_000.0
         a.shares.update(opening_shares)
         if held_option:
-            a.options[held_option] = 2
+            a.options[held_option] = held_qty
     open_worth = sum(x * rate(c, fx, START) for c, x in acting.cash.items())
     open_worth += sum(q * (PRICES.traded_near(k, START) or 0) * rate(STOCKS[k], fx, START) for k, q in opening_shares.items())
     if held_option:
-        open_worth += 200 * opening_option * rate("USD", fx, START)
+        open_worth += held_qty * 100 * opening_option * rate("USD", fx, START)
 
-    external = 0.0
-    sold_option = START + timedelta(days=rnd.randint(5, 160))
-    bought = {("NVDA", "C", float(rnd.choice([20, 60, 120, 200]))): rnd.choice([1, 3, -2]),
-              ("AAPL", "P", float(rnd.choice([150, 230, 400, 1200]))): rnd.choice([-2, 2])}
-    bought.pop(held_option, None)  # type: ignore[arg-type]
+    external, carried = 0.0, False
+    sold_option = START + timedelta(days=rnd.randint(5, 160 if held_option and held_option[3] == JUNE else 345))
+    bought: dict[Contract, int] = {
+        ("NVDA", "C", float(rnd.choice([20, 60, 120, 200])), JUNE): rnd.choice([1, 3, -2]),
+        ("AAPL", "P", float(rnd.choice([150, 230, 400, 1200])), JUNE): rnd.choice([-2, 2]),
+        ("NFLX", rnd.choice("CP"), float(rnd.choice([700, 900, 1100, 1300])), DECEMBER): rnd.choice([1, -1, 2])}
+    if held_option:
+        bought.pop(held_option, None)
     option_day = {o: START + timedelta(days=rnd.randint(5, 160)) for o in bought}
+    # Part of the one that lives through the split is closed after it, in the contracts it has become.
+    closed_day, closed = date(2025, 12, 1), rnd.choice([0, 0.5, 1])
     orders: dict[date, int] = defaultdict(int)
     for _ in range(rnd.randint(5, 60)):
         orders[START + timedelta(days=rnd.randint(1, 364))] += 1
@@ -159,30 +186,48 @@ def live(seed: int) -> dict[str, object]:
             if day == option_day[o]:
                 acting.options[o] += q
                 trade(day, "Equity and Index Options", option_name(o), "USD", q, round(rnd.uniform(1, 30), 2), 100, 1.3)
-        if held_option and day == sold_option:
-            acting.options[held_option] -= 2
-            trade(day, "Equity and Index Options", option_name(held_option), "USD", -2, round(rnd.uniform(1, 30), 2), 100, 2.6)
-        if day == EXPIRY:
-            for a in (acting, still):
-                for o, q in a.options.items():
+        if day == closed_day:
+            for o, q in list(acting.options.items()):
+                if o[0] == "NFLX" and q and closed and not started(o, held_option):
+                    acting.options[o] -= q * closed
+                    trade(day, "Equity and Index Options", option_name(o), "USD", -q * closed, round(rnd.uniform(0.2, 9), 2), 100, 2.6)
+        if held_option and day == sold_option and sold_qty:
+            o = held_option
+            if o not in acting.options:
+                o = (o[0], o[1], o[2] / 10, o[3])
+            q = acting.options[o] * sold_qty / 2
+            acting.options[o] -= q
+            trade(day, "Equity and Index Options", option_name(o), "USD", -q, round(rnd.uniform(1, 30), 2), 100, 2.6)
+        if day in (JUNE, DECEMBER):
+            # Kept to the end, last year's option turns into shares in both accounts. Sold before, nobody
+            # knows what would have come of it, and it is worth what it settled for.
+            for a in (still, acting):
+                for o, q in list(a.options.items()):
+                    if o[3] != day:
+                        continue
+                    del a.options[o]
                     if not q:
                         continue
-                    spot = PRICES.traded_near(o[0], EXPIRY)
-                    assert spot is not None
-                    into = max(spot - o[2] if o[1] == "C" else o[2] - spot, 0)
+                    into = into_shares(o, day)
                     if a is still:
-                        a.cash["USD"] += q * 100 * into
+                        if into and acting.options.get(o):
+                            shares = q * 100 * (1 if o[1] == "C" else -1)
+                            a.shares[o[0]] += shares
+                            a.cash["USD"] -= shares * o[2]
+                        else:
+                            a.cash["USD"] += q * 100 * into
                         continue
                     a.log.append(("Trades", ["Order", "Equity and Index Options", "USD", option_name(o), f"{day}, 16:20:00", -q, 0, 0, 0, 0, 0, 0, 0, "Ep"]))
                     if into:
                         shares = q * 100 * (1 if o[1] == "C" else -1)
                         a.shares[o[0]] += shares
                         trade(day, "Stocks", o[0], "USD", shares, o[2], 1, 0, "Ex")
-                a.options.clear()
+                        carried = carried or started(o, held_option)
     interest = round(rnd.uniform(-900, 300), 2)
     acting.cash["HKD"] += interest
     acting.log.append(("Interest", ["HKD", END, "Interest", interest]))
-    return {"base": base, "fx": fx, "opening": opening_shares, "option": held_option, "option_price": opening_option, "open": open_worth,
+    return {"base": base, "fx": fx, "opening": opening_shares, "option": held_option, "option_price": opening_option,
+            "option_qty": held_qty, "carried": carried, "open": open_worth,
             "external": external, "acting": acting, "still": still, "interest": interest * rate("HKD", fx, END)}
 
 
@@ -214,7 +259,7 @@ def statement(life: dict[str, object], path: Path) -> None:
         # IBKR lists every symbol of the year here, with 0 for what was not held when it began.
         held = [["Stocks", ibkr(k), opening.get(k, 0), acting.shares[k], PRICES.traded_near(k, START), last(k)] for k in STOCKS]
         if option:
-            held.append(["Equity and Index Options", option_name(option), 2, 0, life["option_price"], 0])  # type: ignore[arg-type]
+            held.append(["Equity and Index Options", option_name(option), life["option_qty"], 0, life["option_price"], 0])  # type: ignore[arg-type]
         section("Mark-to-Market Performance Summary", "Asset Category,Symbol,Prior Quantity,Current Quantity,Prior Price,Current Price", held)
         section("Cash Report", "Currency Summary,Currency,Total,Securities,Futures",
                 [["Starting Cash", "USD", 20_000, 20_000, 0], ["Starting Cash", "HKD", 300_000, 300_000, 0],
@@ -256,6 +301,8 @@ def test_the_difference_two_accounts_end_the_year_with(seed: int, tmp_path: Path
     fills(life, plain)
     for got in (javascript(plain), review(read(plain.read_bytes()), PRICES, 2025).to_dict()):
         assert isinstance(got, dict)
+        if life["carried"]:
+            break  # a bare list cannot say that the option behind these shares was last year's
         assert got["total"] * rate(got["base"], fx, END) == pytest.approx(want["total"], abs=max(1.0, 2e-6 * abs(opened)))
         assert {w["code"] for w in got["warnings"]} <= {"expired"}
 

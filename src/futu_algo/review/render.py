@@ -207,12 +207,12 @@ class _Statement:
     def warnings(self, *, on_the_total: bool) -> list[RenderableType]:
         out: list[RenderableType] = []
         stocks: dict[str, list[str]] = {}
-        for w in self.r.warnings:
+        for w in (w for i, w in enumerate(self.r.warnings) if w not in self.r.warnings[:i]):
             if "key" in w:
                 stocks.setdefault(w["code"], []).append(self.label(w["key"]))
         said = set()
         told: dict[str, int] = {}
-        for w in self.r.warnings:
+        for w in (w for i, w in enumerate(self.r.warnings) if w not in self.r.warnings[:i]):
             if (w["code"] in ON_THE_TOTAL) != on_the_total:
                 continue
             kw: dict[str, Any] = {k: v for k, v in w.items() if k not in ("code", "key")} | {"year": self.r.year}

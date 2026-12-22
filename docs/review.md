@@ -93,16 +93,19 @@ The page and the terminal say these things right under the total, because they c
 
 - Prices start on 31 December 2022.
 - Options and warrants have no market price in the table. One bought and sold within the year needs
-  none. One still open at the end is priced from the statement, or at its last trade. One held since
-  the year before and sold early is compared with what it was worth on its last day, by its stock's
-  close of that week. For Hong Kong options the file names the stock by letters the table does not
-  know, so those count as worth nothing at expiry, and the page names them.
+  none. One still open at the end is priced from the statement, or at its last trade. When its stock
+  splits ten for one, one contract becomes ten at a tenth of the strike; other ratios are not followed.
+- An option held since the year before belongs to doing nothing. If it was exercised or assigned, the
+  shares it turned into are in both accounts, and that trade is not scored. If it was sold early, it is
+  compared with what it was worth on its last day, by its stock's close of that week.
+- For Hong Kong options the file names the stock by letters the table does not know, so those count as
+  worth nothing at expiry, and the page names them.
 - Stocks that left the exchange, or changed ticker, before December 2026 are missing from the table in
   every year. They are priced at their last trade.
 - Shares of another company handed out (a spin-off) count at their value on that day, and the page
   names the stock. Hong Kong distributions of this kind are not in the data.
 - US dividends count after 30% tax, or at the rate the statement itself shows. Hong Kong dividends
-  count in full.
+  count in full. A short position is charged the same net dividend, a little less than it really pays.
 - Everything is converted at the exchange rate on the last day.
 - When a file has no fees, Futu's fixed plan is used and the page says so.
 - One year in hindsight does not show whether the decisions were good ones. Holding had its own

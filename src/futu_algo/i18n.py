@@ -656,6 +656,12 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "{names} 在 {year} 年到期，查不到到期时值多少，按 0 计算。",
         "{names} 在 {year} 年到期，查不到到期時值多少，按 0 計算。",
     ),
+    "review.w.carried": (
+        "Stock trades that came from options already held when the year began: {n}. They would have happened "
+        "without any trading, so they are in both accounts and are not scored.",
+        "有 {n} 笔股票成交来自年初就持有的期权行权或被指派。什么都不做它们也会发生，两边都有，不计分。",
+        "有 {n} 筆股票成交來自年初就持有的期權行權或被指派。什麼都不做它們也會發生，兩邊都有，不計分。",
+    ),
     "review.w.amount": (
         "Rows where the amount is not quantity × price: {n}. Quantity × price is used.",
         "有 {n} 行的金额和数量 × 价格对不上，用的是数量 × 价格。",
@@ -761,6 +767,11 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "there are no trades in {year} to review; the trades are from {years}, pick one with --year.",
         "{year} 年没有可以算的成交；成交在 {years} 年，请用 --year 选一年。",
         "{year} 年沒有可以算的成交；成交在 {years} 年，請用 --year 選一年。",
+    ),
+    "review.err.only_carried": (
+        "every trade in {year} came from options already held when the year began; doing nothing would have given the same.",
+        "{year} 年的成交全部来自年初就持有的期权；什么都不做，结果也一样。",
+        "{year} 年的成交全部來自年初就持有的期權；什麼都不做，結果也一樣。",
     ),
     "review.err.table_year": (
         "the price table is for {table}, not {year}; use the table of {year}.",
