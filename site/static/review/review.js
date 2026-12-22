@@ -127,6 +127,10 @@ class Asset {
 /** A stock's code without its market, so 700, 00700 and 00700.HK are one. */
 const rootOf = (code) => code.replace(/\.HK$/, '').replace(/^0+(?=\d)/, '');
 
+/** Whether the file says an option ran out rather than being exercised or assigned. */
+const lapsed = ({ note = '' }) => /(?:^|;)\s*Ep\s*(?:;|$)|\bopt\s*exp|到期/i.test(note)
+  && !/(?:^|;)\s*(?:A|Ex)\s*(?:;|$)|\bopt\s*(?:ass|exe)|行[权權]|指派/i.test(note);
+
 const lettered = (x) => x.market === 'HK' && !/^\d+$/.test(x.option.root);
 
 /**
@@ -224,7 +228,11 @@ export function review(ledger, table, { year = table.year } = {}) {
 
   const opening = new Map((ledger.opening?.positions ?? []).map((p) => [p.key, p]));
   const options = new Map([...opening.values(), ...inside].filter((x) => x.option).map((x) => [x.key, x]));
-  const ends = new Map(ledger.moves.filter((m) => m.kind === 'expiry' && m.day <= E).map((m) => [m.key, m.day]));
+  const left = ledger.moves.filter((m) => m.kind === 'expiry' && m.day <= E);
+  const ends = new Map();
+  for (const m of left) if (!(ends.get(m.key) >= m.day)) ends.set(m.key, m.day);
+  // The moves that turned an option into shares: one lot of them can go on several days.
+  const settling = (key) => left.filter((m) => m.key === key && !lapsed(m));
   /**
    * The contracts a stock trade would settle, 0 when it is no exercise or assignment: whole ones, at the
    * strike, around the day the option ended or, with `early`, any time before.
@@ -235,10 +243,10 @@ export function review(ledger, table, { year = table.year } = {}) {
     const n = ratio(o, t.day, table);
     const many = (t.qty * n) / o.mult;
     if (Math.abs(t.price - strike * n) >= 0.005 * n || many < 0.5 || Math.abs(many - Math.round(many)) > 1e-9) return 0;
-    const ended = ends.get(o.key);
-    // The file's own word on when it ended leaves less to guess than the expiry does.
-    const after = daysBetween(ended ?? expiry, t.day);
-    const near = after >= (ended ? -1 : -NEAR_DAYS) && after <= NEAR_DAYS;
+    const after = daysBetween(expiry, t.day);
+    // The file's own word on when it was settled leaves less to guess than the expiry does.
+    const near = ends.has(o.key) ? settling(o.key).some((m) => { const d = daysBetween(m.day, t.day); return d >= -1 && d <= NEAR_DAYS; })
+      : Math.abs(after) <= NEAR_DAYS;
     // Hong Kong's contracts name their stock by letters, so only the date can vouch for it.
     if (lettered(o)) return t.market === 'HK' && near ? many : 0;
     return rootOf(t.key) === rootOf(root) && (near || (early && after < 0)) ? many : 0;
@@ -275,13 +283,19 @@ export function review(ledger, table, { year = table.year } = {}) {
   const delivered = new Map();
   const taken = new Set();
   for (const [key, o] of options) {
+    const begun = opening.get(key)?.qty ?? 0;
+    const mine = trades.filter((x) => x.key === key);
+    const told = ends.has(key);
+    // Closed by trades alone, there was nothing left to deliver.
+    if (!told && Math.abs(begun + sum(mine, (x) => x.side * x.qty)) < 1e-9) continue;
+    const most = told ? sum(settling(key), (m) => Math.abs(m.qty)) : Infinity;
     let done = 0;
     for (const t of trades) {
       const many = taken.has(t) ? 0 : lots(t, o, true);
       if (!many) continue;
-      if (!lots(t, o) && !(verdicts.has(t.key) && verdicts.get(t.key).asset.judge(t.price, t.day).off)) continue;
-      const held = (opening.get(key)?.qty ?? 0) + sum(trades, (x) => (x.key === key && x.day <= t.day ? x.side * x.qty : 0));
-      if (!(t.side * held * (o.option.right === 'C' ? 1 : -1) > 0) || done + many > Math.abs(held) + 1e-9) continue;
+      if (!lots(t, o) && !(!told && verdicts.has(t.key) && verdicts.get(t.key).asset.judge(t.price, t.day).off)) continue;
+      const held = begun + sum(mine, (x) => (x.day <= t.day ? x.side * x.qty : 0));
+      if (!(t.side * held * (o.option.right === 'C' ? 1 : -1) > 0) || done + many > Math.min(Math.abs(held), most) + 1e-9) continue;
       if (!delivered.has(key)) delivered.set(key, []);
       delivered.get(key).push(t);
       taken.add(t);
@@ -330,35 +344,47 @@ export function review(ledger, table, { year = table.year } = {}) {
     return spot > 0 ? Math.max(right === 'C' ? spot - strike : strike - spot, 0) : NaN;
   };
 
-  /** What an option's shares were worth at the end beyond the strike, for one unit of it. */
-  const asShares = (key, list) => {
-    const o = options.get(key);
-    const held = opening.get(key).qty + sum(byKey.get(key) ?? [], (i) => trades[i].side * trades[i].qty);
+  /** What the shares of an exercise or assignment were worth at the end beyond the strike. */
+  const asShares = (list) => {
     let got = 0;
     for (const t of list) {
       const a = assetOf(t.key, t);
       if (!(a.mark >= 0) || (a.by === 'last' && !byKey.has(t.key))) return NaN;
       got += t.side * t.qty * (grown(t) * (a.mark + a.income(t.day, E)) - t.price);
     }
-    return Math.abs(held) > 1e-9 ? got / (held * o.mult) : 0;
+    return got;
+  };
+  const tradedOf = (key) => sum(byKey.get(key) ?? [], (i) => trades[i].side * trades[i].qty);
+
+  /**
+   * What one unit of an option kept to its last day was worth; NaN when that cannot be told. One bought or
+   * sold this year and exercised is worth nothing: the shares it turned into are a trade of their own at the
+   * strike. One held since last year would have turned into them without any trade, so it is worth what they
+   * went on to be. Where the file shows no end, it is the stock's close that day.
+   */
+  const atExpiry = (key, x) => {
+    const list = delivered.get(key) ?? [];
+    if (!opening.has(key)) return list.length || ends.has(key) || !uneven(key) ? 0 : intrinsic(key, x);
+    const o = options.get(key);
+    const early = list.filter((t) => daysBetween(x.option.expiry, t.day) < -NEAR_DAYS);
+    const gone = sum(early, (t) => lots(t, o, true) * t.side) * (x.option.right === 'C' ? 1 : -1);
+    const kept = opening.get(key).qty + tradedOf(key) - gone;
+    if (early.length < list.length) return asShares(list.filter((t) => !early.includes(t))) / (kept * o.mult);
+    const worth = intrinsic(key, x);
+    if (!ends.has(key) || (early.length && Math.abs(kept) < 1e-9)) return worth;
+    // The file has it ending and no shares for it, which fits only one that was worth nothing.
+    return !(worth >= 0.02 * x.option.strike) || left.some((m) => m.key === key && lapsed(m)) ? 0 : NaN;
   };
 
   /**
-   * What an option was worth when it ended; NaN when that cannot be told. One bought or sold this year and
-   * exercised is worth nothing: the shares it turned into are a trade of their own at the strike. One held
-   * since last year would have turned into them without any trade, so it is worth what they went on to be.
-   * Where the file shows no end, it is the stock's close that day.
+   * What an option held since last year came to without a trade: the shares it is known to have turned into,
+   * but for what the year's own trades in it put there.
    */
-  const atExpiry = (key, x) => {
-    const list = delivered.get(key);
-    const left = ends.has(key);
-    if (opening.has(key)) {
-      if (list) return asShares(key, list);
-    } else if (list || left || !uneven(key)) return 0;
-    const worth = intrinsic(key, x);
-    if (!left) return worth;
-    // The file has it running out and no shares for it, which fits only one that was worth nothing.
-    return !(worth >= 0.02 * x.option.strike) ? 0 : NaN;
+  const keptOption = (p, worth) => {
+    const list = delivered.get(p.key);
+    if (!list) return p.qty * p.mult * worth;
+    const many = tradedOf(p.key);
+    return asShares(list) - (many ? many * p.mult * worth : 0);
   };
 
   const assets = new Map();
@@ -374,9 +400,15 @@ export function review(ledger, table, { year = table.year } = {}) {
     const held = closing.get(key);
     const final = mine.at(-1);
     if (held && Number.isFinite(held.price)) [a.mark, a.by] = [held.price, 'statement'];
-    else if (option && (option.expiry <= E || ends.has(key))) {
+    else if (option && (option.expiry <= E || (ends.has(key) && !mine.some((t) => t.day > ends.get(key))))) {
+      // Gone at expiry, or earlier when the last of it was assigned.
+      a.until = ends.get(key) < option.expiry && !mine.some((t) => t.day > ends.get(key)) ? ends.get(key) : option.expiry;
       const worth = atExpiry(key, { market, option });
       [a.mark, a.by, a.blind] = [worth || 0, 'expired', Number.isNaN(worth)];
+      if (opening.has(key)) {
+        a.kept = keptOption(opening.get(key), worth);
+        a.lost = Number.isNaN(a.kept);
+      }
     }
     else if (a.last > 0) [a.mark, a.by] = [a.last, 'table'];
     else [a.mark, a.by] = [final ? final.price / grown(final) : NaN, 'last'];
@@ -407,7 +439,7 @@ export function review(ledger, table, { year = table.year } = {}) {
   for (const key of open) if (assets.get(key).by === 'expired' && !opening.has(key) && assets.get(key).mark > 0) warn('expired', { key });
   for (const key of new Set([...byKey.keys(), ...opening.keys()])) {
     const o = options.get(key);
-    if (o && (open.includes(key) || (opening.has(key) && !byKey.has(key))) && assetOf(key, o).blind) warn('expired_blind', { key });
+    if (o && ((open.includes(key) && assetOf(key, o).blind) || (opening.has(key) && assetOf(key, o).lost))) warn('expired_blind', { key });
   }
   const total = sum(items, (x) => x.score);
   const turnover = sum(items, (x) => x.value);
@@ -529,14 +561,14 @@ function curveOf(table, byKey, items, total) {
   const { grid } = table;
   const gap = new Float64Array(grid.length);
   for (const list of byKey.values()) {
-    const { a, t: { option } } = items[list[0]];
+    const { a } = items[list[0]];
     let price = NaN;
     let next = 0;
     for (let g = 1; g < grid.length - 1; g += 1) {
       const day = grid[g];
       for (; next < list.length && items[list[next]].t.day <= day; next += 1) price = items[list[next]].t.price / items[list[next]].factor;
       const listed = a.closes?.[g] > 0;
-      const p = listed ? a.closes[g] : option && option.expiry <= day ? (a.by === 'expired' ? a.mark : 0) : price;
+      const p = listed ? a.closes[g] : a.until <= day ? a.mark : price;
       for (let j = 0; j < next; j += 1) {
         const x = items[list[j]];
         gap[g] += x.t.side * (x.qty * x.t.mult * (p + a.income(x.t.day, day)) - x.t.value) * x.rate - x.fee;
@@ -611,7 +643,8 @@ function accountOf({ ledger, table, fx, assetOf, closing, byKey, trades, total, 
     if (p.fund) return p.value;
     const a = assetOf(p.key, p);
     if (!p.option) return p.qty * a.after(S) * p.mult * ((a.mark >= 0 ? a.mark : p.price) + a.income(S, E));
-    if (a.by === 'statement' || a.by === 'expired') return p.qty * p.mult * a.mark;
+    if (a.by === 'expired') return a.kept || 0;
+    if (a.by === 'statement') return p.qty * p.mult * a.mark;
     return p.qty * p.mult * (lastPrice(p.key) >= 0 ? lastPrice(p.key) : p.price);
   };
   const nothing = sum(opening.positions, (p) => untouched(p) * fx(p.ccy)) + sum(Object.entries(opening.cash), ([ccy, x]) => (x ? x * fx(ccy) : 0)) - open

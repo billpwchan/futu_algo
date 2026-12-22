@@ -36,6 +36,31 @@ A, B, C = (close("TSLA", d) for d in (SPRING, SUMMER, AUTUMN))
 NFLX, NVDA = close("NFLX", "2025-12-31") * 10, close("NVDA", "2025-12-31")
 NVDA_JUNE = close("NVDA", "2025-06-13")
 
+
+
+def statement(option: str, held: int, shares: int, left: int, *trades: str) -> list[str]:
+    """An IBKR statement that begins with some NVDA options and shares, and ends with ``left`` shares."""
+    return [
+        "Statement,Header,Field Name,Field Value", 'Statement,Data,Period,"January 1, 2025 - December 31, 2025"',
+        "Account Information,Header,Field Name,Field Value", "Account Information,Data,Base Currency,USD",
+        "Mark-to-Market Performance Summary,Header,Asset Category,Symbol,Prior Quantity,Current Quantity,Prior Price,Current Price",
+        f"Mark-to-Market Performance Summary,Data,Stocks,NVDA,{shares},{left},134.29,{NVDA}",
+        f"Mark-to-Market Performance Summary,Data,Equity and Index Options,{option},{held},0,9,0",
+        "Cash Report,Header,Currency Summary,Currency,Total,Securities,Futures", "Cash Report,Data,Starting Cash,USD,90000,90000,0",
+        "Cash Report,Data,Ending Cash,USD,90000,90000,0",
+        "Open Positions,Header,DataDiscriminator,Asset Category,Currency,Symbol,Quantity,Mult,Cost Price,Cost Basis,Close Price,Value,Unrealized P/L,Code",
+        f"Open Positions,Data,Summary,Stocks,USD,NVDA,{left},1,0,0,{NVDA},{left * NVDA:.2f},0,",
+        "Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,C. Price,Proceeds,Comm/Fee,Basis,Realized P/L,MTM P/L,Code",
+        *trades, f'Trades,Data,Order,Stocks,USD,TSLA,"{SPRING}, 10:30:00",10,{A},{A},{-A * 10:.2f},-1,0,0,0,O']
+
+
+def fill(symbol: str, day: str, qty: int, price: float, code: str) -> str:
+    kind, mult = ("Equity and Index Options", 100) if " " in symbol else ("Stocks", 1)
+    return f'Trades,Data,Order,{kind},USD,{symbol},"{day}, 16:20:00",{qty},{price},{price},{-qty * price * mult:.2f},0,0,0,0,{code}'
+
+
+CALL, PUT = "NVDA 28FEB25 130 C", "NVDA 24JAN25 125 P"
+
 CASES: dict[str, tuple[list[str], float, list[str]]] = {
     "an extra digit in one amount": (
         [f"{HEAD},amount", f"{SPRING},buy,TSLA,10,{A},0,USD,{A * 10:.2f}", f"{AUTUMN},sell,TSLA,4,{C},0,USD,{C * 40:.2f}"],
@@ -106,6 +131,15 @@ CASES: dict[str, tuple[list[str], float, list[str]]] = {
     "one section of an IBKR statement by itself": (
         ["Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,C. Price,Proceeds,Comm/Fee,Basis,Realized P/L,MTM P/L,Code",
          f'Trades,Data,Order,Stocks,USD,TSLA,"{SPRING}, 10:30:00",10,{A},{A},{-A * 10:.2f},-1,0,0,0,O'], 10 * (END - A) - 1, []),
+    "one of three calls from last year assigned early": (
+        statement(CALL, -3, 300, 200, fill(CALL, "2025-02-20", 1, 0, "A;C"), fill("NVDA", "2025-02-20", -100, 130, "A"), fill(CALL, "2025-02-28", 2, 0, "Ep")),
+        10 * (END - A) - 1, ["carried", "other_large"]),
+    "shares bought at the strike of a put that had run out": (
+        statement(PUT, -1, 0, 100, fill(PUT, "2025-01-24", 1, 0, "Ep"), fill("NVDA", "2025-01-27", 100, 125, "O")),
+        100 * (NVDA + 0.04 * 0.7 - 125) + 10 * (END - A) - 1, ["other_large"]),
+    "shares bought at the strike of a put bought back later": (
+        statement(PUT, -1, 0, 100, fill("NVDA", "2025-01-21", 100, 125, "O"), fill(PUT, "2025-01-23", 1, 0.5, "C")),
+        100 * (NVDA + 0.04 * 0.7 - 125) + 10 * (END - A) - 1 - 50, ["other_large"]),
     "both sides of a split": (
         [HEAD, f"{EXPIRY},buy,NFLX,3,{close('NFLX', EXPIRY)},0,USD", f"2025-12-31,sell,NFLX,10,{NFLX / 10:.2f},0,USD"],
         3 * (NFLX - close("NFLX", EXPIRY)), []),

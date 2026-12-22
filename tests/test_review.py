@@ -1009,7 +1009,7 @@ def test_an_option_sold_early_is_compared_with_holding_it_to_expiry(table):
 
 def test_an_option_from_last_year_goes_on_in_the_shares_it_turned_into(table):
     more = deal("2025-02-03 10:00:00", "TSLA", "买入开仓", 1, 380, -380)
-    gone = {"日期": "20250321", "代码名称": "TSLA250321C00200000", "交易所/市场": "US", "方向": "Out", "数量": 1, "备注": "Opt EXP-TSLA"}
+    gone = {"日期": "20250321", "代码名称": "TSLA250321C00200000", "交易所/市场": "US", "方向": "Out", "数量": 1, "备注": "Opt EXE-TSLA"}
     shares = deal("2025-03-24 09:30:00", "TSLA", "买入开仓", 100, 200, -20000)
     last = table.closes("TSLA")[-1]
     r = review(call_from_last_year(more, shares, moves=(gone,)), table)

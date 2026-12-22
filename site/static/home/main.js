@@ -317,7 +317,7 @@ function caveats(r) {
 }
 /** The ones that change the big number itself, so they stand beside it: first what is not in it, then what may be off. */
 const WEIGHTY = [
-  'price_left', 'skipped', 'no_rate', 'after_table', 'mismatch', 'expired_blind', 'expired', 'price_odd', 'amount', 'repeats', 'unpriced', 'stale', 'spin', 'dates',
+  'price_left', 'skipped', 'no_rate', 'after_table', 'carried', 'mismatch', 'expired_blind', 'expired', 'price_odd', 'amount', 'repeats', 'unpriced', 'stale', 'spin', 'dates',
 ];
 
 /** One or two are read at once; of more, the first is, and the rest are a line to open. */

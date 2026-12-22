@@ -9,6 +9,7 @@ the first account's activity statement, and the review has to find the same numb
 from __future__ import annotations
 
 import csv
+import math
 import random
 from collections import defaultdict
 from datetime import date, timedelta
@@ -148,6 +149,7 @@ def live(seed: int) -> dict[str, object]:
     if held_option:
         bought.pop(held_option, None)
     option_day = {o: START + timedelta(days=rnd.randint(5, 160)) for o in bought}
+    early_day = START + timedelta(days=rnd.randint(20, 165)) if rnd.random() < 0.6 else None
     # Part of the one that lives through the split is closed after it, in the contracts it has become.
     closed_day, closed = date(2025, 12, 1), rnd.choice([0, 0.5, 1])
     orders: dict[date, int] = defaultdict(int)
@@ -195,9 +197,21 @@ def live(seed: int) -> dict[str, object]:
             o = held_option
             if o not in acting.options:
                 o = (o[0], o[1], o[2] / 10, o[3])
-            q = acting.options[o] * sold_qty / 2
+            q = math.copysign(math.ceil(abs(acting.options[o]) * sold_qty / 2), acting.options[o])
             acting.options[o] -= q
             trade(day, "Equity and Index Options", option_name(o), "USD", -q, round(rnd.uniform(1, 30), 2), 100, 2.6)
+        if day == early_day:
+            # One of last year's calls or puts is assigned long before the others run out.
+            for o, q in list(acting.options.items()):
+                if started(o, held_option) and q < 0 and still.options.get(o):
+                    shares = 100 * (-1 if o[1] == "C" else 1)
+                    for a in (still, acting):
+                        a.options[o] += 1
+                        a.shares[o[0]] += shares
+                    still.cash["USD"] -= shares * o[2]
+                    acting.log.append(("Trades", ["Order", "Equity and Index Options", "USD", option_name(o), f"{day}, 16:20:00", 1, 0, 0, 0, 0, 0, 0, 0, "A;C"]))
+                    trade(day, "Stocks", o[0], "USD", shares, o[2], 1, 0, "A")
+                    carried = True
         if day in (JUNE, DECEMBER):
             # Kept to the end, last year's option turns into shares in both accounts. Sold before, nobody
             # knows what would have come of it, and it is worth what it settled for.
@@ -217,7 +231,8 @@ def live(seed: int) -> dict[str, object]:
                         else:
                             a.cash["USD"] += q * 100 * into
                         continue
-                    a.log.append(("Trades", ["Order", "Equity and Index Options", "USD", option_name(o), f"{day}, 16:20:00", -q, 0, 0, 0, 0, 0, 0, 0, "Ep"]))
+                    a.log.append(("Trades", ["Order", "Equity and Index Options", "USD", option_name(o), f"{day}, 16:20:00", -q, 0, 0, 0, 0, 0, 0, 0,
+                                                "Ep" if not into else "C;Ex" if q > 0 else "A;C"]))
                     if into:
                         shares = q * 100 * (1 if o[1] == "C" else -1)
                         a.shares[o[0]] += shares
@@ -278,7 +293,7 @@ def fills(life: dict[str, object], path: Path) -> None:
         w = csv.writer(f)
         w.writerow(["Symbol", "Side", "Quantity", "Price", "Amount", "Fee", "Currency", "Date"])
         for name, row in acting.log:
-            if name == "Trades" and row[-1] != "Ep":
+            if name == "Trades" and row[6]:
                 _, _, ccy, symbol, when, qty, at, _, amount, fee, *_ = row
                 assert isinstance(qty, (int, float)) and isinstance(amount, (int, float)) and isinstance(fee, (int, float))
                 w.writerow([symbol, "Buy" if qty > 0 else "Sell", abs(qty), at, abs(amount), -fee, ccy, str(when)[:10]])

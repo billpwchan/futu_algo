@@ -12,6 +12,7 @@ into the shares of the year's last day, so a split between a trade and then chan
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
@@ -22,6 +23,7 @@ from futu_algo.review.fees import exchange_lines, hk_fees, us_fee
 from futu_algo.review.ledger import (
     Ledger,
     Market,
+    Move,
     Option,
     Position,
     ReviewError,
@@ -126,6 +128,12 @@ class _Scored:
     @property
     def score(self) -> float:
         return self.gross - self.fee
+
+
+def _lapsed(m: Move) -> bool:
+    """Whether the file says this option ran out rather than being exercised or assigned."""
+    out = re.search(r"(?:^|;)\s*Ep\s*(?:;|$)|\bopt\s*exp|到期", m.note, re.I)
+    return bool(out) and not re.search(r"(?:^|;)\s*(?:A|Ex)\s*(?:;|$)|\bopt\s*(?:ass|exe)|行[权權]|指派", m.note, re.I)
 
 
 def years_of(ledger: Ledger) -> list[int]:
@@ -242,7 +250,15 @@ class _Review:
             self._warn("dates", **ledger.dates)
 
         self.held = self._held_at_end()
-        self.left = {m.key: m.day for m in ledger.moves if m.kind == "expiry" and m.day <= self.end}
+        self.left: dict[str, date] = {}
+        for m in ledger.moves:
+            if m.kind == "expiry" and m.day <= self.end:
+                self.left[m.key] = max(m.day, self.left.get(m.key, m.day))
+        # The moves that turned options into shares: one lot of them can go on several days.
+        self.settling: dict[str, list[Move]] = defaultdict(list)
+        for m in ledger.moves:
+            if m.key in self.left and m.kind == "expiry" and not _lapsed(m):
+                self.settling[m.key].append(m)
         self.opened = {p.key: p for p in ledger.opening.positions} if ledger.opening else {}
         self.securities = {x.key: x.security for x in self.trades}
         for book in (ledger.opening, ledger.closing):
@@ -367,10 +383,11 @@ class _Review:
         lots = x.qty * n / contract.mult
         if abs(x.price - option.strike * n) >= 0.005 * n or lots < 0.5 or abs(lots - round(lots)) > EPS:
             return 0.0
-        ended = self.left.get(contract.key)
-        # The file's own word on when it ended leaves less to guess than the expiry does.
-        late = (x.day - (ended or option.expiry)).days
-        near = (-1 if ended else -SETTLED) <= late <= SETTLED
+        late = (x.day - option.expiry).days
+        near = -SETTLED <= late <= SETTLED
+        if contract.key in self.left:
+            # The file's own word on when it was settled leaves less to guess than the expiry does.
+            near = any(-1 <= (x.day - m.day).days <= SETTLED for m in self.settling.get(contract.key, ()))
         if contract.security.market == "HK" and not option.root.isdigit():
             # Hong Kong's contracts name their stock by letters, so only the date can vouch for it.
             return lots if sec.market == "HK" and near else 0.0
@@ -386,15 +403,21 @@ class _Review:
             option = contract.security.option
             assert option is not None
             mine = [x for x in self.trades if x.key == key]
+            begun = self.opened[key].qty if key in self.opened else 0.0
+            most = math.inf
+            if key in self.left:
+                most = math.fsum(abs(m.qty) for m in self.settling.get(key, ()))
+            elif abs(begun + math.fsum(o.side * o.qty for o in mine)) < EPS:
+                continue  # trades alone closed it, so there was nothing left to deliver
             settled = 0.0
             for x in self.trades:
                 if id(x) in taken or not (lots := self._lots(x, contract, early=True)):
                     continue
-                if not self._lots(x, contract) and not (self._in_table(x.security) and self._check(x.key, x.price, x.day).off):
+                off = key not in self.left and self._in_table(x.security) and self._check(x.key, x.price, x.day).off
+                if not off and not self._lots(x, contract):
                     continue
-                held = self.opened[key].qty if key in self.opened else 0.0
-                held += math.fsum(o.side * o.qty for o in mine if o.day <= x.day)
-                if x.side * held * (1 if option.right == "C" else -1) > 0 and settled + lots <= abs(held) + EPS:
+                held = begun + math.fsum(o.side * o.qty for o in mine if o.day <= x.day)
+                if x.side * held * (1 if option.right == "C" else -1) > 0 and settled + lots <= min(abs(held), most) + EPS:
                     out[key].append(x)
                     taken.add(id(x))
                     settled += lots
@@ -425,38 +448,58 @@ class _Review:
         return x.value / (x.qty * self.factors.get(id(x), 1.0) * self.mults[x.key])
 
     def _ended(self, key: str) -> date | None:
-        """When an option stopped existing: at expiry, or earlier when it was assigned."""
+        """When an option stopped existing: at expiry, or earlier when the last of it was assigned."""
         option = self.securities[key].option
         if option is None or key in self.held:
             return None
         day = min(option.expiry, self.left.get(key, option.expiry))
+        if any(x.day > day for x in self.by_key.get(key, ())):
+            day = option.expiry
         return day if day <= self.end else None
 
     def _at_expiry(self, key: str) -> float | None:
-        """What an option was worth when it ended; None when that cannot be told.
+        """What one unit of an option kept to its last day was worth; None when that cannot be told.
 
         One bought or sold this year and exercised is worth nothing: the shares it turned into are a trade
         of their own at the strike. One held since last year would have turned into them without any trade,
         so it is worth what they went on to be. Where the file shows no end, it is the stock's close that
         day; bought and sold within the year, it has no end to price."""
         option = self.securities[key].option
-        rows, left = self.delivered.get(key), key in self.left
+        rows, left = self.delivered.get(key, []), key in self.left
         if option is None:
             return 0.0
-        if key in self.opened:
-            if rows:
-                return self._as_shares(key, rows)
-        elif rows or left or not self._uneven(key):
-            return 0.0
+        if key not in self.opened:
+            return 0.0 if rows or left or not self._uneven(key) else self._intrinsic(key, option)
+        contract = self.contracts[key]
+        early = [x for x in rows if (x.day - option.expiry).days < -SETTLED]
+        gone = math.fsum(self._lots(x, contract, early=True) * x.side for x in early) * (1 if option.right == "C" else -1)
+        kept = self.opened[key].qty + self._traded(key) - gone
+        if len(early) < len(rows):
+            got = self._as_shares([x for x in rows if x not in early])
+            return got if got is None else got / (kept * contract.mult)
         worth = self._intrinsic(key, option)
-        if not left:
+        if not left or (early and abs(kept) < EPS):
             return worth
-        # The file has it running out and no shares for it, which fits only one that was worth nothing.
-        return 0.0 if worth is None or worth < 0.02 * option.strike else None
+        # The file has it ending and no shares for it, which fits only one that was worth nothing.
+        lapsed = any(_lapsed(m) for m in self.ledger.moves if m.key == key)
+        return 0.0 if lapsed or worth is None or worth < 0.02 * option.strike else None
 
-    def _as_shares(self, key: str, rows: list[Trade]) -> float | None:
-        """What an option's shares were worth at the end beyond the strike, for one unit of it."""
-        held = self.opened[key].qty + math.fsum(x.side * x.qty for x in self.by_key.get(key, ()))
+    def _untouched(self, p: Position) -> float | None:
+        """What an option held since last year came to without a trade: the shares it is known to have turned
+        into, but for what the year's own trades in it put there."""
+        worth, rows = self._at_expiry(p.key), self.delivered.get(p.key)
+        if not rows:
+            return worth and p.qty * p.mult * worth
+        got, traded = self._as_shares(rows), self._traded(p.key)
+        if got is None or (worth is None and traded):
+            return None
+        return got - traded * p.mult * (worth or 0.0)
+
+    def _traded(self, key: str) -> float:
+        return math.fsum(x.side * x.qty for x in self.by_key.get(key, ()))
+
+    def _as_shares(self, rows: list[Trade]) -> float | None:
+        """What the shares of an exercise or assignment were worth at the end beyond the strike."""
         got = 0.0
         for x in rows:
             mark = self._mark(x.key)
@@ -464,7 +507,7 @@ class _Review:
                 return None
             worth = self.factors.get(id(x), 1.0) * (mark.price + mark.paid(x.day, self.end))
             got += x.side * x.qty * (worth - x.price)
-        return got / (held * self.contracts[key].mult) if abs(held) > EPS else 0.0
+        return got
 
     def _intrinsic(self, key: str, option: Option) -> float | None:
         """By its stock's close on the last day; None when the stock has no price."""
@@ -564,7 +607,7 @@ class _Review:
         ran_out = {k: self._at_expiry(k) for k in self.open if self.marks[k].by == "expired"}
         worth = {k for k, x in ran_out.items() if x and k not in self.opened}
         blind = {k for k, x in ran_out.items() if x is None}
-        blind |= {k for k in self.opened if k not in self.by_key and self._ended(k) and self._at_expiry(k) is None}
+        blind |= {k for k, p in self.opened.items() if self._ended(k) and self._untouched(p) is None}
         for code, found in (("mismatch", self.mismatched), ("unpriced", unpriced), ("stale", stale), ("spin", spun),
                             ("expired", worth), ("expired_blind", blind)):
             for key in dict.fromkeys([*self.by_key, *self.opened]):
@@ -814,6 +857,8 @@ class _Review:
         """What an opening holding would be worth at the end, untouched."""
         if p.fund:
             return p.value
+        if self._ended(p.key):
+            return self._untouched(p) or 0.0
         mark = self.marks.get(p.key) or self._mark(p.key)
         price = mark.price
         if mark.by == "last" and p.key not in self.by_key:
