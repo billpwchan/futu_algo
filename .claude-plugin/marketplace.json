@@ -5,17 +5,46 @@
     "url": "https://github.com/billpwchan"
   },
   "metadata": {
-    "description": "Check what a strategy keeps on Hong Kong stocks after stamp duty, fees and slippage."
+    "description": "Review your own trades against doing nothing, and check what a strategy keeps on Hong Kong stocks after real costs."
   },
   "plugins": [
+    {
+      "name": "trade-review",
+      "description": "Review the trades in a Futu, moomoo, IBKR or any broker's file against doing nothing, trade by trade, on real prices.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/trade-review"
+      ],
+      "license": "Apache-2.0",
+      "keywords": [
+        "trade-review",
+        "portfolio",
+        "futu",
+        "moomoo",
+        "ibkr",
+        "trading-journal",
+        "us-stocks",
+        "hong-kong"
+      ]
+    },
     {
       "name": "hk-strategy-verify",
       "description": "Verify a strategy or 通达信/富途 formula on Hong Kong stocks after real costs, beside just holding, with no broker account.",
       "source": "./",
       "strict": false,
-      "skills": ["./skills/hk-strategy-verify"],
+      "skills": [
+        "./skills/hk-strategy-verify"
+      ],
       "license": "Apache-2.0",
-      "keywords": ["hong-kong", "hkex", "backtest", "trading-costs", "tdx", "futu"]
+      "keywords": [
+        "hong-kong",
+        "hkex",
+        "backtest",
+        "trading-costs",
+        "tdx",
+        "futu"
+      ]
     }
   ]
 }

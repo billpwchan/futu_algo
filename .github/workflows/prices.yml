@@ -1,0 +1,50 @@
+name: Prices
+
+# Builds the price tables the trade review marks trades with, every weekday after the US close,
+# and keeps them as assets of the `data` release. Pages copies them into the site.
+on:
+  schedule:
+    - cron: "40 22 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "Years to rebuild, e.g. 2023 2024 2025 (default: this year)"
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  tables:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install numpy openpyxl tzdata
+      - name: Fetch the tables so far
+        run: |
+          mkdir tables
+          gh release download data --dir tables --pattern 'prices-*.bin' --pattern 'hk-closes.json' || echo "none yet"
+      - name: Build
+        env:
+          YEARS: ${{ inputs.years }}
+        run: |
+          # In January last year's table is rebuilt too: late dividends and its final close.
+          if [ -z "$YEARS" ]; then
+            YEARS="$(date -u +%Y)"
+            if [ "$(date -u +%m)" = "01" ]; then YEARS="$((YEARS - 1)) $YEARS"; fi
+          fi
+          read -ra years <<< "$YEARS"
+          python scripts/price_tables.py tables "${years[@]}"
+      - name: Publish
+        run: gh release upload data tables/prices-*.bin tables/hk-closes.json tables/names-hk.json --clobber

@@ -185,7 +185,7 @@ function render() {
 chrome('board', { relabel: render, repaint: render });
 render();
 try {
-  const res = await fetch('data/board.json', { cache: 'no-cache' });
+  const res = await fetch('../data/board.json', { cache: 'no-cache' });
   if (!res.ok) throw new Error(String(res.status));
   data = await res.json();
 } catch {

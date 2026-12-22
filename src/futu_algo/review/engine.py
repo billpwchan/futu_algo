@@ -1,0 +1,560 @@
+"""Did this year's trading beat doing nothing?
+
+Every trade is priced again at the end of the year. A purchase scores what the shares are worth
+then, dividends included, less what they cost; a sale scores what it brought in less what the
+shares went on to be worth; both less their fee. The scores add up to the account as it is minus
+the same account without any of the trades.
+
+Amounts are in the ledger's base currency at the year-end rate. Prices and quantities are put
+into the shares of the year's last day, so a split between a trade and then changes nothing.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import Counter, defaultdict, deque
+from collections.abc import Callable
+from dataclasses import dataclass, field, fields
+from datetime import date
+from typing import Any
+
+from futu_algo.review.fees import exchange_lines, hk_fees, us_fee
+from futu_algo.review.ledger import Ledger, Position, ReviewError, Security, Trade
+from futu_algo.review.table import PriceTable
+
+# Tax kept from dividends when the statement does not show it. Funds pay Hong Kong's net.
+WITHHOLDING = {"US": 0.30, "HK": 0.0}
+INDEXES = ("VOO", "02800.HK")
+# A year ends on a weekend or a holiday as often as not; the statement's last day may be earlier.
+SAME_END = 4
+# An exercise settles into shares within days of the expiry.
+SETTLED = 4
+WRONG_STOCK = 2.5
+HOLDS = (("d0", 0), ("w1", 7), ("m1", 30), ("m3", 90), ("long", math.inf))
+EPS = 1e-9
+
+
+@dataclass
+class Report:
+    """The review. Every field is a key of the JSON; :meth:`to_dict` only writes the dates out."""
+
+    year: int
+    start: date
+    end: date
+    complete: bool
+    source: str
+    base: str
+    counts: dict[str, int]
+    total: float
+    turnover: float
+    per_turnover: float | None
+    right: int
+    parts: dict[str, float]
+    curve: list[tuple[date, float]]
+    index: dict[str, float | None]
+    after_sell: dict[str, Any]
+    holds: dict[str, dict[str, float]]
+    without_worst: dict[str, float] | None
+    stocks: list[dict[str, Any]]
+    trades: list[dict[str, Any]]
+    costs: dict[str, Any]
+    account: dict[str, Any] | None
+    warnings: list[dict[str, Any]] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {f.name: _plain(getattr(self, f.name)) for f in fields(self)}
+
+
+def _plain(x: Any) -> Any:
+    if isinstance(x, date):
+        return x.isoformat()
+    if isinstance(x, dict):
+        return {k: _plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_plain(v) for v in x]
+    return x
+
+
+@dataclass
+class _Mark:
+    """What one unit is worth at the end, and how it got there."""
+
+    price: float
+    by: str
+    # The table's prices are this security's; otherwise its splits and dividends are not either.
+    priced: bool
+    dividends: list[tuple[date, float]]
+
+    def paid(self, after: date, until: date) -> float:
+        return sum(a for d, a in self.dividends if after < d <= until)
+
+
+@dataclass
+class _Scored:
+    i: int
+    trade: Trade
+    qty: float
+    price: float
+    mult: float
+    rate: float
+    fee: float
+    gross: float
+    after: float
+
+    @property
+    def score(self) -> float:
+        return self.gross - self.fee
+
+
+def years_of(ledger: Ledger) -> list[int]:
+    return sorted({x.day.year for x in ledger.trades})
+
+
+def review(ledger: Ledger, table: PriceTable, year: int | None = None) -> Report:
+    """Review the trades of ``table``'s year; ``year``, when given, must be that one."""
+    if year is not None and year != table.year:
+        raise ReviewError("table_year", year=year, table=table.year)
+    return _Review(ledger, table).report()
+
+
+class _Review:
+    def __init__(self, ledger: Ledger, table: PriceTable) -> None:
+        self.ledger = ledger
+        self.table = table
+        self.start, self.end = table.start, table.end
+        self.warned: list[dict[str, Any]] = []
+        self.base = ledger.base
+        if table.fx(self.base, self.end) is None:
+            self._warn("no_rate", ccy=[self.base])
+            self.base = "USD"
+
+        inside = [x for x in ledger.trades if self.start < x.day <= self.end]
+        later = sum(x.day > self.end and x.day.year == table.year for x in ledger.trades)
+        if later:
+            self._warn("after_table", n=later, end=self.end)
+        self.trades = [x for x in inside if self._rate(x.ccy) is not None]
+        if lost := sorted({x.ccy for x in inside} - {x.ccy for x in self.trades}):
+            self._warn("no_rate", ccy=lost, n=len(inside) - len(self.trades))
+        if not self.trades:
+            years = ", ".join(map(str, years_of(ledger)))
+            raise ReviewError("no_trades_year", year=table.year, years=years)
+
+        self.held = self._held_at_end()
+        self.by_key: dict[str, list[Trade]] = defaultdict(list)
+        for x in self.trades:
+            self.by_key[x.key].append(x)
+        self.left = {m.key: m.day for m in ledger.moves if m.kind == "expiry" and m.day <= self.end}
+        self.opened = {p.key for p in ledger.opening.positions} if ledger.opening else set()
+        self.securities = {x.key: x.security for x in self.trades}
+        for book in (ledger.opening, ledger.closing):
+            for p in book.positions if book else ():
+                self.securities.setdefault(p.key, p.security)
+        self.tax = self._withholding()
+        self.mults = {k: self._mult(k) for k in self.by_key}
+        self.mismatched = {k for k in self.by_key if self._wrong_stock(k)}
+        self.marks = {k: self._mark(k) for k in self.by_key}
+        self.fees, self.hk_lines = self._fees()
+        self.scored = [self._score(i, x) for i, x in enumerate(self.trades)]
+        self.scores: dict[str, list[_Scored]] = defaultdict(list)
+        for s in self.scored:
+            self.scores[s.trade.key].append(s)
+        # Bought and sold in different amounts, so the end price matters to the result.
+        self.open = {k for k, mine in self.scores.items()
+                     if abs(sum(s.trade.side * s.qty for s in mine)) > EPS * sum(s.qty for s in mine)}
+
+    def _warn(self, code: str, **detail: Any) -> None:
+        self.warned.append({"code": code, **detail})
+
+    def _rate(self, ccy: str, day: date | None = None) -> float | None:
+        return self.table.rate(ccy, self.base, day or self.end)
+
+    def _worth(self, amount: float, ccy: str, day: date) -> float:
+        rate = self._rate(ccy, day)
+        if rate is None:
+            if not any(w["code"] == "no_rate" and ccy in w["ccy"] for w in self.warned):
+                self._warn("no_rate", ccy=[ccy])
+            return 0.0
+        return amount * rate
+
+    # ------------------------------------------------------------------- marks
+
+    def _covers_end(self) -> bool:
+        return self.ledger.end is not None and abs((self.ledger.end - self.end).days) <= SAME_END
+
+    def _held_at_end(self) -> dict[str, Position]:
+        if self.ledger.closing is None or not self._covers_end():
+            return {}
+        return {p.key: p for p in self.ledger.closing.positions if p.qty and p.price > 0 and not p.fund}
+
+    def _withholding(self) -> dict[str, float]:
+        """The rate the statement itself shows for US stocks, else the usual one."""
+        paid = {"dividend": 0.0, "tax": 0.0}
+        for f in self.ledger.flows:
+            if f.kind in paid and (f.ccy == "USD" if f.key is None else not f.key.endswith(".HK")):
+                paid[f.kind] += self._worth(f.amount, f.ccy, self.end)
+        if paid["dividend"] > 0 and paid["tax"] < 0:
+            return {**WITHHOLDING, "US": min(-paid["tax"] / paid["dividend"], 0.3)}
+        return WITHHOLDING
+
+    def _mult(self, key: str) -> float:
+        if key in self.held:
+            return self.held[key].mult
+        return Counter(x.mult for x in self.by_key[key]).most_common(1)[0][0]
+
+    def _in_table(self, sec: Security) -> bool:
+        return sec.market is not None and sec.option is None and sec.key in self.table
+
+    def _wrong_stock(self, key: str) -> bool:
+        """A code can be reused, or stand for something else abroad: then no trade is near the price."""
+        if not self._in_table(self.securities[key]):
+            return False
+        for x in self.by_key[key]:
+            close = self.table.close_near(key, x.day)
+            if close is None:
+                return False
+            ratio = x.value / x.qty / self.table.split_factor(key, x.day) / close
+            if 1 / WRONG_STOCK <= ratio <= WRONG_STOCK:
+                return False
+        return True
+
+    def _priced(self, key: str) -> bool:
+        return self._in_table(self.securities[key]) and key not in self.mismatched
+
+    def _split(self, key: str, day: date) -> float:
+        return self.table.split_factor(key, day) if self._priced(key) else 1.0
+
+    def _own_price(self, x: Trade) -> float:
+        """The trade's price per unit in end-of-year shares, from its gross amount."""
+        return x.value / (x.qty * self._split(x.key, x.day) * self.mults[x.key])
+
+    def _ended(self, key: str) -> date | None:
+        """When an option stopped existing: at expiry, or earlier when it was assigned."""
+        option = self.securities[key].option
+        if option is None or key in self.held:
+            return None
+        day = min(option.expiry, self.left.get(key, option.expiry))
+        return day if day <= self.end else None
+
+    def _at_expiry(self, key: str) -> float:
+        """What an option was worth when it ended. One the file shows expiring or being exercised is
+        worth nothing: the shares it turned into are a trade of their own at the strike. One held
+        since before the year and sold would, left alone, have been held to its expiry."""
+        sec = self.securities[key]
+        option = sec.option
+        if option is None or sec.market != "US" or key not in self.opened or key in self.left:
+            return 0.0
+        root = option.root
+        settled = any(abs(x.price - option.strike) < 0.005 and abs((x.day - option.expiry).days) <= SETTLED
+                      for x in self.by_key.get(root, ()))
+        spot = self.table.traded_near(root, option.expiry) if root in self.table else None
+        if settled or spot is None:
+            return 0.0
+        return max(spot - option.strike if option.right == "C" else option.strike - spot, 0.0)
+
+    def _mark(self, key: str) -> _Mark:
+        priced = self._priced(key)
+        keep = 1 - self.tax.get(self.securities[key].market or "", 0.0)
+        dividends = [(d, a * keep) for d, a in self.table.dividends(key)] if priced else []
+        if key in self.held:
+            return _Mark(self.held[key].price, "statement", priced, dividends)
+        if self._ended(key):
+            return _Mark(self._at_expiry(key), "expired", False, [])
+        if priced and (last := self.table.closes(key)[-1]) is not None:
+            return _Mark(last, "table", True, dividends)
+        trades = self.by_key.get(key)
+        return _Mark(self._own_price(trades[-1]) if trades else 0.0, "last", priced, dividends)
+
+    # ------------------------------------------------------------------- fees
+
+    def _fees(self) -> tuple[list[float], list[dict[str, float] | None]]:
+        """Each trade's fee, and for Hong Kong stocks its lines, in the trade's currency."""
+        orders: dict[Any, float] = defaultdict(float)
+        shares: dict[Any, float] = defaultdict(float)
+        missing = 0
+        for i, x in enumerate(self.trades):
+            order = i if x.order is None else (x.order, x.key)
+            orders[order] += x.value
+            shares[order] += x.qty
+        fees: list[float] = []
+        lines: list[dict[str, float] | None] = []
+        for i, x in enumerate(self.trades):
+            missing += x.fee is None
+            sec = x.security
+            order = i if x.order is None else (x.order, x.key)
+            whole = orders[order]
+            if sec.market != "HK" or sec.option is not None:
+                fee = x.fee
+                if fee is None and sec.market == "US" and sec.option is None:
+                    fee = us_fee(x.side, shares[order], whole, x.day, sec.code) * x.value / whole
+                fees.append(fee or 0.0)
+                lines.append(None)
+                continue
+            # The schedules are in Hong Kong dollars, whatever the counter trades in.
+            to_hkd = self.table.rate(x.ccy, "HKD", x.day) or 1.0
+            law = hk_fees(x.value * to_hkd, x.day, sec.code)
+            stamp, exchange = law.stamp_duty / to_hkd, exchange_lines(law) / to_hkd
+            if x.fee is None:
+                plan = hk_fees(whole * to_hkd, x.day, sec.code)
+                broker = (plan.commission + plan.platform) / to_hkd * x.value / whole
+                fees.append(stamp + exchange + broker)
+                lines.append({"stamp": stamp, "exchange": exchange, "broker": broker})
+            else:
+                fees.append(x.fee)
+                lines.append(x.items or {"stamp": stamp, "exchange": exchange,
+                                         "broker": max(x.fee - stamp - exchange, 0.0)})
+        if missing:
+            self._warn("fees_missing", n=missing)
+        return fees, lines
+
+    def _score(self, i: int, x: Trade) -> _Scored:
+        mark, mult = self.marks[x.key], self.mults[x.key]
+        qty, price = x.qty * self._split(x.key, x.day), self._own_price(x)
+        rate = self._rate(x.ccy) or 0.0
+        gain = mark.price + mark.paid(x.day, self.end) - price
+        return _Scored(i, x, qty, price, mult, rate, self.fees[i] * rate, x.side * qty * mult * gain * rate, gain)
+
+    # ------------------------------------------------------------------- the report
+
+    def report(self) -> Report:
+        total = math.fsum(s.score for s in self.scored)
+        turnover = math.fsum(s.trade.value * s.rate for s in self.scored)
+        parts, holds = self._parts()
+        unpriced = {k for k in self.open if self.marks[k].by == "last"}
+        # Still open at a price the market has not confirmed for a while: halted or delisted.
+        stale = {k for k in self.open if self.marks[k].by == "table" and k in self.table.stale}
+        for code, found in (("mismatch", self.mismatched), ("unpriced", unpriced), ("stale", stale)):
+            for key in self.by_key:
+                if key in found:
+                    self._warn(code, key=key)
+        account = self._account(total)
+        why = Counter(s.why for s in self.ledger.skipped)
+        if why.pop("forex", 0):
+            self._warn("forex")
+        if why - Counter(cancelled=why["cancelled"]):
+            self._warn("skipped", n=sum(why.values()), why=dict(why))
+        options = sum(self.securities[k].option is not None for k in self.by_key)
+        return Report(
+            year=self.table.year, start=self.start, end=self.end, complete=self.table.complete,
+            source=self.ledger.source, base=self.base,
+            counts={
+                "trades": len(self.trades),
+                "buys": sum(x.side > 0 for x in self.trades),
+                "sells": sum(x.side < 0 for x in self.trades),
+                "stocks": len(self.by_key) - options,
+                "options": options,
+                "skipped": len(self.ledger.skipped),
+            },
+            total=total, turnover=turnover, per_turnover=total / turnover if turnover else None,
+            right=sum(s.score > 0 for s in self.scored),
+            parts=parts, curve=self._curve(), index={k: self._same_money(k) for k in INDEXES},
+            after_sell=self._after_sell(), holds=holds, without_worst=self._without_worst(total),
+            stocks=self._stocks(), trades=[self._row(s) for s in self.scored], costs=self._costs(turnover),
+            account=account, warnings=self.warned,
+        )
+
+    def _parts(self) -> tuple[dict[str, float], dict[str, dict[str, float]]]:
+        """Match each trade against the open lots on the other side, first in first out."""
+        parts = dict.fromkeys(("trips_won", "trips_lost", "kept", "sold", "fees"), 0.0)
+        holds: dict[str, dict[str, float]] = {k: {"trips": 0, "won": 0, "pnl": 0.0} for k, _ in HOLDS}
+        lots: dict[str, deque[tuple[_Scored, float]]] = defaultdict(deque)
+        for s in self.scored:
+            parts["fees"] -= s.fee
+            left, open_lots = s.qty, lots[s.trade.key]
+            while left > EPS * s.qty and open_lots and open_lots[0][0].trade.side != s.trade.side:
+                lot, had = open_lots.popleft()
+                q = min(left, had)
+                left -= q
+                if had - q > EPS * lot.qty:
+                    open_lots.appendleft((lot, had - q))
+                paid = self.marks[s.trade.key].paid(lot.trade.day, s.trade.day)
+                pnl = lot.trade.side * q * s.mult * (s.price + paid - lot.price) * s.rate
+                parts["trips_won" if pnl > 0 else "trips_lost"] += pnl
+                days = (s.trade.day - lot.trade.day).days
+                hold = holds[next(k for k, most in HOLDS if days <= most)]
+                net = pnl - lot.fee * q / lot.qty - s.fee * q / s.qty
+                hold["trips"] += 1
+                hold["won"] += net > 0
+                hold["pnl"] += net
+            if left > EPS * s.qty:
+                open_lots.append((s, left))
+        for rest in lots.values():
+            for lot, left in rest:
+                parts["kept" if lot.trade.side > 0 else "sold"] += lot.gross * left / lot.qty
+        return parts, holds
+
+    def _curve(self) -> list[tuple[date, float]]:
+        gaps = [0.0] * len(self.table.grid)
+        for key in self.by_key:
+            mark, ended = self.marks[key], self._ended(key)
+            closes = self.table.closes(key) if mark.priced else [None] * len(gaps)
+            mine = self.scores[key]
+            # Running position and what it cost, a dividend counted from the day after each trade.
+            units = cost = 0.0
+            last, at = 0.0, 0
+            for w, day in enumerate(self.table.grid):
+                while at < len(mine) and mine[at].trade.day <= day:
+                    s = mine[at]
+                    signed = s.trade.side * s.qty * s.mult * s.rate
+                    units += signed
+                    cost += signed * (s.price + mark.paid(self.start, s.trade.day)) + s.fee
+                    last, at = s.price, at + 1
+                close = closes[w]
+                if day == self.end:
+                    price = mark.price
+                elif close is not None:
+                    price = close / self.table.split_factor(key, day)
+                else:
+                    price = mark.price if ended and ended <= day else last
+                gaps[w] += units * (price + mark.paid(self.start, day)) - cost
+        return list(zip(self.table.grid, gaps, strict=True))
+
+    def _growth(self, index: str, day: date) -> float | None:
+        a, b = self.table.level(index, day), self.table.level(index, self.end)
+        return None if not a or b is None else b / a - 1
+
+    def _same_money(self, index: str) -> float | None:
+        out = 0.0
+        for s in self.scored:
+            growth = self._growth(index, s.trade.day)
+            if growth is None:
+                return None
+            out += s.trade.side * s.trade.value * s.rate * growth
+        return out
+
+    def _after_sell(self) -> dict[str, Any]:
+        rows = [{"i": s.i, "later": -s.gross} for s in self.scored
+                if s.trade.side < 0 and s.trade.security.option is None
+                and self.marks[s.trade.key].by in ("table", "statement")]
+        rows.sort(key=lambda r: -r["later"])
+        return {
+            "n": len(rows), "up": sum(r["later"] > 0 for r in rows),
+            "missed": math.fsum(max(r["later"], 0.0) for r in rows),
+            "dodged": math.fsum(max(-r["later"], 0.0) for r in rows), "rows": rows,
+        }
+
+    def _without_worst(self, total: float) -> dict[str, float] | None:
+        """How few trades the loss hangs on."""
+        if total >= 0:
+            return None
+        rest = total
+        worst = sorted(s.score for s in self.scored)
+        for k, x in enumerate(worst[:min(10, int(0.2 * len(worst) + EPS))], 1):
+            rest -= x
+            if rest >= 0:
+                return {"k": k, "total": rest}
+        return None
+
+    def _stocks(self) -> list[dict[str, Any]]:
+        out = []
+        for key, mine in self.scores.items():
+            out.append({
+                "key": key, "name": self._name(key), "trades": len(mine), "score": math.fsum(s.score for s in mine),
+                "fees": math.fsum(s.fee for s in mine), "turnover": math.fsum(s.trade.value * s.rate for s in mine),
+                "end_mark": self.marks[key].price, "marked_by": self.marks[key].by,
+            })
+        return sorted(out, key=lambda r: -r["score"])
+
+    def _name(self, key: str) -> str:
+        return next((x.security.name for x in self.by_key[key] if x.security.name), self.securities[key].name)
+
+    def _row(self, s: _Scored) -> dict[str, Any]:
+        x = s.trade
+        # Marked at the last trade itself, a trade has nothing to be compared with.
+        known = s.price and self.marks[x.key].by != "last"
+        return {
+            "i": s.i, "day": x.day, "time": x.time, "key": x.key, "name": self._name(x.key), "side": x.side,
+            "qty": x.qty, "price": x.price, "ccy": x.ccy, "value": x.value, "fee": s.fee, "score": s.score,
+            "after": s.after / s.price if known else None,
+        }
+
+    def _costs(self, turnover: float) -> dict[str, Any]:
+        total = math.fsum(s.fee for s in self.scored)
+        hk = [(s, lines) for s, lines in zip(self.scored, self.hk_lines, strict=True) if lines is not None]
+        return {
+            "total": total, "turnover": turnover, "rate": total / turnover if turnover else None,
+            "hk": {k: math.fsum(lines[k] * s.rate for s, lines in hk) for k in ("stamp", "exchange", "broker")} if hk else None,
+        }
+
+    # ------------------------------------------------------------------- the account
+
+    def _account(self, total: float) -> dict[str, Any] | None:
+        led = self.ledger
+        if led.opening is None or led.closing is None:
+            return None
+        if not self._covers_end() or led.start is None or abs((led.start - self.start).days) > SAME_END:
+            self._warn("period", start=led.start, end=led.end)
+            return None
+
+        def nav(cash: dict[str, float], positions: list[Position], day: date) -> float:
+            return math.fsum([*(self._worth(x, c, day) for c, x in cash.items()),
+                              *(self._worth(p.value, p.ccy, day) for p in positions)])
+
+        opened = nav(led.opening.cash, led.opening.positions, self.start)
+        closed = nav(led.closing.cash, led.closing.positions, self.end)
+        paid_in = self._external()
+        external = math.fsum(x for _, x in paid_in)
+        profit = closed - opened - external
+        span = (self.end - self.start).days
+        capital = opened + math.fsum(x * (self.end - d).days / span for d, x in paid_in)
+
+        kept = [self._worth(x, c, self.end) for c, x in led.opening.cash.items()]
+        kept += [self._worth(self._if_kept(p), p.ccy, self.end) for p in led.opening.positions]
+        nothing = math.fsum(kept) - opened
+        other = profit - nothing - total
+
+        pct: dict[str, float | None] | None = None
+        if capital > 0 and capital >= 0.01 * max(opened, closed):
+            pct = {"you": profit / capital, "nothing": nothing / capital}
+            for k in INDEXES:
+                grown = [(x, self._growth(k, d)) for d, x in [(self.start, opened), *paid_in]]
+                pct[k] = None if any(g is None for _, g in grown) else math.fsum(x * (g or 0.0) for x, g in grown) / capital
+            if abs(other) > 0.03 * capital:
+                self._warn("other_large", share=other / capital)
+        return {"open": opened, "close": closed, "external": external, "profit": profit, "nothing": nothing,
+                "other": other, "capital": capital, "pct": pct}
+
+    def _external(self) -> list[tuple[date, float]]:
+        """Money and shares that came in from outside or left, at what they were worth that day."""
+        led = self.ledger
+        out = [(f.day, self._worth(f.amount, f.ccy, f.day)) for f in led.flows
+               if f.kind == "external" and self.start < f.day <= self.end]
+        guessed = []
+        books = [p for b in (led.closing, led.opening) if b for p in b.positions]
+        for m in led.moves:
+            if m.kind != "external" or not self.start < m.day <= self.end:
+                continue
+            known = next((p for p in books if p.key == m.key), None)
+            trades = self.by_key.get(m.key, [])
+            ccy = known.ccy if known else trades[0].ccy if trades else "HKD" if m.key.endswith(".HK") else "USD"
+            mult = known.mult if known else trades[0].mult if trades else 1.0
+            price = None
+            if (m.key in self.table and m.key not in self.mismatched
+                    and (m.key not in self.securities or self._in_table(self.securities[m.key]))):
+                price = self.table.close_near(m.key, m.day)
+                price = price and price * self.table.split_factor(m.key, m.day)
+            if price is None:
+                guessed.append(m.key)
+                price = known.price if known else trades[-1].price if trades else 0.0
+            out.append((m.day, self._worth(m.qty * mult * price, ccy, m.day)))
+        for key in dict.fromkeys(guessed):
+            self._warn("move_unpriced", key=key)
+        return out
+
+    def _if_kept(self, p: Position) -> float:
+        """What an opening holding would be worth at the end, untouched."""
+        if p.fund:
+            return p.value
+        mark = self.marks.get(p.key) or self._mark(p.key)
+        price = mark.price
+        if mark.by == "last" and p.key not in self.by_key:
+            price = p.price / self._split(p.key, self.start)
+        return p.qty * p.mult * self._split(p.key, self.start) * (price + mark.paid(self.start, self.end))
+
+
+def review_year(ledger: Ledger, load: Callable[[int], PriceTable], year: int | None = None) -> Report:
+    """Review ``year``, or the latest year the file has trades in, on the table ``load`` finds for it."""
+    years = years_of(ledger)
+    chosen = year or years[-1]
+    if chosen not in years:
+        raise ReviewError("no_trades_year", year=chosen, years=", ".join(map(str, years)))
+    return review(ledger, load(chosen), chosen)

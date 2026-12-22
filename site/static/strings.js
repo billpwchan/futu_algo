@@ -6,8 +6,8 @@ import { lang } from './js/ui.js';
 const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
 
 const STRINGS = {
-  'nav.board': ['Strategy board', '策略榜', '策略榜'],
-  'nav.bill': ['Trading bill', '交易账单', '交易結單'],
+  'nav.review': ['Trades', '我的交易', '我的交易'],
+  'nav.board': ['Board', '策略榜', '策略榜'],
   'nav.code': ['GitHub', 'GitHub', 'GitHub'],
   'theme.ink': ['Dark', '深色', '深色'],
   'theme.paper': ['Light', '浅色', '淺色'],

@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.1.0 (2026-12)
+
+Did your trading beat doing nothing? 3.1 asks of your own trades what `verify` asks of a strategy.
+
+### Review a year of your trades
+
+- [The site](https://billpwchan.github.io/futu_algo/) opens on the review. Drop in a Futu
+  yearly statement, an IBKR activity statement, or the fills exported from Futu, moomoo or any other
+  broker, or paste the rows from a spreadsheet. Every trade is priced again at the end of the year, with dividends, splits and fees;
+  the scores add up exactly to the account minus the same account with none of the trades.
+- It shows the difference week by week, each trade on one line, each stock's year with the purchases
+  and sales on it, what was sold too early and what was sold in time, returns beside doing nothing,
+  the S&P 500 and the Hang Seng, how long positions were held, and the fees with Hong Kong stamp duty
+  on its own. The share image leaves amounts out unless you turn them on.
+- The file is read in the page and never uploaded. Prices are one file a year for all 16,000 US and
+  Hong Kong stocks, rebuilt after every US close, so the request says nothing about the holdings.
+- `futu-algo review FILE` prints the same statement in a terminal, with `--json` and `--detail`;
+  `--opend` reads the year's fills from a running Futu OpenD, read-only.
+- The `trade-review` Agent Skill turns whatever file someone has into a review and reports it as it is.
+
+### Moved
+
+- The strategy board is now at [/board/](https://billpwchan.github.io/futu_algo/board/). The trading
+  bill at `/bill/` leads to the review, which reads the same exports and more.
+- The README is in English, with [Chinese](README.zh-CN.md) beside it; the details of `verify`, the
+  console and paper trading are in [docs](docs).
+
 ## 3.0.1 (2026-12)
 
 - The PyPI page shows the README's images, and its links lead to the files in the repository

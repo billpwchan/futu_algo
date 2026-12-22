@@ -1,0 +1,30 @@
+name: 券商文件打不开 / A broker's file does not open
+description: 复盘页面或 futu-algo review 读不了、读错了你的文件 / The review page or futu-algo review cannot read your file, or reads it wrong
+labels: [broker file]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        不要上传真实的账单，里面有姓名和账号。只要表头，再加一行改过数字的例子。
+
+        Please do not attach a real statement: it has your name and account in it. The header row and one row with changed numbers are enough.
+  - type: input
+    id: broker
+    attributes:
+      label: 哪家券商，哪种文件 / Which broker, which file
+      placeholder: 老虎证券 · 电脑版 · 成交记录 CSV / Tiger · desktop · filled orders CSV
+    validations:
+      required: true
+  - type: textarea
+    id: header
+    attributes:
+      label: 表头和一行例子（数字请改掉） / The header row and one row with changed numbers
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: 页面显示了什么 / What the page said
+    validations:
+      required: true

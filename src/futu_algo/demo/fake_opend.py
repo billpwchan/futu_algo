@@ -424,17 +424,45 @@ class FakeTradeContext:
         self._lock = threading.RLock()
         self.closed = False
         self.fee_rate = 0.0005
+        # The REAL account's past fills and order fees, as rows of the two history queries.
+        self.deals: list[dict[str, Any]] = []
+        self.order_fees: dict[str, tuple[float, list[tuple[str, float]]]] = {}
+        self.calls: list[str] = []
 
     def get_acc_list(self) -> tuple[int, Any]:
         return RET_OK, pd.DataFrame([
             {"acc_id": self.acc_id, "trd_env": "SIMULATE", "acc_type": "CASH", "sim_acc_type": "STOCK",
              "trdmarket_auth": ["HK"], "acc_status": "ACTIVE", "security_firm": "FUTUSECURITIES"},
             {"acc_id": 9999, "trd_env": "REAL", "acc_type": "CASH", "sim_acc_type": "N/A",
-             "trdmarket_auth": ["HK"], "acc_status": "ACTIVE", "security_firm": "FUTUSECURITIES"},
+             "trdmarket_auth": ["HK", "US"], "acc_status": "ACTIVE", "security_firm": "FUTUSECURITIES"},
         ])
 
     def unlock_trade(self, password: Any = None, password_md5: Any = None, is_unlock: bool = True) -> tuple[int, Any]:
+        self.calls.append("unlock_trade")
         return RET_OK, None
+
+    def history_deal_list_query(self, code: str = "", start: str = "", end: str = "", trd_env: str = "REAL",
+                                acc_id: int = 0, acc_index: int = 0, deal_market: str = "N/A") -> tuple[int, Any]:
+        self.calls.append(f"deals:{acc_id}:{deal_market}:{start[:10]}:{end[:10]}")
+        if trd_env != "REAL":
+            return RET_ERROR, "paper trading accounts have no history deals"
+        if (date.fromisoformat(end[:10]) - date.fromisoformat(start[:10])).days >= 90:
+            return RET_ERROR, "the time range is longer than 90 days"
+        rows = [d for d in self.deals if d.get("acc_id", 9999) == acc_id and start <= d["create_time"] <= end
+                and (deal_market == "N/A" or d["code"].startswith(f"{deal_market}."))]
+        rows.sort(key=lambda d: str(d["create_time"]), reverse=True)
+        return RET_OK, pd.DataFrame(rows, columns=[
+            "code", "stock_name", "deal_market", "deal_id", "order_id", "qty", "price", "trd_side", "create_time", "status"])
+
+    def order_fee_query(self, order_id_list: list[str] | None = None, trd_env: str = "REAL", acc_id: int = 0,
+                        acc_index: int = 0) -> tuple[int, Any]:
+        ids = order_id_list or []
+        self.calls.append(f"fees:{acc_id}:{len(ids)}")
+        if len(ids) > 400:
+            return RET_ERROR, "at most 400 orders in one request"
+        return RET_OK, pd.DataFrame(
+            [{"order_id": i, "fee_amount": self.order_fees[i][0], "fee_details": self.order_fees[i][1]}
+             for i in ids if i in self.order_fees], columns=["order_id", "fee_amount", "fee_details"])
 
     def set_handler(self, handler: Any) -> int:
         self.handlers.append(handler)
@@ -471,6 +499,7 @@ class FakeTradeContext:
 
     def place_order(self, price: float, qty: float, code: str, trd_side: str, order_type: str = "NORMAL", adjust_limit: float = 0,
                     trd_env: str = "REAL", acc_id: int = 0, acc_index: int = 0, remark: str | None = None, **_: Any) -> tuple[int, Any]:
+        self.calls.append("place_order")
         with self._lock:
             if code not in self.market.symbols:
                 return RET_ERROR, f"unknown stock {code}"

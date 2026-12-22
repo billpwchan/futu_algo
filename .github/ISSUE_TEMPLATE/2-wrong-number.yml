@@ -1,5 +1,5 @@
 name: 数字不对 / A number looks wrong
-description: 策略榜、verify 结单或账单页上，你认为算错的一个数 / A figure on the board, in a verify statement or on the bill page that you think is wrong
+description: 复盘、策略榜或 verify 结单上，你认为算错的一个数 / A figure in a review, on the board or in a verify statement that you think is wrong
 labels: [bug]
 body:
   - type: input

@@ -1,10 +1,10 @@
 """Write the trade review's sample account: one invented 2025 in three brokers' file formats.
 
-    python scripts/sample_statement.py site/samples
+    python scripts/sample_statement.py tests/fixtures/review
 
 The account and its orders are made up; prices are the real closes of the day. The same trades
 come out as a Futu annual statement, an IBKR activity statement and a Futu desktop export, so the
-readers can be checked against each other.
+readers can be checked against each other. The site shows the first of them as its example.
 """
 
 from __future__ import annotations

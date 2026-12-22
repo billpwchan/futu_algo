@@ -4,24 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>港股策略榜 · futu-algo</title>
-  <meta name="description" content="每个策略都在恒指成分股上（按当时的名单）扣完印花税、佣金和滑点后验证，和拿着不动放在一起比。">
-  <meta property="og:title" content="港股策略榜">
-  <meta property="og:description" content="扣完港股的印花税、佣金和滑点，还有几个策略跑赢拿着不动。">
-  <meta property="og:image" content="https://billpwchan.github.io/futu_algo/static/og.png">
+  <title>你的买卖，和什么都不动比 · futu-algo</title>
+  <meta name="description" content="Did your trading beat doing nothing? Drop in a Futu, moomoo or IBKR statement; every trade is priced again at the end of the year. The file never leaves the browser.">
+  <meta property="og:title" content="Your trading, against doing nothing">
+  <meta property="og:description" content="Drop in a Futu, moomoo or IBKR statement and see what each trade added or cost. The file never leaves your browser.">
+  <meta property="og:image" content="https://billpwchan.github.io/futu_algo/static/og-review.png">
+  <meta property="og:url" content="https://billpwchan.github.io/futu_algo/">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="static/fonts/futu-algo-Figures-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="static/app.css">
   <link rel="stylesheet" href="static/site.css">
-  <script type="module" src="static/board.js"></script>
+  <link rel="stylesheet" href="static/home/review.css">
+  <script type="module" src="static/home/main.js"></script>
 </head>
 <body>
   <header class="top">
     <a class="mark" href="./">futu-algo</a>
     <nav class="views" aria-label="Pages">
-      <a href="./" data-view="board"></a>
-      <a href="bill/" data-view="bill"></a>
+      <a href="./" data-view="review"></a>
+      <a href="board/" data-view="board"></a>
     </nav>
     <div class="prefs">
       <div class="langs" role="group">
@@ -34,6 +36,6 @@
     </div>
   </header>
   <main id="view" class="page" tabindex="-1"></main>
-  <noscript><p class="noscript">这个页面需要 JavaScript。榜单也在 <a href="https://github.com/billpwchan/futu_algo/tree/master/board">GitHub</a> 上。</p></noscript>
+  <noscript><p class="noscript">This page needs JavaScript. The same review runs on the command line: <a href="https://github.com/billpwchan/futu_algo">github.com/billpwchan/futu_algo</a>.</p></noscript>
 </body>
 </html>

@@ -15,6 +15,7 @@ in the currency the stock trades in. Little-endian throughout.
 Prices come from Yahoo, except the Hong Kong closes at each end of a year. Yahoo misses the
 closing auction of a half day, which New Year's Eve always is, and drops a day now and then, so
 those come from Tencent and are kept in ``hk-closes.json``: the last close of every year so far.
+``names-hk.json`` has the short name of each Hong Kong stock in English, Simplified and Traditional.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ import math
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -44,6 +46,7 @@ UA = "Mozilla/5.0"
 YAHOO = "https://query1.finance.yahoo.com/v8/finance"
 US_LIST = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 HK_LIST = "https://www.hkex.com.hk/eng/services/trading/securities/securitieslists/ListOfSecurities.xlsx"
+HK_LIST_ZH = "https://www.hkex.com.hk/chi/services/trading/securities/securitieslists/ListOfSecurities_c.xlsx"
 QQ_QUOTE = "https://qt.gtimg.cn/q="
 QQ_MONTHS = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=hk{code},month,{a}-12-01,{b}-12-31,{n},"
 HK_KINDS = {"Equity", "Exchange Traded Products", "Real Estate Investment Trusts"}
@@ -76,14 +79,17 @@ def get(url: str, tries: int = 4) -> bytes:
     raise AssertionError
 
 
+def hk_list(url: str) -> list[tuple[Any, ...]]:
+    ws = openpyxl.load_workbook(io.BytesIO(get(url)), read_only=True).active
+    ws.reset_dimensions()
+    return [r for r in ws.iter_rows(values_only=True) if r and re.fullmatch(r"\d{5}", str(r[0]))]
+
+
 def universe() -> list[str]:
     """Every US listing with a plain ticker and every HK stock, ETF and REIT: AAPL, BRK.B, 00700.HK."""
     rows = [line.split("|") for line in get(US_LIST).decode("utf-8", "replace").splitlines()[1:-1]]
     us = [r[1] for r in rows if r[7] != "Y" and re.fullmatch(r"[A-Z]+(\.[A-Z])?", r[1])]
-    ws = openpyxl.load_workbook(io.BytesIO(get(HK_LIST)), read_only=True).active
-    ws.reset_dimensions()
-    hk = [f"{r[0]}.HK" for r in ws.iter_rows(values_only=True)
-          if r and r[0] and re.fullmatch(r"\d{5}", str(r[0])) and r[2] in HK_KINDS]
+    hk = [f"{r[0]}.HK" for r in hk_list(HK_LIST) if r[2] in HK_KINDS]
     if len(us) < 8000 or len(hk) < 2000:
         raise SystemExit(f"listing files look wrong: {len(us)} US, {len(hk)} HK")
     return sorted(set(us)) + sorted(set(hk))
@@ -126,8 +132,8 @@ def closes(symbols: list[str], span: str) -> dict[str, tuple[list[date], list[fl
     return got
 
 
-def hk_last(symbols: list[str]) -> dict[str, tuple[date, float]]:
-    """The latest HK closes as traded, closing auction included, sixty stocks a call."""
+def hk_last(symbols: list[str]) -> dict[str, tuple[date, float, str, float]]:
+    """The latest HK close as traded, closing auction included, with name and turnover, sixty a call."""
     codes = [s[:5] for s in symbols if s.endswith(".HK")]
     out = {}
     for i in range(0, len(codes), 60):
@@ -135,17 +141,19 @@ def hk_last(symbols: list[str]) -> dict[str, tuple[date, float]]:
         for code, body in re.findall(r'v_hk(\d{5})="([^"]*)"', text):
             f = body.split("~")
             if len(f) > 30 and re.match(r"\d{4}/\d\d/\d\d", f[30]) and float(f[3]) > 0:
-                out[f"{code}.HK"] = (date(*map(int, f[30][:10].split("/"))), float(f[3]))
+                out[f"{code}.HK"] = (date(*map(int, f[30][:10].split("/"))), float(f[3]), f[1].strip(), float(f[37] or 0))
         time.sleep(0.2)
     return out
 
 
 def hk_year_ends(symbols: list[str], a: int, b: int, path: Path) -> None:
-    """Fill hk-closes.json for the years a to b, one call a stock; Tencent rests after a few hundred."""
+    """Fill hk-closes.json for the years a to b, one call a stock, most traded first: Tencent rests
+    after a couple of hundred, and what is missing keeps Yahoo's close, within a percent or so."""
     kept: dict[str, dict[str, float]] = json.loads(path.read_text()) if path.exists() else {}
     done = set(json.loads(path.with_suffix(".done").read_text())) if path.with_suffix(".done").exists() else set()
     rest = 60
-    todo = [s for s in symbols if s.endswith(".HK") and s not in done]
+    traded = {s: x[3] for s, x in hk_last(symbols).items()}
+    todo = sorted((s for s in symbols if s.endswith(".HK") and s not in done), key=lambda s: -traded.get(s, 0))
     while todo:
         s = todo.pop(0)
         try:
@@ -163,7 +171,7 @@ def hk_year_ends(symbols: list[str], a: int, b: int, path: Path) -> None:
             if r[0][5:7] == "12" and a <= int(r[0][:4]) <= b:
                 kept.setdefault(r[0][:4], {})[s] = float(r[2])
         done.add(s)
-        if len(done) % 100 == 0 or not todo:
+        if len(done) % 20 == 0 or not todo:
             path.write_text(json.dumps(kept, separators=(",", ":"), sort_keys=True))
             path.with_suffix(".done").write_text(json.dumps(sorted(done)))
         time.sleep(0.3)
@@ -227,14 +235,45 @@ def as_traded(symbol: str, series: dict[str, Any], splits: list[tuple[date, floa
     return days, [v * math.prod(r for day, r in splits if day > d) for d, v in zip(days, values, strict=True)]
 
 
+def carried(old: bytes, have: set[str]) -> dict[str, tuple[list[date], list[float], dict[str, Any]]]:
+    """The rows of an earlier table for symbols Yahoo has since dropped: delisted, merged, renamed."""
+    body = gzip.decompress(old)
+    cut = body.index(b"\n")
+    h, body = json.loads(body[:cut]), body[cut + 1:]
+    names, grid = h["symbols"].split(), [date.fromisoformat(d) for d in h["grid"]]
+    n, g = len(names), len(grid)
+    last = np.frombuffer(body, "<f4", n, 4 * n)
+    raw = np.frombuffer(body, "u1", 2 * n * g, 8 * n).reshape(2, n, g)
+    codes = (raw[0] | (raw[1].astype("<u2") << 8)).astype("<i2")
+    out = {}
+    for i, s in enumerate(names):
+        if s in have:
+            continue
+        known = [j for j in range(g) if codes[i, j] != NONE]
+        values = np.exp(np.cumsum(codes[i, known].astype(int)) / SCALE)
+        if not known:
+            continue
+        kept = {"splits": h["splits"].get(s), "dividends": h["dividends"].get(s), "stale": h["stale"].get(s, h["grid"][-1])}
+        out[s] = ([grid[j] for j in known], [*map(float, values[:-1]), float(last[i])], kept)
+    return out
+
+
 def table(year: int, series: dict[str, Any], ev: dict[str, Any], rates: dict[str, Any],
-          hk_closes: dict[str, dict[str, float]], latest: date) -> bytes:
+          hk_closes: dict[str, dict[str, float]], latest: date, old: bytes | None = None) -> bytes:
     grid = grid_of(year, latest)
     start, end = grid[0], grid[-1]
     names, first, last, rows = [], [], [], []
     stale: dict[str, str] = {}
     splits_out: dict[str, Any] = {}
     divs_out: dict[str, Any] = {}
+
+    def add(s: str, row: list[float | None]) -> None:
+        q = [NONE if v is None else round(math.log(v) * SCALE) for v in row]
+        names.append(s)
+        first.append(row[0] or math.nan)
+        last.append(row[-1] or math.nan)
+        rows.append([b if a == NONE or b == NONE else b - a for a, b in zip([NONE, *q[:-1]], q, strict=True)])
+
     for s in series:
         splits, divs = ev.get(s, ([], []))
         days, values = as_traded(s, series, splits)
@@ -246,12 +285,7 @@ def table(year: int, series: dict[str, Any], ev: dict[str, Any], rates: dict[str
                 row[0] = hk_closes.get(str(year - 1), {}).get(s, row[0])
             if row[-1] is not None:
                 row[-1] = hk_closes.get(str(year), {}).get(s, row[-1])
-        q = [NONE if v is None else round(math.log(v) * SCALE) for v in row]
-        codes = [b if a == NONE or b == NONE else b - a for a, b in zip([NONE, *q[:-1]], q, strict=True)]
-        names.append(s)
-        first.append(row[0] or math.nan)
-        last.append(row[-1] or math.nan)
-        rows.append(codes)
+        add(s, row)
         seen = days[bisect_right(days, end) - 1]
         if (end - seen).days > STALE_DAYS:
             stale[s] = seen.isoformat()
@@ -259,6 +293,13 @@ def table(year: int, series: dict[str, Any], ev: dict[str, Any], rates: dict[str
             splits_out[s] = inside
         if inside := [[d.isoformat(), round(a, 6)] for d, a in divs if start < d <= end]:
             divs_out[s] = inside
+    for s, (days, values, was) in (carried(old, set(names)) if old else {}).items():
+        add(s, [at(days, values, d) for d in grid])
+        stale[s] = was["stale"]
+        if was["splits"]:
+            splits_out[s] = was["splits"]
+        if was["dividends"]:
+            divs_out[s] = was["dividends"]
     index = {}
     for s in INDEXES:
         if s not in series:
@@ -315,15 +356,19 @@ def main() -> int:
     latest = max(days[-1] for days, _ in series.values())
     hk_closes: dict[str, dict[str, float]] = json.loads(kept.read_text()) if kept.exists() else {}
     now = hk_last(list(series))
-    day = max((d for d, _ in now.values()), default=None)
+    day = max((x[0] for x in now.values()), default=None)
     if day:
         # Written on every run, so the year's last run leaves its last close here for good.
-        hk_closes[str(day.year)] = {s: p for s, (_, p) in now.items()}
+        hk_closes[str(day.year)] = {s: x[1] for s, x in now.items()}
         if not a.only:
             kept.write_text(json.dumps(hk_closes, separators=(",", ":"), sort_keys=True))
+    en, zh = ({str(r[0]): unicodedata.normalize("NFKC", " ".join(str(r[1]).split())) for r in hk_list(u)} for u in (HK_LIST, HK_LIST_ZH))
+    names = {s[:5]: [en.get(s[:5], ""), x[2], zh.get(s[:5], x[2])] for s, x in sorted(now.items())}
+    (a.out / "names-hk.json").write_text(json.dumps(names, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     for y in a.years:
-        blob = table(y, series, ev, rates, hk_closes, latest)
         path = a.out / f"prices-{y}.bin"
+        old = path.read_bytes() if path.exists() and not a.only else None
+        blob = table(y, series, ev, rates, hk_closes, latest, old)
         path.write_bytes(blob)
         print(f"{path} {len(blob) / 1e6:.2f} MB", flush=True)
     return 0
