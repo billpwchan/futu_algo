@@ -12,6 +12,7 @@ import { opening, review, years as yearsOf } from '../review/review.js';
 import { gapCurve, stems, priceLine } from './charts.js';
 import { axis, cash, code, count, date, month, priceOf } from './format.js';
 import { openCard } from './card.js';
+import { ask } from './ask.js';
 
 const view = document.getElementById('view');
 const state = {
@@ -102,6 +103,13 @@ function weekly(key) {
 }
 
 // ------------------------------------------------------------------ words
+
+/** The Hong Kong stock somebody means by its name, in any of the three languages. */
+const byName = (text) => {
+  const x = text.trim().toLowerCase();
+  const hit = Object.entries(names).find(([, row]) => row.some((n) => n && n.toLowerCase() === x));
+  return hit ? `${hit[0]}.HK` : null;
+};
 
 const nameOf = (key, given) => {
   const row = names[key.slice(0, 5)];
@@ -358,7 +366,7 @@ function how() {
 function header(r) {
   if (state.sample) {
     return h('div', { class: 'intro' },
-      h('h1', null, t('r.title')),
+      h('h2', { class: 'title' }, t('r.title')),
       h('p', { class: 'lead' }, t('r.lead')),
       h('div', { class: 'take' }, ...picker(t('r.pick'), 'go pick'),
         h('p', null, t('r.kinds'), h('br'), h('span', { class: 'quiet' }, t('r.private')), ' ', h('a', { href: '#how' }, t('r.where')))));
@@ -380,7 +388,7 @@ function header(r) {
 // ------------------------------------------------------------------ page
 
 /** The page's side margin: the wide charts reach across it to the window's edge. */
-const edge = () => parseFloat(getComputedStyle(view).paddingLeft) || 0;
+const edge = () => parseFloat(getComputedStyle(view.parentElement).paddingLeft) || 0;
 
 let drawings = [];
 function draw(holder, make) { drawings.push([holder, make]); }
@@ -395,7 +403,8 @@ new MutationObserver(paint).observe(view, { childList: true, subtree: true });
 addEventListener('resize', () => requestAnimationFrame(paint));
 
 function render() {
-  document.title = `${t('r.title')} · futu-algo`;
+  document.title = t(state.sample ? 'r.page' : 'r.title');
+  document.getElementById('ask').hidden = !state.sample;
   drawings = [];
   const r = state.report;
   if (!r) return;
@@ -430,8 +439,11 @@ const early = view.querySelector('input[type=file]');
 let waiting = early?.files[0] ?? null;
 early?.addEventListener('change', () => { if (state.report) takeFile(early.files[0]); else [waiting] = early.files; });
 
-chrome('review', { relabel: render });
 const load = (url, set) => fetch(url).then((r) => (r.ok ? r.json() : null)).then((x) => { if (x) set(x); }).catch(() => {});
 const lists = Promise.all([load('data/names-hk.json', (x) => { names = x; }), load('data/years.json', (x) => { index = x; })]);
+const reword = ask({
+  load: (year) => table(`data/prices-${year}.bin`), index: () => lists.then(() => index), name: (key) => nameOf(key), find: byName,
+});
+chrome('review', { relabel: () => { reword(); render(); } });
 await openSample(lists);
 if (waiting) await takeFile(waiting);

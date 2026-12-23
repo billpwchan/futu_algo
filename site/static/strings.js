@@ -6,6 +6,7 @@ import { lang } from './js/ui.js';
 const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
 
 const STRINGS = {
+  'nav.mark': ['Do Nothing', '别动', '別動'],
   'nav.review': ['Trades', '我的交易', '我的交易'],
   'nav.board': ['Board', '策略榜', '策略榜'],
   'nav.code': ['GitHub', 'GitHub', 'GitHub'],

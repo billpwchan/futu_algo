@@ -2,6 +2,7 @@
 
     python scripts/price_tables.py OUT_DIR 2025 2026      # the years to write
     python scripts/price_tables.py OUT_DIR 2025 --only AAPL,00700.HK   # a small table, for tests
+    python scripts/price_tables.py OUT_DIR 2026 --until 2026-12-21     # as of an earlier close
     python scripts/price_tables.py OUT_DIR --hk-year-ends 2022 2025    # once: past HK year ends
 
 A browser downloads a whole year and looks its stocks up locally, so no server learns what
@@ -15,7 +16,9 @@ out, at what they were worth that day. Little-endian throughout.
 
 Prices come from Yahoo, except the Hong Kong closes at each end of a year. Yahoo misses the
 closing auction of a half day, which New Year's Eve always is, and drops a day now and then, so
-those come from Tencent and are kept in ``hk-closes.json``: the last close of every year so far.
+those come from Tencent and are kept in ``hk-closes.json``: the last close of every year so far, and
+under ``days`` which day's it is.
+Yahoo lists a US dividend a day or two after its ex-date; the next night's table has it.
 ``names-hk.json`` has the short name of each Hong Kong stock in English, Simplified and Traditional.
 """
 
@@ -35,6 +38,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from bisect import bisect_right
+from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from fractions import Fraction
 from pathlib import Path
@@ -111,29 +115,126 @@ def day_of(ts: int, symbol: str) -> date:
     return datetime.fromtimestamp(ts, UTC).astimezone(TZ[market(symbol)]).date()
 
 
-def closes(symbols: list[str], span: str) -> dict[str, tuple[list[date], list[float]]]:
-    """Daily closes, adjusted for later splits (Yahoo's spark gives twenty symbols a call)."""
+def over(day: date, where: str) -> bool:
+    """Whether that day's session has ended. Until then its last price is no close."""
+    now = datetime.now(TZ[where])
+    return day < now.date() or (day == now.date() and (now.hour, now.minute) >= (16, 15))
+
+
+def sessions(where: str) -> list[date]:
+    """The last few trading days of a market, today's included once it has begun. Yahoo's chart lists a day
+    whose price it does not have, so this also tells a missing day from a holiday."""
+    fund = {"US": "VOO", "HK": "02800.HK"}[where]
+    chart = json.loads(get(f"{YAHOO}/chart/{yahoo(fund)}?range=5d&interval=1d"))["chart"]["result"][0]
+    return sorted({day_of(t, fund) for t in chart["timestamp"]})
+
+
+def spark(symbols: list[str], span: str) -> dict[str, dict[str, Any]]:
+    """Yahoo's daily closes, twenty symbols a call."""
     back = {yahoo(s): s for s in symbols}
     names = list(back)
-    chunks = [names[i:i + 20] for i in range(0, len(names), 20)]
 
     def one(chunk: list[str]) -> dict[str, Any]:
         q = urllib.parse.quote(",".join(chunk), safe=",")
         out: dict[str, Any] = json.loads(get(f"{YAHOO}/spark?symbols={q}&range={span}&interval=1d"))
         return out
 
-    got: dict[str, tuple[list[date], list[float]]] = {}
     with cf.ThreadPoolExecutor(WORKERS) as pool:
-        for part in pool.map(one, chunks):
-            for name, row in part.items():
-                s = back.get(name)
-                if s is None or not row or not row.get("close"):
-                    continue
-                pairs = {day_of(t, s): float(c) for t, c in zip(row["timestamp"], row["close"], strict=True) if c and c > 0}
-                if pairs:
-                    days = sorted(pairs)
-                    got[s] = (days, [pairs[d] for d in days])
+        parts = list(pool.map(one, [names[i:i + 20] for i in range(0, len(names), 20)]))
+    return {back[name]: row for part in parts for name, row in part.items() if name in back and row}
+
+
+def closes(symbols: list[str], span: str) -> dict[str, tuple[list[date], list[float]]]:
+    """Daily closes of finished sessions, adjusted for later splits."""
+    got: dict[str, tuple[list[date], list[float]]] = {}
+    for s, row in spark(symbols, span).items():
+        pairs = {day: float(c) for t, c in zip(row.get("timestamp") or (), row.get("close") or (), strict=True)
+                 if c and c > 0 and over(day := day_of(t, s), market(s))}
+        if pairs:
+            days = sorted(pairs)
+            got[s] = traded(days, [pairs[d] for d in days])
     return got
+
+
+def traded(days: list[date], values: list[float]) -> tuple[list[date], list[float]]:
+    """Without what Yahoo adds for a stock that has not traded: its last price again, on the newest day."""
+    for i in range(len(days) - 1, 0, -1):
+        if values[i] != values[i - 1]:
+            break
+        if (days[i] - days[i - 1]).days > STALE_DAYS:
+            return days[:i], values[:i]
+    return days, values
+
+
+def quiet(series: dict[str, tuple[list[date], list[float]]], ends: list[date], span: str) -> int:
+    """Put back the days on which a stock traded and did not move. The spark leaves them out, so by it alone
+    such a stock looks halted; the chart has the volume that tells the two apart."""
+
+    def old(seen: list[date], end: date) -> bool:
+        i = bisect_right(seen, end)
+        return i > 0 and (end - seen[i - 1]).days > STALE_DAYS
+
+    def one(symbol: str) -> dict[date, float]:
+        try:
+            chart = json.loads(get(f"{YAHOO}/chart/{yahoo(symbol)}?range={span}&interval=1d"))["chart"]["result"][0]
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return {}
+            raise
+        quote = chart["indicators"]["quote"][0]
+        rows = zip(chart.get("timestamp") or (), quote.get("close") or (), quote.get("volume") or (), strict=False)
+        return {day: float(c) for t, c, v in rows if c and c > 0 and v and over(day := day_of(t, symbol), market(symbol))}
+
+    todo = [s for s, (seen, _) in series.items() if any(old(seen, end) for end in ends)]
+    n = 0
+    with cf.ThreadPoolExecutor(WORKERS) as pool:
+        for s, more in zip(todo, pool.map(one, todo), strict=True):
+            days, values = series[s]
+            both = {**more, **dict(zip(days, values, strict=True))}
+            n += len(both) > len(days)
+            series[s] = (sorted(both), [both[d] for d in sorted(both)])
+    return n
+
+
+def fill(series: dict[str, tuple[list[date], list[float]]], open_days: dict[str, list[date]]) -> int:
+    """Put back the session before the newest one. Yahoo has no daily price for it until some time later,
+    but gives it as the previous close of the newest."""
+    todo = {}
+    for where, days in open_days.items():
+        hole, newest = days[-2:]
+        for s, (seen, _) in series.items():
+            i = bisect_right(seen, hole)
+            if market(s) == where and i and 0 < (hole - seen[i - 1]).days <= STALE_DAYS:
+                todo[s] = (hole, newest)
+    n = 0
+    for s, row in (spark(list(todo), "1d") if todo else {}).items():
+        hole, newest = todo[s]
+        close, stamps = row.get("chartPreviousClose"), row.get("timestamp")
+        if stamps and day_of(stamps[-1], s) == hole:  # Not traded yet in the newest session.
+            close = (row.get("close") or [None])[-1]
+        elif stamps and day_of(stamps[-1], s) != newest:
+            close = None
+        if close and close > 0:
+            days, values = series[s]
+            i = bisect_right(days, hole)
+            days.insert(i, hole)
+            values.insert(i, float(close))
+            n += 1
+    return n
+
+
+def missing(series: dict[str, tuple[list[date], list[float]]], open_days: dict[str, list[date]], latest: date) -> list[str]:
+    """The markets where the last session of the table has no price for many that traded the day before."""
+    out = []
+    for where, days in open_days.items():
+        done = [d for d in days if d <= latest]
+        if len(done) < 2:
+            continue
+        rows = [seen for s, (seen, _) in series.items() if market(s) == where and done[-2] in seen]
+        have = sum(done[-1] in seen for seen in rows)
+        if have < 0.8 * len(rows):
+            out.append(f"{where} {done[-1]}: {have} of {len(rows)}")
+    return out
 
 
 def hk_last(symbols: list[str]) -> dict[str, tuple[date, float, str, float]]:
@@ -153,7 +254,7 @@ def hk_last(symbols: list[str]) -> dict[str, tuple[date, float, str, float]]:
 def hk_year_ends(symbols: list[str], a: int, b: int, path: Path) -> None:
     """Fill hk-closes.json for the years a to b, one call a stock, most traded first: Tencent rests
     after a couple of hundred, and what is missing keeps Yahoo's close, within a percent or so."""
-    kept: dict[str, dict[str, float]] = json.loads(path.read_text()) if path.exists() else {}
+    kept: dict[str, dict[str, Any]] = json.loads(path.read_text()) if path.exists() else {}
     done = set(json.loads(path.with_suffix(".done").read_text())) if path.with_suffix(".done").exists() else set()
     rest = 60
     traded = {s: x[3] for s, x in hk_last(symbols).items()}
@@ -283,10 +384,28 @@ def carried(old: bytes, have: set[str]) -> dict[str, tuple[list[date], list[floa
     return out
 
 
+def last_session(series: dict[str, Any], end: date) -> date | None:
+    """Hong Kong's last trading day by ``end``: the last one with prices for many. Yahoo lacks a day of any one
+    stock now and then, the index fund's too."""
+    seen = Counter(d for s, (days, _) in series.items() if market(s) == "HK"
+                   for d in days[max(0, bisect_right(days, end) - 8):bisect_right(days, end)])
+    return max((d for d, n in seen.items() if 2 * n >= max(seen.values())), default=None)
+
+
+def official(hk_closes: dict[str, dict[str, Any]], session: date | None, end: date) -> dict[str, float]:
+    """The Hong Kong closes kept for the year of ``end``, if they are those of its last session by then."""
+    kept: dict[str, float] = hk_closes.get(str(end.year), {})
+    day = hk_closes.get("days", {}).get(str(end.year))
+    if day is None:  # From before the day was written down: past years only.
+        return kept if (end.month, end.day) == (12, 31) else {}
+    return kept if session and session.isoformat() == day else {}
+
+
 def table(year: int, series: dict[str, Any], ev: dict[str, Any], rates: dict[str, Any],
-          hk_closes: dict[str, dict[str, float]], latest: date, old: bytes | None = None) -> bytes:
+          hk_closes: dict[str, dict[str, Any]], latest: date, old: bytes | None = None) -> bytes:
     grid = grid_of(year, latest)
     start, end = grid[0], grid[-1]
+    at_start, at_end = (official(hk_closes, last_session(series, d), d) for d in (start, end))
     names, first, last, rows = [], [], [], []
     stale: dict[str, str] = {}
     splits_out: dict[str, Any] = {}
@@ -303,14 +422,14 @@ def table(year: int, series: dict[str, Any], ev: dict[str, Any], rates: dict[str
     for s in series:
         splits, divs = ev.get(s, ([], []))
         days, values = as_traded(s, series, splits)
-        if days[0] > end or days[-1] <= start:
+        if days[0] > end:
             continue
         row = [at(days, values, d) for d in grid]
         if s.endswith(".HK"):
             if row[0] is not None:
-                row[0] = hk_closes.get(str(year - 1), {}).get(s, row[0])
+                row[0] = at_start.get(s, row[0])
             if row[-1] is not None:
-                row[-1] = hk_closes.get(str(year), {}).get(s, row[-1])
+                row[-1] = at_end.get(s, row[-1])
         add(s, row)
         seen = days[bisect_right(days, end) - 1]
         if (end - seen).days > STALE_DAYS:
@@ -372,6 +491,7 @@ def main() -> int:
     p.add_argument("out", type=Path)
     p.add_argument("years", type=int, nargs="*")
     p.add_argument("--only", default="")
+    p.add_argument("--until", type=date.fromisoformat, default=date.max, metavar="DATE")
     p.add_argument("--hk-year-ends", type=int, nargs=2, metavar=("FROM", "TO"))
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
@@ -387,25 +507,35 @@ def main() -> int:
     print(f"{len(series)} of {len(symbols)} symbols with prices, {time.time() - t:.0f}s", flush=True)
     if len(series) < 0.8 * len(symbols):
         raise SystemExit("too many symbols without prices; keeping the old tables")
+    open_days = {where: sessions(where) for where in TZ}
+    print(f"{fill(series, open_days)} closes of the session before put back", flush=True)
+    # Hong Kong is done hours before New York. The table ends on a day that is over in both.
+    latest = max(d for where, days in open_days.items() for d in days if over(d, where) and over(d, "US") and d <= a.until)
+    ends = [min(date(y, 12, 31), latest) for y in a.years]
+    print(f"{quiet(series, ends, span)} stocks that traded without moving, {time.time() - t:.0f}s", flush=True)
+    if not a.only and (gone := missing(series, open_days, latest)):
+        raise SystemExit(f"the last session is missing ({'; '.join(gone)}); keeping the old tables")
     ev = events(list(series), span)
     print(f"splits and dividends, {time.time() - t:.0f}s", flush=True)
     rates = fx(span)
-    latest = max(days[-1] for days, _ in series.values())
-    hk_closes: dict[str, dict[str, float]] = json.loads(kept.read_text()) if kept.exists() else {}
+    hk_closes: dict[str, dict[str, Any]] = json.loads(kept.read_text()) if kept.exists() else {}
     now = hk_last(list(series))
     day = max((x[0] for x in now.values()), default=None)
-    if day:
-        # Written on every run, so the year's last run leaves its last close here for good.
+    if day and day <= latest:
+        # Written on every run after both have closed, so the year's last run leaves its last close here for good.
         hk_closes[str(day.year)] = {s: x[1] for s, x in now.items()}
+        hk_closes.setdefault("days", {})[str(day.year)] = day.isoformat()
         if not a.only:
             kept.write_text(json.dumps(hk_closes, separators=(",", ":"), sort_keys=True))
     en, zh = ({str(r[0]): unicodedata.normalize("NFKC", " ".join(str(r[1]).split())) for r in hk_list(u)} for u in (HK_LIST, HK_LIST_ZH))
     names = {s[:5]: [en.get(s[:5], ""), x[2], zh.get(s[:5], x[2])] for s, x in sorted(now.items())}
     (a.out / "names-hk.json").write_text(json.dumps(names, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    for y in a.years:
+    # On New Year's Day the year has no close yet, and so no table.
+    years = [y for y in a.years if y <= latest.year]
+    for y in years:
         if short := short_of_dividends(ev, y, latest):
             raise SystemExit(f"{y}: monthly dividends are missing ({', '.join(short)}); keeping the old tables")
-    for y in a.years:
+    for y in years:
         path = a.out / f"prices-{y}.bin"
         old = path.read_bytes() if path.exists() and not a.only else None
         blob = table(y, series, ev, rates, hk_closes, latest, old)

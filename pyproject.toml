@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "futu-algo"
-version = "3.1.0"
-description = "Did your trading beat doing nothing? Review a year of trades from Futu, moomoo, IBKR or any broker, trade by trade, and check what a strategy keeps on Hong Kong stocks after real costs."
+version = "4.0.0"
+description = "Do Nothing: a trading agent that does nothing, and keeps score of everyone else. Ask it before you trade US or Hong Kong stocks, or have your AI agent ask it, and review last year's trades from Futu, moomoo, IBKR or any broker."
 dynamic = ["readme"]
 license = "Apache-2.0"
 authors = [{ name = "Bill Chan", email = "billpwchan@hotmail.com" }]
 requires-python = ">=3.11"
-keywords = ["trade-review", "trading-journal", "portfolio", "futu", "moomoo", "ibkr", "hong-kong-stocks", "us-stocks", "backtesting", "stamp-duty", "tdx", "hang-seng-index"]
+keywords = ["trading-agent", "ai-agent", "do-nothing", "trade-review", "trading-journal", "portfolio", "futu", "moomoo", "ibkr", "hong-kong-stocks", "us-stocks", "backtesting", "stamp-duty", "tdx", "hang-seng-index"]
 dependencies = [
     "futu-api>=10.4",
     "pandas>=2.2",

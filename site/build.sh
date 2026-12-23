@@ -15,6 +15,7 @@ cp "$console/app.css" "$console/favicon.svg" "$out/static/"
 cp "$console/js/ui.js" "$console/js/charts.js" "$out/static/js/"
 cp "$console/fonts/"*.woff2 "$console/fonts/OFL.txt" "$out/static/fonts/"
 cp "$root/tests/fixtures/review/futu-annual-2025.xlsx" "$root/tests/fixtures/review/prices-2025.bin" "$out/samples/"
+cp "$root/src/futu_algo/nothing/odds.json" "$out/data/"
 results="${RESULTS:-$root/board/results.json}"
 if [ -f "$results" ]; then cp "$results" "$out/data/board.json"; else echo "no board results at $results; run futu-algo board first" >&2; fi
 years=()
