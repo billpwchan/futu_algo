@@ -179,7 +179,8 @@ export function instrument(raw, { market = '', ccy = '', name = '', place = venu
   }
   if (/^\d{1,6}$/.test(t)) {
     const digits = t.replace(/^0+(?=\d)/, '');
-    if (digits.length <= 5 && (venue === 'HK' || (!venue && ['', 'HKD', 'USD', 'CNY'].includes(ccy)))) {
+    // 000001 is a stock in Shenzhen: Hong Kong codes are never written with six digits.
+    if (digits.length <= 5 && (venue === 'HK' || (!venue && t.length <= 5 && ['', 'HKD', 'USD', 'CNY'].includes(ccy)))) {
       const code = digits.padStart(5, '0');
       return { key: `${code}.HK`, market: 'HK', code, name: said, option: null };
     }
@@ -193,7 +194,7 @@ export function instrument(raw, { market = '', ccy = '', name = '', place = venu
 
 /** What a listing trades in when the file does not say: HKEX gives its yuan and US dollar counters their own codes. */
 function nativeCurrency(k) {
-  if (k.market !== 'HK') return k.market === 'US' ? 'USD' : '';
+  if (k.market !== 'HK') return k.market === 'US' ? 'USD' : /^\d{6}$/.test(k.code) ? 'CNY' : '';
   const n = Number(k.code);
   return n >= 80000 && n <= 89999 ? currency('CNH') : (n >= 9000 && n <= 9199) || (n >= 9800 && n <= 9849) ? 'USD' : 'HKD';
 }
@@ -641,7 +642,7 @@ function readIbkr(rows) {
 // Header names seen in broker exports, simplified and without spaces or punctuation. In a field the
 // earlier name wins: a file with both the fill's price and the order's price means the fill's.
 const COLUMNS = {
-  side: ['方向', '买卖方向', '交易方向', '委托方向', '买卖', '买/卖', '操作', '交易类型', 'side', 'direction', 'buysell', 'bs', 'action', 'transcode', 'tradetype', 'transactiontype', 'type', '类型'],
+  side: ['方向', '买卖方向', '交易方向', '委托方向', '买卖', '买/卖', '买卖类别', '买卖标志', '操作', '交易类型', 'side', 'direction', 'buysell', 'bs', 'action', 'transcode', 'tradetype', 'transactiontype', 'type', '类型'],
   code: ['代码', '股票代码', '证券代码', '标的代码', '代码名称', 'symbol', 'code', 'ticker', 'stockcode', 'stocksymbol', 'instrument', 'symbolname', '标的', '股票'],
   name: ['名称', '股票名称', '证券名称', '标的名称', 'name', 'stockname', 'securityname', 'company', 'description'],
   qty: ['成交数量', '成交股数', '已成交数量', '成交量', 'fillqty', 'filledqty', 'filledquantity', 'executedqty', 'executedquantity', 'execqty', 'dealqty', 'filled', 'quantity', 'qty', 'shares', '数量/面值', '数量', '股数'],

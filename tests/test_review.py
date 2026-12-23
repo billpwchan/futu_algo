@@ -1366,3 +1366,14 @@ def test_cli_reviews_the_account_in_opend(capsys, account, monkeypatch):
     out = capsys.readouterr().out
     assert "Fills from Futu OpenD" in out
     assert "6 trades" in out
+
+
+def test_a_file_of_mainland_stocks_is_told_apart(tmp_path: Path) -> None:
+    head = "成交日期,证券代码,证券名称,买卖标志,成交数量,成交价格\n"
+    path = tmp_path / "a.csv"
+    path.write_text(head + "2025-05-06,000001,平安银行,卖出,1000,11.2\n2025-05-07,600519.SH,贵州茅台,买入,100,1400\n")
+    ledger = read_file(path)
+    assert [(x.key, x.security.market, x.ccy) for x in ledger.trades] == [("000001.?", None, "CNY"), ("600519.SH", None, "CNY")]
+    with pytest.raises(ReviewError) as e:
+        review_year(ledger, lambda year: pytest.fail("no table is needed"))
+    assert e.value.code == "market"

@@ -41,7 +41,7 @@ function setError(err) {
   const d = err?.detail;
   const list = Array.isArray(d) ? d.filter(Boolean).slice(0, 12).join(lang === 'en' ? ', ' : '、') : '';
   const key = code === 'columns' && !list ? 'type' : code;
-  state.error = { key: ['columns', 'empty', 'type', 'years', 'after', 'prices'].includes(key) ? key : 'type', vars: { cols: list, ...(d && !Array.isArray(d) ? d : {}), ...(d?.d ? { d: date(d.d) } : {}) } };
+  state.error = { key: ['columns', 'empty', 'market', 'years', 'only_carried', 'after', 'prices'].includes(key) ? key : 'type', vars: { cols: list, ...(d && !Array.isArray(d) ? d : {}), ...(d?.d ? { d: date(d.d) } : {}) } };
 }
 
 async function take(name, buffer) {
@@ -54,6 +54,7 @@ async function take(name, buffer) {
     const ledger = await readFile(name, buffer);
     const all = yearsOf(ledger);
     if (!all.length) throw new ReadError('empty');
+    if (!ledger.trades.some((x) => x.market)) throw new ReadError('market');
     const year = opening(ledger, index.years);
     if (!year) throw new ReadError('years', { y: all.at(-1), first: index.years[0] });
     const prices = await table(`data/prices-${year}.bin`);
@@ -312,7 +313,7 @@ function caveats(r) {
     }
     if (c === 'dates') return [c, t('w.dates', { x: list[0].example })];
     const x = keys.length > 4 ? t('w.more', { x: some, n: keys.length - 4, m: keys.length }) : some;
-    return [c, t(`w.${c}`, { x, n: list[0].n ?? list.length, d: date(r.end), c: (list[0].ccy ?? []).join(', '), p: list[0].share ? pct(list[0].share) : '' })];
+    return [c, t(`w.${c}`, { x, n: list[0].n ?? list.length, d: date(r.end), c: (list[0].ccy ?? []).map((x) => x || '?').join(', '), p: list[0].share ? pct(list[0].share) : '' })];
   });
 }
 /** The ones that change the big number itself, so they stand beside it: first what is not in it, then what may be off. */

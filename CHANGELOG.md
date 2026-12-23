@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The review tells mainland Chinese stocks apart: 000001 is no longer taken for the Hong Kong stock 00001 on the page, a file with nothing but A-shares says that there are prices for US and Hong Kong stocks only, and the 买卖标志 column of mainland brokers is read.
+- On the page, a file whose trades all came from last year's options says so instead of "cannot be read".
+
 ## 3.1.0 (2026-12)
 
 Did your trading beat doing nothing? 3.1 asks of your own trades what `verify` asks of a strategy.

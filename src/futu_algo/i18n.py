@@ -768,6 +768,11 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "{year} 年没有可以算的成交；成交在 {years} 年，请用 --year 选一年。",
         "{year} 年沒有可以算的成交；成交在 {years} 年，請用 --year 選一年。",
     ),
+    "review.err.market": (
+        "these are stocks of other markets, such as mainland China; there are prices for US and Hong Kong stocks only.",
+        "文件里都是 A 股或其他市场的股票；这里只有美股和港股的价格。",
+        "檔案裡都是 A 股或其他市場的股票；這裡只有美股和港股的價格。",
+    ),
     "review.err.only_carried": (
         "every trade in {year} came from options already held when the year began; doing nothing would have given the same.",
         "{year} 年的成交全部来自年初就持有的期权；什么都不做，结果也一样。",

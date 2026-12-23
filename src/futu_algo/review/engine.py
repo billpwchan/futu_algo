@@ -869,6 +869,8 @@ class _Review:
 def review_year(ledger: Ledger, load: Callable[[int], PriceTable], year: int | None = None) -> Report:
     """Review ``year`` on the table ``load`` finds for it. Without one, the latest year the file has
     trades in, or in January and February the one just finished, when the file has both."""
+    if not any(x.security.market for x in ledger.trades):
+        raise ReviewError("market")
     years = years_of(ledger)
     last = years[-1]
     early = not any(x.day >= date(last, 3, 1) for x in ledger.trades)
