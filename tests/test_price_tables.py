@@ -171,3 +171,18 @@ def test_a_halted_stock_is_not_traded_today(tables: ModuleType) -> None:
     blob = tables.table(2026, series, {k: ([], []) for k in keys}, {"HKD": ([last], [7.8])}, {}, now)
     t = PriceTable(blob)
     assert t.closes("00115.HK")[-1] == 7.51 and t.stale == {"00115.HK": last}
+
+
+def test_every_close_of_a_month(tables: ModuleType) -> None:
+    days = [date(2026, 11, 30), date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 3)]
+    series = {"X": (days, [400.0, 100.5, 101.0, 134.93]), "Y": (days[:1] + days[3:], [7.0, 8.0]),
+              "NEW": (days[2:], [3.0, 3.5]), "00005.HK": (days[:2], [90.0, 91.0]), "GONE": ([date(2026, 12, 9)], [1.0])}
+    ev = {"X": ([(date(2026, 12, 1), 4.0)], [])}
+    open_days = {"US": days[1:], "HK": days[1:2]}
+    t = PriceTable(tables.month(date(2026, 12, 1), series, ev, open_days, date(2026, 12, 3)))
+    assert t.grid == days[1:] and t.sessions == {"US": days[1:], "HK": days[1:2]}
+    # As traded, a quiet day repeated, exact to the cent.
+    assert [t.closes(k) for k in ("X", "Y", "NEW")] == [[100.5, 101.0, 134.93], [7.0, 7.0, 8.0], [None, 3.0, 3.5]]
+    assert "GONE" not in t and not t.complete and not t.settled
+    november = PriceTable(tables.month(date(2026, 11, 1), series, ev, open_days, date(2026, 12, 9)))
+    assert november.closes("X") == [1600.0] and november.settled

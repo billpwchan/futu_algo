@@ -60,7 +60,7 @@ jobs:
       - name: Price tables
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download data --dir prices --pattern 'prices-*.bin' --pattern names-hk.json
+        run: gh release download data --dir prices --pattern 'prices-*.bin' --pattern 'closes-*.bin' --pattern names-hk.json
       - name: Build
         run: PRICES=prices site/build.sh _site
       - uses: actions/configure-pages@v6

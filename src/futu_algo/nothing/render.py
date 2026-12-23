@@ -12,7 +12,7 @@ from rich.console import Console
 from rich.text import Text
 
 from futu_algo.i18n import is_zh, t
-from futu_algo.nothing.book import ME, Answer, Idea, Score, Scored
+from futu_algo.nothing.book import LATER, ME, Answer, Idea, Score, Scored, later, total
 from futu_algo.nothing.odds import Odds, group, since
 from futu_algo.verify.card import GREY, WIDTH, _pad, _rpad, money, wrap
 
@@ -81,7 +81,7 @@ def answer(a: Answer, names: Mapping[str, str] | None = None, console: Console |
     side = "buy" if i.side > 0 else "sell"
     rows = [(t("nothing.you"), t(f"nothing.do_{side}", qty=_qty(i.qty), name=name, price=_price(i.price),
                                  value=_amount(i.value, i.ccy))),
-            (t("nothing.name"), t(f"nothing.keep_{side}", qty=_qty(i.qty), name=name, value=_amount(i.value, i.ccy)))]
+            (t("nothing.name"), t(f"nothing.keep_{'short' if a.short else side}", qty=_qty(i.qty), name=name, value=_amount(i.value, i.ccy)))]
     label = max(cell_len(x) for x, _ in rows)
     for k, v in rows:
         out.print(Text(f"  {_pad(k, label)}   {v}"))
@@ -101,8 +101,7 @@ def answer(a: Answer, names: Mapping[str, str] | None = None, console: Console |
             say(said)
     say(t("nothing.fee", fee=_amount(i.fee, i.ccy)))
     out.print()
-    out.print(wrap(Text(t("nothing.written_close" if a.at_close else "nothing.written", n=a.number, book=_home(a.book),
-                          day=_day(a.priced)), style=GREY), width))
+    out.print(wrap(Text(t("nothing.written", n=a.number, book=_home(a.book)), style=GREY), width))
 
 
 def _table(rows: Sequence[Sequence[str]], align: str) -> list[Text]:
@@ -122,19 +121,31 @@ def score(s: Score, names: Mapping[str, str] | None = None, console: Console | N
     who = lambda x: t("nothing.me") if x == ME else x  # noqa: E731
     out.print()
     if s.rows:
-        total = round(s.total)
-        way = "level" if total == 0 else "ideas" if total > 0 else "nothing"
+        whole = round(s.total)
+        way = "level" if whole == 0 else "ideas" if whole > 0 else "nothing"
         out.print(Text(t(f"nothing.ahead_{way}", x=money(abs(s.total), s.base)), style="bold"))
+        pick = total([r.pick for r in s.rows])
+        if pick is not None:
+            out.print(Text(t(f"nothing.index_{'ideas' if round(pick) > 0 else 'index'}", x=money(abs(pick), s.base)), style="bold"))
         days = [r.idea.day for r in s.rows]
         out.print(wrap(Text(t("nothing.counted", n=len(s.rows), a=_day(min(days)), end=_day(s.end),
-                              right=sum(r.score > 0 for r in s.rows))), width))
+                              right=sum(r.score > 0 for r in s.rows), beat=sum((r.pick or 0) > 0 for r in s.rows))), width))
         out.print()
-        by = s.by()
-        rows = [["", t("nothing.h_ideas"), t("nothing.h_right"), t("nothing.h_total")]]
-        rows += [[who(k), str(len(v)), str(sum(r.score > 0 for r in v)), _signed(math.fsum(r.score for r in v), s.base)]
-                 for k, v in by.items()]
-        for line in _table(rows, "lrrr"):
+        rows = [["", t("nothing.h_ideas"), t("nothing.h_total"), t("nothing.h_pick"), t("nothing.h_dart")]]
+        groups = [(who(k), v, s.darts.get(k)) for k, v in s.by().items()]
+        groups += [("  " + t(f"nothing.{k}"), v, s.darts.get(f":{k}")) for k, v in s.sides().items()]
+        rows += [[name, str(len(v)), _signed(math.fsum(r.score for r in v), s.base), _part([r.pick for r in v], s.base), _dart(dart)]
+                 for name, v, dart in groups]
+        for line in _table(rows, "lrrrr"):
             out.print(line)
+        out.print()
+        aged = [(name, later(v)) for name, v, _ in groups]
+        if any(x for _, x in aged):
+            head = [t("nothing.later"), *(t("nothing.weeks", n=w) for w in LATER)]
+            for line in _table([head, *([name, *(_points(x.get(w)) for w in LATER)] for name, x in aged)], "lrrrr"):
+                out.print(line)
+            out.print()
+        out.print(wrap(Text(t("nothing.parts"), style=GREY), width))
         ranked = sorted(s.rows, key=lambda r: r.score)
         worst = [r for r in ranked[:SHOWN] if r.score < 0]
         best = [r for r in ranked[::-1][:SHOWN] if r.score > 0]
@@ -145,10 +156,30 @@ def score(s: Score, names: Mapping[str, str] | None = None, console: Console | N
                     out.print(line)
         out.print()
         out.print(wrap(Text(t("nothing.how"), style=GREY), width))
+    if s.waiting:
+        out.print(wrap(Text(t("nothing.waiting" if s.waiting > 1 else "nothing.waiting_one", n=s.waiting)), width))
+    if s.edited:
+        out.print(wrap(Text(t("nothing.edited", lines=", ".join(map(str, s.edited)))), width))
     if s.stale:
         out.print(wrap(Text(t("nothing.stale", names=", ".join(_name(k, names) for k in s.stale), end=_day(s.end)), style=GREY), width))
     if s.unpriced:
         out.print(wrap(Text(t("nothing.unpriced", names=", ".join(_name(k, names) for k in s.unpriced)), style=GREY), width))
+
+
+def _part(parts: Sequence[float | None], base: str) -> str:
+    x = total(parts)
+    return "–" if x is None else _signed(x, base)
+
+
+def _points(found: tuple[int, float] | None) -> str:
+    if found is None:
+        return "–"
+    x = round(found[1] * 100, 1)
+    return f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x):.1f}%"
+
+
+def _dart(share: float | None) -> str:
+    return t("nothing.early") if share is None else t("nothing.dart", n=math.floor(share * 100 + 0.5))
 
 
 def _row(r: Scored, names: Mapping[str, str], who: str, base: str) -> list[str]:

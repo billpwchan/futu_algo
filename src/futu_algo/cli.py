@@ -29,6 +29,7 @@ import signal
 import sys
 import tempfile
 import threading
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -568,7 +569,7 @@ def cmd_score(args: argparse.Namespace) -> int:
     from futu_algo import nothing
     from futu_algo.i18n import current, set_lang, t
     from futu_algo.nothing import render
-    from futu_algo.nothing.book import default_book
+    from futu_algo.nothing.book import default_book, edited
     from futu_algo.review import PriceTables
 
     set_lang(args.lang)
@@ -579,7 +580,7 @@ def cmd_score(args: argparse.Namespace) -> int:
         chosen = [i for i in ideas if args.by in (None, i.by)]
         if not chosen:
             raise nothing.NothingError("nobody", by=args.by, book=book, names=", ".join(sorted({i.by for i in ideas})))
-        result = nothing.score(chosen, tables.load, base=args.base)
+        result = replace(nothing.score(chosen, tables.load, daily=tables.month, base=args.base), edited=edited(book))
     except FutuAlgoError as exc:
         print(f"{t('verify.error')}{exc}", file=sys.stderr)
         return 2

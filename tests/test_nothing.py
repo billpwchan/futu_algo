@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import gzip
 import json
+import math
 import random
 import re
 import shutil
 import subprocess
-from collections.abc import Callable
-from datetime import UTC, date, datetime, tzinfo
+from collections.abc import Callable, Sequence
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from futu_algo import nothing
@@ -23,6 +26,8 @@ from futu_algo.nothing.odds import group, odds
 from futu_algo.review import PriceTable, ReviewError, read, review
 from tests.test_review import make_table
 
+# Three in the afternoon in London, ten in the morning in New York.
+EVE = datetime(2025, 12, 31, 15, tzinfo=UTC)
 FIXTURE = Path(__file__).parent / "fixtures" / "review" / "prices-2025.bin"
 
 
@@ -43,6 +48,27 @@ def only(*tables: PriceTable) -> Callable[[int], PriceTable]:
         if year not in by:
             raise ReviewError("table_none", year=year)
         return by[year]
+
+    return load
+
+
+def month(rows: dict[str, list[float | None]], days: list[str], closed: Sequence[str] = ()) -> PriceTable:
+    """The daily closes of a month; ``closed`` are the days New York was shut."""
+    head = {"v": 1, "year": int(days[0][:4]), "complete": True, "grid": days, "symbols": " ".join(rows), "scale": 2000,
+            "splits": {}, "dividends": {}, "fx": {}, "index": {}, "exact": True,
+            "sessions": {"US": [d for d in days if d not in closed], "HK": days}}
+    closes = np.array([[math.nan if x is None else x for x in row] for row in rows.values()], dtype="<f4")
+    planes = np.frombuffer(closes.tobytes(), np.uint8).reshape(-1, 4).T.tobytes()
+    return PriceTable(gzip.compress(json.dumps(head).encode() + b"\n" + planes))
+
+
+def daily(*tables: PriceTable) -> Callable[[int, int], PriceTable]:
+    by = {(x.start.year, x.start.month): x for x in tables}
+
+    def load(year: int, of: int) -> PriceTable:
+        if (year, of) not in by:
+            raise ReviewError("table_none", year=year)
+        return by[year, of]
 
     return load
 
@@ -92,9 +118,9 @@ def test_what_it_does_not_take(text: str, code: str) -> None:
 
 
 def test_asking_writes_it_down(table: PriceTable, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    book, day = tmp_path / "deep" / "book.csv", date(2025, 12, 31)
-    first = nothing.ask(["sell", "100", "NVDA"], only(table), book=book, today=day)
-    second = nothing.ask(["buy", "200", "00700", "at", "610"], only(table), book=book, today=day, by="claude", note="cheap,\nnow")
+    book = tmp_path / "deep" / "book.csv"
+    first = nothing.ask(["sell", "100", "NVDA"], only(table), book=book, now=EVE)
+    second = nothing.ask(["buy", "200", "00700", "at", "610"], only(table), book=book, now=EVE, by="claude", note="cheap,\nnow")
     assert (first.advice, first.number, second.number) == ("do nothing", 1, 2)
     assert first.idea.price == table.closes("NVDA")[-1]
     assert first.moved is not None and first.odds is not None
@@ -102,15 +128,14 @@ def test_asking_writes_it_down(table: PriceTable, tmp_path: Path, capsys: pytest
     assert ideas == [first.idea, second.idea]
     assert (ideas[1].by, ideas[1].note, ideas[1].ccy) == ("claude", "cheap, now", "HKD")
     assert ideas[1].fee > 100  # stamp duty
-    assert (first.at_close, second.at_close) == (True, False)
-    render.answer(second)
-    assert "at the close of" not in " ".join(capsys.readouterr().out.split())
+    render.answer(first)
+    assert "counts from the next close" in " ".join(capsys.readouterr().out.split())
 
 
 def test_the_book_is_a_file_the_review_reads(table: PriceTable, tmp_path: Path) -> None:
     book = tmp_path / "book.csv"
     for words in ("sell 100 NVDA", "buy 200 00700 at 610"):
-        nothing.ask(words.split(), only(table), book=book, today=table.end, by="agent", note="stop loss")
+        nothing.ask(words.split(), only(table), book=book, now=EVE, by="agent", note="stop loss")
     ledger = read(book.read_bytes())
     assert [(x.key, x.side, x.qty, x.fee) for x in ledger.trades] == [
         (i.key, i.side, i.qty, i.fee) for i in nothing.read_book(book)]
@@ -121,75 +146,93 @@ def test_the_book_is_a_file_the_review_reads(table: PriceTable, tmp_path: Path) 
 def test_nothing_is_written_when_it_makes_no_sense(table: PriceTable, tmp_path: Path, words: str, code: str) -> None:
     book = tmp_path / "book.csv"
     with pytest.raises(NothingError) as got:
-        nothing.ask(words.split(), only(table), book=book, today=date(2025, 12, 31))
+        nothing.ask(words.split(), only(table), book=book, now=EVE)
     assert got.value.code == code and not book.exists()
 
 
 def test_the_new_year_before_its_first_close(table: PriceTable, tmp_path: Path) -> None:
-    a = nothing.ask(["buy", "1", "NVDA"], only(table), book=tmp_path / "b.csv", today=date(2026, 1, 1))
-    assert (a.priced, a.idea.day) == (table.end, table.end)
-    assert nothing.score([a.idea], only(table), today=date(2026, 1, 1)).total == pytest.approx(-a.idea.fee)
+    a = nothing.ask(["buy", "1", "NVDA"], only(table), book=tmp_path / "b.csv", now=datetime(2026, 1, 1, 15, tzinfo=UTC))
+    assert (a.priced, a.idea.day) == (table.end, date(2026, 1, 1))
+    s = nothing.score([a.idea], only(table), today=date(2026, 1, 1))
+    assert (s.rows, s.waiting) == ([], 1)
 
 
 GRID = ["2025-12-31", "2026-03-06", "2026-04-02", "2026-04-10"]
 
 
-def around_a_split() -> tuple[PriceTable, PriceTable]:
-    """X on the Thursday it closed at 400, and the week after, split 4:1 on the Monday with a dividend of 1."""
-    before = PriceTable(make_table({"X": [380.0, 390.0, 400.0]}, year=2026, grid=GRID[:3], complete=False))
-    after = PriceTable(make_table({"X": [380.0, 390.0, 400.0, 99.0]}, year=2026, grid=GRID, complete=False,
-                                  splits={"X": [["2026-04-06", 4.0]]}, dividends={"X": [["2026-04-06", 1.0]]}))
-    return before, after
-
-
-def test_a_split_between_the_close_and_the_question(tmp_path: Path) -> None:
-    before, after = around_a_split()
+def test_the_first_close_after_the_question_counts(tmp_path: Path) -> None:
+    """X closed at 400 on Thursday 2 April. On Monday it split 4:1, paid 1 and closed at 90; a week later it is at 99."""
     old = PriceTable(make_table({"X": [300.0, 310.0, 320.0, 350.0, 380.0]}))
-    monday = date(2026, 4, 6)
-    at_close = nothing.ask(["buy", "10", "X"], only(old, before), book=tmp_path / "a.csv", today=monday).idea
-    assert (at_close.day, at_close.price) == (before.end, 400.0)
-    named = nothing.ask(["buy", "40", "X", "at", "100"], only(old, before), book=tmp_path / "b.csv", today=monday).idea
-    assert (named.day, named.price) == (monday, 100.0)
-    # Ten at 400 are forty at 99 with a dividend; forty bought on the day itself came without it.
-    got = [nothing.score([i], only(old, after), today=after.end).total + i.fee for i in (at_close, named)]
-    assert got == pytest.approx([40 * 99 + 40 * 1.0 * 0.7 - 4000, 40 * 99 - 4000])
-    # Until a table has that day, the price named is the newest there is.
-    assert nothing.score([named], only(old, before), today=monday).total == pytest.approx(-named.fee)
+    thursday = PriceTable(make_table({"X": [380.0, 390.0, 400.0]}, year=2026, grid=GRID[:3], complete=False))
+    friday = PriceTable(make_table({"X": [380.0, 390.0, 400.0, 99.0]}, year=2026, grid=GRID, complete=False,
+                                   splits={"X": [["2026-04-06", 4.0]]}, dividends={"X": [["2026-04-06", 1.0], ["2026-04-08", 2.0]]}))
+    april = month({"X": [400.0, 400.0, 90.0, 99.0]}, ["2026-04-01", "2026-04-02", "2026-04-06", "2026-04-10"], closed=["2026-04-02"])
+    monday = datetime(2026, 4, 6, 15, tzinfo=UTC)
+    # Whatever price is named, and however late the news is read.
+    for words in ("buy 10 X", "buy 10 X at 101", "buy 10 X at 390"):
+        i = nothing.ask(words.split(), only(old, thursday), book=tmp_path / "b.csv", now=monday).idea
+        assert i.day == monday.date()
+        got = nothing.score([i], only(old, friday), daily=daily(april), today=friday.end)
+        assert got.rows[0].idea.price == 90.0 and got.total == pytest.approx(10 * (99 + 2 * 0.7 - 90) - i.fee)
+        assert nothing.score([i], only(old, thursday), daily=daily(april), today=monday.date()).waiting == 1
+    # A day on which its market was shut, and a book older than the daily closes.
+    shut = nothing.Idea(date(2026, 4, 2), 1, "X", 10, 400.0, 0.0, "USD")
+    assert nothing.score([shut], only(old, friday), daily=daily(april), today=friday.end).rows[0].idea.price == 90.0
+    assert nothing.score([shut], only(old, friday), today=friday.end).rows[0].idea.day == date(2026, 4, 2)
 
 
-@pytest.mark.parametrize(("utc", "words", "day"), [
-    ("2026-12-23T17:00", "buy 1 X at 101", 23), ("2026-12-24T04:00", "buy 1 X at 101", 23),
-    ("2026-12-23T17:00", "buy 1 00005 at 101", 24)])
-def test_the_day_is_the_exchanges(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, utc: str, words: str, day: int) -> None:
-    class Clock(datetime):
-        @classmethod
-        def now(cls, tz: tzinfo | None = None) -> Clock:
-            return cls.fromisoformat(utc).replace(tzinfo=UTC)
-
-    monkeypatch.setattr(book_module, "datetime", Clock)
-    t = PriceTable(make_table({"X": [90.0, 100.0, 100.0], "00005.HK": [90.0, 100.0, 100.0]}, year=2026,
-                              grid=["2025-12-31", "2026-09-18", "2026-12-22"], complete=False))
-    assert nothing.ask(words.split(), only(t), book=tmp_path / "b.csv").idea.day == date(2026, 12, day)
+@pytest.mark.parametrize(("utc", "market", "day"), [
+    ("2026-12-23T20:59", "US", "2026-12-23"), ("2026-12-23T21:00", "US", "2026-12-24"),  # four in the afternoon, winter
+    ("2026-07-01T19:59", "US", "2026-07-01"), ("2026-07-01T20:00", "US", "2026-07-02"),  # and summer
+    ("2026-03-06T20:30", "US", "2026-03-06"), ("2026-03-09T20:30", "US", "2026-03-10"),  # the clocks change in between
+    ("2026-10-30T20:30", "US", "2026-11-02"), ("2026-11-02T20:30", "US", "2026-11-02"),
+    ("2026-12-18T22:00", "US", "2026-12-21"), ("2026-12-19T12:00", "US", "2026-12-21"),  # a weekend
+    ("2026-12-23T07:59", "HK", "2026-12-23"), ("2026-12-23T08:00", "HK", "2026-12-24"),
+    ("2026-12-23T17:00", "HK", "2026-12-24")])
+def test_the_day_is_the_exchanges(utc: str, market: str, day: str) -> None:
+    assert book_module.counts_from(datetime.fromisoformat(utc).replace(tzinfo=UTC), market) == date.fromisoformat(day)
 
 
 def test_a_stock_that_has_not_traded(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     t, book = PriceTable(make_table({"X": [90.0, 95.0, 100.0, 105.0, 110.0]}, stale={"X": "2025-10-14"})), tmp_path / "b.csv"
-    with pytest.raises(NothingError) as got:
-        nothing.ask(["buy", "1", "X"], only(t), book=book, today=t.end)
-    assert got.value.code == "stale" and "14" in str(got.value) and not book.exists()
-    a = nothing.ask(["buy", "1", "X", "at", "100"], only(t), book=book, today=t.end)
-    assert a.moved is None and a.odds is None
-    s = nothing.score([a.idea], only(t), today=t.end)
+    for words in ("buy 1 X", "buy 1 X at 100"):
+        with pytest.raises(NothingError) as got:
+            nothing.ask(words.split(), only(t), book=book, now=EVE)
+        assert got.value.code == "stale" and "14" in str(got.value) and not book.exists()
+    s = nothing.score([nothing.Idea(date(2025, 6, 30), 1, "X", 1, 100.0, 0.0, "USD")], only(t), today=t.end)
     render.score(s)
     assert s.stale == ["X"] and "no new price" in capsys.readouterr().out
+
+
+def test_selling_what_one_does_not_own(table: PriceTable, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    a = nothing.ask(["short 100 NVDA"], only(table), book=tmp_path / "b.csv", now=EVE)
+    render.answer(a)
+    assert a.short and a.idea.side == -1 and "leave NVDA alone" in capsys.readouterr().out
+
+
+def test_a_book_that_was_changed(table: PriceTable, tmp_path: Path) -> None:
+    book = tmp_path / "book.csv"
+    book.write_text("date,side,symbol,quantity,price,fee,currency,by,note\n2025-04-04,buy,NVDA,1,94,0,USD,me,from 4.0\n")
+    for n in range(5):
+        nothing.ask(["buy", str(n + 1), "NVDA"], only(table), book=book, now=EVE, note="a, b")
+    text = book.read_text()
+    assert text.splitlines()[0] == ",".join(book_module.COLUMNS) and len(nothing.read_book(book)) == 6
+    assert "2025-12-31T15:00:00Z" in text and book_module.edited(book) == []
+    lines = text.splitlines(keepends=True)
+    book.write_text("".join(lines).replace("buy,NVDA,3,", "buy,NVDA,30,"))
+    assert book_module.edited(book) == [5]
+    book.write_text("".join(lines[:4] + lines[5:]))
+    assert book_module.edited(book) == [5]
+    book.write_text("".join(lines[:2] + lines[3:]))
+    assert book_module.edited(book) == [3]
 
 
 def test_the_book_keeps_every_digit_and_every_line(table: PriceTable, tmp_path: Path) -> None:
     book = tmp_path / "book.csv"
     for qty in ("1234567", "1234.5678"):
-        nothing.ask(["buy", qty, "NVDA"], only(table), book=book, today=table.end)
+        nothing.ask(["buy", qty, "NVDA"], only(table), book=book, now=EVE)
         book.write_bytes(book.read_bytes().rstrip())  # as some editors save it
-    assert nothing.ask(["buy", "0.001", "NVDA"], only(table), book=book, today=table.end).number == 3
+    assert nothing.ask(["buy", "0.001", "NVDA"], only(table), book=book, now=EVE).number == 3
     assert [i.qty for i in nothing.read_book(book)] == [1234567, 1234.5678, 0.001]
 
 
@@ -219,9 +262,9 @@ def test_an_idea_scores_what_the_review_gives_the_trade(table: PriceTable, tmp_p
     rows = ["date,side,symbol,quantity,price,fee,currency,by,note"]
     for _ in range(12):
         key, at = rng.choice(keys), rng.randrange(1, len(table.grid) - 1)
-        price = (table.closes(key)[at] or 0) * rng.uniform(0.98, 1.02)
+        price = table.closes(key)[at] or 0
         ccy = "HKD" if key.endswith(".HK") else "USD"
-        rows.append(f"{table.grid[at]},{rng.choice(['buy', 'sell'])},{key},{rng.randint(1, 500)},{price:.4f},"
+        rows.append(f"{table.grid[at]},{rng.choice(['buy', 'sell'])},{key},{rng.randint(1, 500)},{price},"
                     f"{rng.uniform(0, 30):.2f},{ccy},{rng.choice(['me', 'claude'])},")
     book.write_text("\n".join(rows))
     report = review(read(book.read_bytes()), table)
@@ -237,14 +280,15 @@ def test_an_idea_is_followed_over_the_years() -> None:
                               splits={"X": [["2024-08-01", 2.0]]}, dividends={"X": [["2024-05-01", 5.0], ["2024-11-01", 1.0]]}))
     b = PriceTable(make_table({"X": [60.0, 62.0, 61.0, 250.0, 260.0]}, year=2025,
                               splits={"X": [["2025-09-01", 0.25]]}, dividends={"X": [["2025-04-15", 2.0], ["2025-10-01", 8.0]]}))
+    paid = a.closes("X")[2] or 0
     idea = nothing.Idea(date(2024, 6, 30), 1, "X", 10, 100.0, 3.0, "USD")
     got = nothing.score([idea], only(a, b), today=date(2025, 12, 31))
     shares = 10 * 2 * 0.25
     income = 0.7 * (20 * 1.0 + 20 * 2.0 + shares * 8.0)
     assert got.end == b.end
-    assert got.total == pytest.approx(shares * 260 + income - 1000 - 3)
+    assert got.total == pytest.approx(shares * 260 + income - 10 * paid - 3)
     sold = nothing.score([nothing.Idea(date(2024, 6, 30), -1, "X", 10, 100.0, 3.0, "USD")], only(a, b), today=date(2025, 12, 31))
-    assert sold.total == pytest.approx(-(shares * 260 + income - 1000) - 3)
+    assert sold.total == pytest.approx(-(shares * 260 + income - 10 * paid) - 3)
 
 
 def test_the_score_by_who_had_the_idea(table: PriceTable) -> None:
@@ -257,6 +301,71 @@ def test_the_score_by_who_had_the_idea(table: PriceTable) -> None:
     assert (by["claude"]["right"], by["me"]["right"]) == (0, 1)
     assert by["claude"]["total"] == pytest.approx(-10 * by["me"]["total"])
     assert got.to_dict()["ahead"] == "do nothing" and got.unpriced == ["GONE"]
+
+
+def walks(n: int = 700, weeks: int = 104, seed: int = 1) -> tuple[PriceTable, PriceTable]:
+    """Two years of stocks that wander, half of them three times as wildly, with the index drifting up."""
+    rng = np.random.default_rng(seed)
+    swing = np.where(np.arange(n) % 2, 0.02, 0.06)[:, None]
+    path = 50 * np.exp(np.cumsum(rng.normal(0.002, 1, (n, weeks)) * swing, axis=1))
+    out = []
+    for k, year in enumerate((2024, 2025)):
+        days = [date(year - 1, 12, 31), *(date(year, 1, 5) + timedelta(weeks=w) for w in range(50)), date(year, 12, 31)]
+        rows: dict[str, list[float | None]] = {f"S{i}": list(path[i, k * 52:k * 52 + 52]) for i in range(n)}
+        out.append(PriceTable(make_table(rows, year=year, grid=[d.isoformat() for d in days])))
+    return out[0], out[1]
+
+
+def test_luck_finds_no_skill_where_there_is_none() -> None:
+    """Of traders who pick at random about one in twenty lands in the best twentieth, whether they like wild stocks
+    or calm ones and however often they ask about the same one."""
+    a, b = walks()
+    rng = random.Random(3)
+    ideas = []
+    for who in range(240):
+        kind = [k for k in b.symbols if int(k[1:]) % 2 == who % 2]
+        for key in rng.sample(kind, 12):
+            for _ in range(1 + who % 3):
+                at = rng.randrange(1, 40)
+                price = b.closes(key)[at] or 0
+                ideas.append(nothing.Idea(b.grid[at], rng.choice((1, 1, -1)), key, 1000 / price, price, 0.0, "USD", f"w{who}"))
+    got = nothing.score(ideas, only(a, b), today=b.end).darts
+    found = np.array([got[f"w{who}"] for who in range(240)], dtype=float)
+    assert not np.isnan(found).any()
+    for kind in (found[::2], found[1::2]):
+        assert 0.35 < np.median(kind) < 0.65
+    assert 0.01 < (found <= 0.05).mean() < 0.11 and 0.01 < (found >= 0.95).mean() < 0.11
+
+
+def test_skill_shows_and_a_rising_market_does_not_count_as_skill() -> None:
+    a, b = walks()
+    gone = {k: (b.closes(k)[-1] or 0) / (b.closes(k)[10] or 1) for k in b.symbols}
+    best = sorted(gone, key=lambda k: -gone[k])[:200:10]
+
+    def buys(who: str, keys: Sequence[str]) -> list[nothing.Idea]:
+        return [nothing.Idea(b.grid[10], 1, k, 1000 / (b.closes(k)[10] or 1), b.closes(k)[10] or 0, 0.0, "USD", who) for k in keys]
+
+    s = nothing.score([*buys("seer", best), *buys("few", best[:9])], only(a, b), today=b.end)
+    assert s.darts["few"] is None and (s.darts["seer"] or 0) < 0.001
+    assert nothing.score(buys("early", best), only(a, b), today=b.grid[13]).darts["early"] is not None
+    # The index itself is no pick, up or down.
+    fund = PriceTable(make_table({"VOO": [100.0, 105.0, 110.0, 115.0, 120.0]}))
+    for side in (1, -1):
+        r = nothing.score([nothing.Idea(date(2025, 3, 31), side, "VOO", 10, 105.0, 0.0, "USD")], only(fund), today=fund.end).rows[0]
+        assert r.score == pytest.approx(side * 150, abs=0.5) and r.pick == pytest.approx(0, abs=0.5)
+        assert set(r.later) == {13, 26} and r.later[13] == pytest.approx(0, abs=1e-3)
+
+
+def test_buys_and_sells_are_told_apart(table: PriceTable, capsys: pytest.CaptureFixture[str]) -> None:
+    ideas = [nothing.Idea(date(2025, 4, 4), side, "NVDA", 10, 90.0, 0, "USD") for side in (1, 1, -1)]
+    s = nothing.score(ideas, only(table), today=table.end)
+    told = s.to_dict()["sides"]
+    assert (told["buys"]["ideas"], told["sells"]["ideas"]) == (2, 1)
+    assert told["buys"]["total"] == pytest.approx(-2 * told["sells"]["total"])
+    render.score(s)
+    out = capsys.readouterr().out
+    assert "buys" in out and "too early" in out and "13w" in out
+    assert not nothing.score(ideas[:2], only(table), today=table.end).sides()
 
 
 def test_a_book_that_cannot_be_read(tmp_path: Path) -> None:
@@ -275,7 +384,7 @@ def test_a_book_that_cannot_be_read(tmp_path: Path) -> None:
 @pytest.mark.parametrize("lang", LANGS)
 def test_it_reads_in_every_language(table: PriceTable, tmp_path: Path, capsys: pytest.CaptureFixture[str], lang: str) -> None:
     set_lang(lang)
-    a = nothing.ask(["sell", "100", "NVDA"], only(table), book=tmp_path / "b.csv", today=table.end)
+    a = nothing.ask(["sell", "100", "NVDA"], only(table), book=tmp_path / "b.csv", now=EVE)
     render.answer(a)
     ideas = [a.idea, nothing.Idea(date(2025, 1, 3), 1, "00700.HK", 100, 400.0, 60.0, "HKD", "agent")]
     render.score(nothing.score(ideas, only(table), today=table.end), {"00700.HK": "TENCENT"})

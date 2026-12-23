@@ -14,6 +14,11 @@ are as traded: a split shows as a jump and is listed under ``splits``. Dividends
 in the currency the stock trades in; ``spins`` is the same for shares of another company handed
 out, at what they were worth that day. Little-endian throughout.
 
+``closes-YEAR-MONTH.bin`` has every trading day of a month for its grid, and ``sessions`` says which of
+them each market was open on. After the line of JSON comes one n x G float32 matrix of closes, stored
+as the first byte of every number, then the second, the third and the fourth; NaN before the first
+close. ``futu-algo score`` counts an idea from the first close after it.
+
 Prices come from Yahoo, except the Hong Kong closes at each end of a year. Yahoo misses the
 closing auction of a half day, which New Year's Eve always is, and drops a day now and then, so
 those come from Tencent and are kept in ``hk-closes.json``: the last close of every year so far, and
@@ -406,18 +411,15 @@ def table(year: int, series: dict[str, Any], ev: dict[str, Any], rates: dict[str
     grid = grid_of(year, latest)
     start, end = grid[0], grid[-1]
     at_start, at_end = (official(hk_closes, last_session(series, d), d) for d in (start, end))
-    names, first, last, rows = [], [], [], []
+    names, rows = [], []
     stale: dict[str, str] = {}
     splits_out: dict[str, Any] = {}
     divs_out: dict[str, Any] = {}
     spins_out: dict[str, Any] = {}
 
     def add(s: str, row: list[float | None]) -> None:
-        q = [NONE if v is None else round(math.log(v) * SCALE) for v in row]
         names.append(s)
-        first.append(row[0] or math.nan)
-        last.append(row[-1] or math.nan)
-        rows.append([b if a == NONE or b == NONE else b - a for a, b in zip([NONE, *q[:-1]], q, strict=True)])
+        rows.append(row)
 
     for s in series:
         splits, divs = ev.get(s, ([], []))
@@ -472,10 +474,47 @@ def table(year: int, series: dict[str, Any], ev: dict[str, Any], rates: dict[str
         "symbols": " ".join(names), "splits": splits_out, "dividends": divs_out, "spins": spins_out, "stale": stale,
         "fx": {c: [round(at(*rates[c], d) or 0, 6) for d in grid] for c in rates}, "index": index,
     }
-    m = np.array(rows, dtype="<i2")
-    raw = m.tobytes()
-    body = (json.dumps(header, separators=(",", ":")).encode() + b"\n"
-            + np.array(first, dtype="<f4").tobytes() + np.array(last, dtype="<f4").tobytes() + raw[0::2] + raw[1::2])
+    return pack(header, rows)
+
+
+def month(first: date, series: dict[str, Any], ev: dict[str, Any], open_days: dict[str, list[date]], latest: date) -> bytes:
+    """Every close of the month that begins on ``first``."""
+    end = min(date(first.year + first.month // 12, first.month % 12 + 1, 1) - timedelta(days=1), latest)
+    held: dict[str, Counter[date]] = {where: Counter() for where in TZ}
+    size: Counter[str] = Counter()
+    for s, (days, _) in series.items():
+        size[market(s)] += 1
+        held[market(s)].update(days[bisect_right(days, first - timedelta(days=1)):bisect_right(days, end)])
+    # The spark leaves a stock's quiet days out, so a day a fifth of the market has is a trading day.
+    was_open = {where: sorted({d for d, n in held[where].items() if n > size[where] / 5}
+                              | {d for d in open_days[where] if first <= d <= end}) for where in TZ}
+    grid = sorted({d for days in was_open.values() for d in days})
+    names, rows = [], []
+    for s in series:
+        days, values = as_traded(s, series, ev.get(s, ([], []))[0])
+        row = [at(days, values, d) for d in grid]
+        if any(v is not None for v in row):
+            names.append(s)
+            rows.append(row)
+    header = {
+        "v": 1, "year": first.year, "built": date.today().isoformat(), "scale": SCALE, "grid": [d.isoformat() for d in grid],
+        "complete": end < latest, "settled": (latest - end).days > 7, "symbols": " ".join(names),
+        "sessions": {where: [d.isoformat() for d in days] for where, days in was_open.items()},
+        "splits": {}, "dividends": {}, "fx": {}, "index": {}, "exact": True,
+    }
+    exact = np.array([[math.nan if v is None else v for v in row] for row in rows], dtype="<f4")
+    planes = np.frombuffer(exact.tobytes(), np.uint8).reshape(-1, 4).T.tobytes()
+    return gzip.compress(json.dumps(header, separators=(",", ":")).encode() + b"\n" + planes, 9, mtime=0)
+
+
+def pack(header: dict[str, Any], rows: list[list[float | None]]) -> bytes:
+    codes = []
+    for row in rows:
+        q = [NONE if v is None else round(math.log(v) * SCALE) for v in row]
+        codes.append([b if a == NONE or b == NONE else b - a for a, b in zip([NONE, *q[:-1]], q, strict=True)])
+    raw = np.array(codes, dtype="<i2").tobytes()
+    ends = [np.array([row[i] or math.nan for row in rows], dtype="<f4").tobytes() for i in (0, -1)]
+    body = json.dumps(header, separators=(",", ":")).encode() + b"\n" + ends[0] + ends[1] + raw[0::2] + raw[1::2]
     return gzip.compress(body, 9, mtime=0)
 
 
@@ -541,6 +580,12 @@ def main() -> int:
         blob = table(y, series, ev, rates, hk_closes, latest, old)
         path.write_bytes(blob)
         print(f"{path} {len(blob) / 1e6:.2f} MB", flush=True)
+    # Last month's again while its last days may still be corrected.
+    this = latest.replace(day=1)
+    for first in {this, (latest - timedelta(days=10)).replace(day=1)}:
+        path = a.out / f"closes-{first:%Y-%m}.bin"
+        path.write_bytes(month(first, series, ev, open_days, latest))
+        print(f"{path} {path.stat().st_size / 1e6:.2f} MB", flush=True)
     return 0
 
 
