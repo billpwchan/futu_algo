@@ -70,9 +70,7 @@ $ uvx futu-algo score
 
 ## 放在你的 agent 旁边
 
-会交易的 AI，或者天天告诉你该买什么的 AI，得有个东西来比。「别动」就是对照组。装上这个
-[Agent Skill](https://agentskills.io)，agent 每次下单前先问它一句，把回答转告你；每个想法都记在提出它的
-人名下，以后一起算分。它不拦单，也不下单。
+会交易的 AI，或者天天告诉你该买什么的 AI，得有个东西来比。「别动」就是对照组。装上这个 [Agent Skill](https://agentskills.io)，agent 每次下单前先问它一句，把回答转告你；每个想法都记在提出它的人名下，以后一起算分。它不拦单，也不下单。
 
 ```bash
 npx skills add billpwchan/futu_algo                                  # Codex、Cursor 等
@@ -90,24 +88,20 @@ subprocess.run(["uvx", "futu-algo", "ask", "buy", "10", "NVDA", "--by", "my-bot"
 
 ## 它的战绩
 
-十条常见的规则，比如涨 10% 止盈、跌 8% 止损、跟着 40 周均线走，放到每一只 5 美元以上的美股和 1 港元以上的
-港股上，从 2023 年起逐年比。卖出后的钱放短期国债，规则都不收费用。
+十条常见的规则，比如涨 10% 止盈、跌 8% 止损、跟着 40 周均线走，放到每一只 5 美元以上的美股和 1 港元以上的港股上，从 2023 年起逐年比。卖出后的钱放短期国债，规则都不收费用。
 
 | 「别动」平均领先 | 2023 | 2024 | 2025 | 2026（到 12 月 22 日） |
 |:--|--:|--:|--:|--:|
 | 美股 | 7 条里 6 条 | 10 条里 10 条 | 10 条里 10 条 | 10 条里 1 条 |
 | 港股 | 7 条里 0 条 | 10 条里 9 条 | 10 条里 10 条 | 10 条里 0 条 |
 
-74 场赢 46 场。不看平均涨幅，改数它在多少只股票上领先，是 74 场赢 37 场，正好一半。股票整体不行的时候它就输：
-港股平均一只 2023 年跌 13%、2026 年跌 16%；美股 2026 年平均只涨 4%，和短期国债差不多。算上成本又不一样：2016–2025 年的恒指成分股，扣掉印花税、佣金和滑点，
-[策略榜](https://billpwchan.github.io/futu_algo/board/)上 16 个策略它赢了 15 个。
+74 场赢 46 场。不看平均涨幅，改数它在多少只股票上领先，是 74 场赢 37 场，正好一半。股票整体不行的时候它就输：港股平均一只 2023 年跌 13%、2026 年跌 16%；美股 2026 年平均只涨 4%，和短期国债差不多。算上成本又不一样：2016–2025 年的恒指成分股，扣掉印花税、佣金和滑点，[策略榜](https://billpwchan.github.io/futu_algo/board/)上 16 个策略它赢了 15 个。
 
 [每条规则逐年的结果](docs/do-nothing.zh-CN.md#它的战绩)，以及为什么这些数字还是偏向它。
 
 ## 轮到你了
 
-去年你自己的买卖，跑赢什么都不动了吗？把富途、moomoo、IBKR 或任何券商的账单放进
-[这个页面](https://billpwchan.github.io/futu_algo/#view)。文件只在页面里读取，不会上传。
+去年你自己的买卖，跑赢什么都不动了吗？把富途、moomoo、IBKR 或任何券商的账单放进[这个页面](https://billpwchan.github.io/futu_algo/#view)。文件只在页面里读取，不会上传。
 
 <a href="https://billpwchan.github.io/futu_algo/#view">
   <picture>
@@ -116,12 +110,9 @@ subprocess.run(["uvx", "futu-algo", "ask", "buy", "10", "NVDA", "--by", "my-bot"
   </picture>
 </a>
 
-图里的账户是虚构的，价格是真实的。它 2025 年赚了 23.2%，在券商的 App 里看是不错的一年；如果 1 月 1 日
-以后一笔都不做，会赚 55.4%。
+图里的账户是虚构的，价格是真实的。它 2025 年赚了 23.2%，在券商的 App 里看是不错的一年；如果 1 月 1 日以后一笔都不做，会赚 55.4%。
 
-每一笔都按年底的价格重算，股息、拆股和费用都算在内，全部加起来正好等于你的账户减去一笔都没做的同一个
-账户。你会看到哪几笔决定了这一年，卖飞了什么，躲过了什么，以及你、什么都不动、标普 500、恒生指数用同样的钱
-各赚多少。
+每一笔都按年底的价格重算，股息、拆股和费用都算在内，全部加起来正好等于你的账户减去一笔都没做的同一个账户。你会看到哪几笔决定了这一年，卖飞了什么，躲过了什么，以及你、什么都不动、标普 500、恒生指数用同样的钱各赚多少。
 
 | 券商 | 文件 |
 |:--|:--|
@@ -130,12 +121,9 @@ subprocess.run(["uvx", "futu-algo", "ask", "buy", "10", "NVDA", "--by", "my-bot"
 | 盈透 IBKR | 活动报表（Activity statement），Annual 或 Year to Date，语言选英文，CSV |
 | 其他 | 有日期、方向、代码、数量、价格的 CSV（[模板](site/samples/template.csv)），或者从表格里复制这些行，直接在页面粘贴 |
 
-打不开的文件请开一个 [issue](https://github.com/billpwchan/futu_algo/issues/new/choose)，贴表头那一行就够，
-不要贴成交。
+打不开的文件请开一个 [issue](https://github.com/billpwchan/futu_algo/issues/new/choose)，贴表头那一行就够，不要贴成交。
 
-在终端里：`uvx futu-algo review 年度账单.xlsx`。`--json` 输出全部数字，`--detail` 列出每一笔。`--opend`
-从正在运行的[富途 OpenD](https://openapi.futunn.com/futu-api-doc/) 只读取出今年的成交。没有
-[uv](https://docs.astral.sh/uv/) 的话先 `pip install futu-algo`。
+在终端里：`uvx futu-algo review 年度账单.xlsx`。`--json` 输出全部数字，`--detail` 列出每一笔。`--opend` 从正在运行的[富途 OpenD](https://openapi.futunn.com/futu-api-doc/) 只读取出今年的成交。没有 [uv](https://docs.astral.sh/uv/) 的话先 `pip install futu-algo`。
 
 `trade-review` 这个 Skill 让 agent 替你做同样的事，给它文件或截图都行。[复盘是怎么算的](docs/review.zh-CN.md)。
 
@@ -149,8 +137,7 @@ uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5)
 
 [![策略榜：恒指成分股按当时的名单跑 2016–2025，16 个策略里只有 1 个扣完成本还跑赢拿着不动](docs/images/site-board.png)](https://billpwchan.github.io/futu_algo/board/)
 
-恒指成分股按当时的名单，退市的也在里面，16 个策略只有 1 个跑赢拿着不动。加一个 YAML 文件、开一个 PR，
-就能把你的策略放上去。
+恒指成分股按当时的名单，退市的也在里面，16 个策略只有 1 个跑赢拿着不动。加一个 YAML 文件、开一个 PR，就能把你的策略放上去。
 
 - [验证一个策略](docs/verify.zh-CN.md)：公式、参数、恒指成分股、策略榜
 - [控制台和富途模拟盘](docs/paper-trading.zh-CN.md)：网页控制台、OpenD、全部命令、用 Python 写策略
@@ -164,10 +151,8 @@ pytest && ruff check . && mypy
 pip install -e ".[e2e]" && pytest -m e2e
 ```
 
-复盘有两份实现：页面用的 [JavaScript](site/static/review) 和终端用的 [Python](src/futu_algo/review)，照同一份
-规格分开写。测试要求两边数字一致，也要和逐日模拟的虚构账户对得上，那些账户旁边都有一个一笔不做的对照。最需要的贡献是再支持一家券商的文件，见 [CONTRIBUTING](CONTRIBUTING.md)。
+复盘有两份实现：页面用的 [JavaScript](site/static/review) 和终端用的 [Python](src/futu_algo/review)，照同一份规格分开写。测试要求两边数字一致，也要和逐日模拟的虚构账户对得上，那些账户旁边都有一个一笔不做的对照。最需要的贡献是再支持一家券商的文件，见 [CONTRIBUTING](CONTRIBUTING.md)。
 
-作者 [Bill Chan](https://github.com/billpwchan)，Apache 2.0 许可。数字用
-[D-DIN](https://www.datto.com/fonts/d-din) 字体（SIL Open Font License）。和富途、moomoo、盈透没有关联。
+作者 [Bill Chan](https://github.com/billpwchan)，Apache 2.0 许可。数字用 [D-DIN](https://www.datto.com/fonts/d-din) 字体（SIL Open Font License）。和富途、moomoo、盈透没有关联。
 
 仅供学习和研究。概率、复盘和回测说的都是过去。本仓库的任何内容都不是投资建议，「别动」这条建议也不是。

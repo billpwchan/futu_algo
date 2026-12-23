@@ -2,9 +2,7 @@
 
 [English](do-nothing.md)
 
-「别动」是一个 agent，策略就是把拿到的持仓原样还回去（[`agent.py`](../src/futu_algo/nothing/agent.py)）。
-它有两条命令：`ask` 回答一个想法并记下来，`score` 告诉你照这些想法做了会怎样。[网站第一屏](https://billpwchan.github.io/futu_algo/)
-给的是同样的回答，但不做记录。
+「别动」是一个 agent，策略就是把拿到的持仓原样还回去（[`agent.py`](../src/futu_algo/nothing/agent.py)）。它有两条命令：`ask` 回答一个想法并记下来，`score` 告诉你照这些想法做了会怎样。[网站第一屏](https://billpwchan.github.io/futu_algo/) 给的是同样的回答，但不做记录。
 
 ## 问
 
@@ -13,8 +11,7 @@ futu-algo ask 卖 100 NVDA
 futu-algo ask 买 200 0700.HK 价 610 --by my-agent --note "周四出财报"
 ```
 
-方向、股数、代码，顺序随意，中英文都行。不写价格就用最近的收盘价。`--by` 是谁的想法，`--note` 是理由。
-`--json` 给程序读。
+方向、股数、代码，顺序随意，中英文都行。不写价格就用最近的收盘价。`--by` 是谁的想法，`--note` 是理由。`--json` 给程序读。
 
 回答有四部分：
 
@@ -50,8 +47,7 @@ futu-algo score --by my-agent
 得分 = 方向 × 股数 × （现在的价格 + 之后的股息 − 记下的价格） − 费用
 ```
 
-买入的方向是 +1，卖出是 −1。卖了以后涨上去，得分就是负的，和当初的买入价无关。拆股、分拆都折算在内，
-股息扣掉预扣税（美股 30%）。算法和[复盘](review.zh-CN.md)一样，有测试要求两边数字一致。你后来有没有真的下单，不影响得分。
+买入的方向是 +1，卖出是 −1。卖了以后涨上去，得分就是负的，和当初的买入价无关。拆股、分拆都折算在内，股息扣掉预扣税（美股 30%）。算法和[复盘](review.zh-CN.md)一样，有测试要求两边数字一致。你后来有没有真的下单，不影响得分。
 
 账本是一个 CSV，在 `~/.do-nothing.csv`，也可以用 `$DO_NOTHING_BOOK` 或 `--book` 指定，一行一个想法：
 
@@ -64,8 +60,7 @@ date,side,symbol,quantity,price,fee,currency,by,note
 
 ## 它的战绩
 
-每年开始时，每一只美股和港股都算已经持有。「别动」一直拿着。规则看每周的收盘价，当时就按收盘价动手；
-不在场的时候，钱放短期国债。每一格是「别动」年底领先的股票占多少，以及平均领先几个点（按年初市值）。规则没有动过的股票不算。最后三条规则需要前一年的价格，从 2024 年开始。
+每年开始时，每一只美股和港股都算已经持有。「别动」一直拿着。规则看每周的收盘价，当时就按收盘价动手；不在场的时候，钱放短期国债。每一格是「别动」年底领先的股票占多少，以及平均领先几个点（按年初市值）。规则没有动过的股票不算。最后三条规则需要前一年的价格，从 2024 年开始。
 
 ### 美股
 
@@ -103,8 +98,7 @@ date,side,symbol,quantity,price,fee,currency,by,note
 
 合起来，「别动」平均领先 74 场里的 46 场，在一半以上的股票上领先的是 74 场里的 37 场。
 
-`python scripts/nothing_record.py 价格文件夹` 可以从[价格文件](https://github.com/billpwchan/futu_algo/releases/tag/data)
-重新算出这两张表。
+`python scripts/nothing_record.py 价格文件夹` 可以从[价格文件](https://github.com/billpwchan/futu_algo/releases/tag/data) 重新算出这两张表。
 
 ## 数字偏向它的地方
 
@@ -116,11 +110,8 @@ date,side,symbol,quantity,price,fee,currency,by,note
 - **不收费用，没有价差**，触发规则的那个收盘价就能成交。
 - **卖出不交税。**
 
-基金在比例里单独统计，战绩里不算；年初低于 5 美元或 1 港元的股票都不算。现金用短期国债基金 BIL，指数用 VOO 和 2800，都含股息。
-价格来自 Yahoo 和腾讯，见[价格](review.zh-CN.md#价格)。
+基金在比例里单独统计，战绩里不算；年初低于 5 美元或 1 港元的股票都不算。现金用短期国债基金 BIL，指数用 VOO 和 2800，都含股息。价格来自 Yahoo 和腾讯，见[价格](review.zh-CN.md#价格)。
 
 ## 前人做过的
 
-Morningstar 对美国的基金问过同一个问题：如果基金经理从某天起不再交易，组合会赚多少？它把这个叫作
-[do-nothing portfolio](https://www.morningstar.com/stocks/more-lessons-do-nothing-portfolio)。这个项目拿它来问你和你的
-软件，一笔一笔地问。
+Morningstar 对美国的基金问过同一个问题：如果基金经理从某天起不再交易，组合会赚多少？它把这个叫作 [do-nothing portfolio](https://www.morningstar.com/stocks/more-lessons-do-nothing-portfolio)。这个项目拿它来问你和你的软件，一笔一笔地问。
