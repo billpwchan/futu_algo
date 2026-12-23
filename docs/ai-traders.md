@@ -47,7 +47,7 @@ model had read by then. On 27 October GPT-5 read an article [published at 15:33]
 AMD at the price of that morning.
 
 **So the second part of the table copies them.** After every commit it buys and sells what is needed to hold what the log holds, at the
-next hour's price. DeepSeek's lead is gone. MiniMax-M2 stays the best of the six at 6 in 100. When six people throw darts, the best of them gets that
+next hour's price. DeepSeek's lead is gone. Against the darts MiniMax-M2 is still the best of the six, at 6 in 100. When six people throw darts, the best of them gets that
 far about one time in three.
 
 **Two weeks cannot settle it either way.** None of this says that these models cannot trade. If a trader takes the better of two
@@ -68,8 +68,9 @@ bought and sold within the log, so they count at the prices in it.
 - As logged, every trade counts at the price in the log. What is still held counts at the last close.
 - For the six models, the index is QQQ and the prices are Yahoo's by the hour. A dart lands on one of the 25 stocks of the
   hundred that swung most like the model's from July to September.
-- The six mostly bought the largest companies, and those did better than the average stock of the Nasdaq-100 in these weeks. If darts prefer
-  what trades most, 8 or 9 in 100 do as well as the two leaders as logged.
+- Five of the six put more than half of their purchases into eight of the largest companies, and in these weeks the stocks
+  that trade most did better than the average stock of the Nasdaq-100. If darts prefer what trades most, 8 or 9 in 100 do as
+  well as the two leaders as logged.
 - Copying leaves out one stock, WBD, which has no prices any more.
 - For ChatGPT it is `futu-algo score`: the index is the S&P 500 and a dart lands on one of 150 US stocks. Other ways to choose
   those stocks gave 70 to 90 in 100.

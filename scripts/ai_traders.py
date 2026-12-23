@@ -3,7 +3,7 @@
     python scripts/ai_traders.py DIR [--throws 20000] [--tables TABLES_DIR]
 
 DIR keeps what is downloaded, about 5 MB: the logs from GitHub and hourly prices from Yahoo, which has them for two
-years. The six models of AI-Trader trade by the hour, so their darts are thrown on hourly prices here;
+years. The six models of AI-Trader ended up trading by the hour, so their darts are thrown on hourly prices here;
 ChatGPT's account goes through ``futu-algo score`` as any file does.
 """
 
