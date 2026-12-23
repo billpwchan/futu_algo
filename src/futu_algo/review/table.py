@@ -49,10 +49,16 @@ class PriceTable:
             self.year = int(h["year"])
             self.complete = bool(h["complete"])
             # Late dividends still come in during the first half of January.
-            self.settled = self.complete and h.get("built", "9999") >= f"{self.year + 1}-01-15"
+            self.settled = bool(h.get("settled", self.complete and h.get("built", "9999") >= f"{self.year + 1}-01-15"))
             self.grid = [date.fromisoformat(d) for d in h["grid"]]
+            # In a month's table, the grid days on which each market was open.
+            self.sessions = {m: [date.fromisoformat(d) for d in days] for m, days in h.get("sessions", {}).items()}
             symbols = h["symbols"].split()
             n, g = len(symbols), len(self.grid)
+            self._exact = None
+            if h.get("exact"):
+                self._exact = np.frombuffer(body, np.uint8, 4 * n * g).reshape(4, n * g).T.copy().view("<f4").reshape(n, g)
+                body = b"\0" * (8 * n + 2 * n * g)
             self._first = np.frombuffer(body, "<f4", n, 0)
             self._last = np.frombuffer(body, "<f4", n, 4 * n)
             low = np.frombuffer(body, np.uint8, n * g, 8 * n).astype(np.uint16)
@@ -88,6 +94,8 @@ class PriceTable:
 
     def closes(self, key: str) -> list[float | None]:
         """As-traded closes on the grid days, None before the first one; exact at both ends."""
+        if self._exact is not None:
+            return [float(str(x)) if np.isfinite(x) else None for x in self._exact[self._row[key]]]
         if key not in self._closes:
             i = self._row[key]
             out: list[float | None] = []
@@ -174,7 +182,13 @@ class PriceTables:
         self._fetch = fetch or (lambda url: _get(url, timeout=60.0))
 
     def load(self, year: int) -> PriceTable:
-        name = f"prices-{year}.bin"
+        return self._load(f"prices-{year}.bin", year)
+
+    def month(self, year: int, month: int) -> PriceTable:
+        """Every close of one month, as traded."""
+        return self._load(f"closes-{year}-{month:02d}.bin", year)
+
+    def _load(self, name: str, year: int) -> PriceTable:
         if self.folder is not None:
             path = self.folder / name
             if not path.is_file():
@@ -191,7 +205,7 @@ class PriceTables:
             table = PriceTable(blob)
         except (DataError, ReviewError) as exc:
             if kept is not None:
-                log.warning("prices-%s: using the cached copy (%s)", year, exc)
+                log.warning("%s: using the cached copy (%s)", name, exc)
                 return kept
             if "HTTP Error 404" in str(exc):
                 raise ReviewError("table_none", year=year) from exc

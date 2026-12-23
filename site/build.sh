@@ -21,6 +21,8 @@ if [ -f "$results" ]; then cp "$results" "$out/data/board.json"; else echo "no b
 years=()
 if [ -n "${PRICES:-}" ]; then
   cp "$PRICES"/names-hk.json "$out/data/"
+  # For futu-algo score; the first months have none.
+  cp "$PRICES"/closes-20[0-9][0-9]-[0-9][0-9].bin "$out/data/" 2>/dev/null || true
   for f in "$PRICES"/prices-20[0-9][0-9].bin; do
     cp "$f" "$out/data/"
     y="${f##*prices-}"; years+=("${y%.bin}")

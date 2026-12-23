@@ -1,7 +1,8 @@
 """``futu-algo`` command line.
 
     futu-algo ask sell 100 NVDA            what doing nothing has to say about it; writes the idea down
-    futu-algo score                        the ideas so far, yours and your agents', against doing nothing
+    futu-algo score                        the ideas so far against doing nothing, the index and a dart
+    futu-algo score trades.csv             the same for the trades in a file, a broker's or a bot's
     futu-algo review statement.xlsx        did this year's trades beat doing nothing (file or --opend)
     futu-algo verify "<formula>" 00700     what a strategy keeps after HK costs (no account needed)
     futu-algo init config.yaml             write a commented starter config (+ .env.example)
@@ -29,6 +30,7 @@ import signal
 import sys
 import tempfile
 import threading
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -568,18 +570,19 @@ def cmd_score(args: argparse.Namespace) -> int:
     from futu_algo import nothing
     from futu_algo.i18n import current, set_lang, t
     from futu_algo.nothing import render
-    from futu_algo.nothing.book import default_book
+    from futu_algo.nothing.book import default_book, edited, read_file
     from futu_algo.review import PriceTables
 
     set_lang(args.lang)
     tables = PriceTables(Path(args.prices) if args.prices else None, offline=args.offline)
     try:
         book = Path(args.book).expanduser() if args.book else default_book()
-        ideas = nothing.read_book(book)
+        ideas = [i for f in args.files for i in read_file(Path(f).expanduser())] if args.files else nothing.read_book(book)
         chosen = [i for i in ideas if args.by in (None, i.by)]
         if not chosen:
             raise nothing.NothingError("nobody", by=args.by, book=book, names=", ".join(sorted({i.by for i in ideas})))
-        result = nothing.score(chosen, tables.load, base=args.base)
+        result = replace(nothing.score(chosen, tables.load, daily=tables.month, base=args.base),
+                         edited=[] if args.files else edited(book))
     except FutuAlgoError as exc:
         print(f"{t('verify.error')}{exc}", file=sys.stderr)
         return 2
@@ -704,10 +707,12 @@ def build_parser() -> argparse.ArgumentParser:
     ask = s
     s = sub.add_parser(
         "score",
-        help="the ideas written down so far against doing nothing, by who had them",
+        help="the ideas written down so far, or the trades in a file, against doing nothing, the index and a dart",
         description="Price every idea in the book as if it had been done, dividends, splits and fees included, and "
-        "show what they would have added or cost against leaving the account alone.",
+        "compare it with leaving the account alone, with the same money in the index, and with random stocks.",
     )
+    s.add_argument("files", nargs="*", metavar="FILE", help="trades instead of the book: a broker's export, a bot's log "
+                   "as CSV, or other books; each file is scored under its name")
     s.add_argument("--by", metavar="NAME", help="only the ideas of this person or agent")
     s.add_argument("--base", metavar="CCY", help="currency of the result (default: the one most ideas are in)")
     s.set_defaults(func=cmd_score)

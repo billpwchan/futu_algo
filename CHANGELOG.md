@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.1.0 (2026-12)
+
+Doing nothing was too easy an opponent: in a rising market almost any purchase beats it. Now there are three.
+
+- `futu-algo score` compares the ideas with doing nothing, with the same money in the index, and with **a dart**: random stocks that swing about as
+  much, bought and sold on the same days with the same money. It says how many darts in 100 did at least as well, and *too early*
+  when there is not enough to tell.
+- `futu-algo score trades.csv` does the same for a broker's export or a bot's log. Nothing has to be hooked into the bot.
+- [AI traders against a dart](docs/ai-traders.md): seven public AI trading logs, scored.
+- The average idea against the index after 1, 4, 13 and 26 weeks, and purchases apart from sales.
+- An idea counts from the first close after it was asked about. In 4.0 it counted at the last close before, so an agent that asked during
+  the day, after the news, was given yesterday's price; and a limit price counted as if it had been filled.
+- The book has the time of every idea, and `score` names lines that were changed or follow one that was removed. Books from 4.0 are read as
+  they are and get the new columns with the next idea.
+- A stock that has left the market since counts if a file of trades bought and sold it in full. A stock that moved over fivefold in a week is named.
+- `ask` refuses a stock that has stopped trading, and says so when a sale would be short.
+
 ## 4.0.0 (2026-12)
 
 The project is now **Do Nothing**, a trading agent that does nothing. Its strategy is `return portfolio`,

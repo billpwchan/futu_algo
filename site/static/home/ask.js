@@ -50,6 +50,9 @@ export function ask({ load, index, name, find }) {
 
   const words = () => {
     for (const el of root.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+    for (const a of root.querySelectorAll('[data-doc]')) {
+      a.href = `https://github.com/billpwchan/futu_algo/blob/master/docs/${a.dataset.doc}${lang === 'en' ? '' : '.zh-CN'}.md`;
+    }
     form.symbol.setAttribute('aria-label', t('a.symbol'));
     form.do.setAttribute('aria-label', t('a.do'));
     button.textContent = s('r.copy');

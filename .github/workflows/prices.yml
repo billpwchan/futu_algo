@@ -47,4 +47,4 @@ jobs:
           read -ra years <<< "$YEARS"
           python scripts/price_tables.py tables "${years[@]}"
       - name: Publish
-        run: gh release upload data tables/prices-*.bin tables/hk-closes.json tables/names-hk.json --clobber
+        run: gh release upload data tables/prices-*.bin tables/closes-*.bin tables/hk-closes.json tables/names-hk.json --clobber

@@ -21,6 +21,7 @@ add({
     '在命令列裡問，它還會記下來，過些日子告訴你當時誰對。',
   ],
   'a.agent': ['Have an AI agent ask it first', '让 AI agent 下单前先问它', '讓 AI agent 落單前先問它'],
+  'a.darts': ['Six AI traders against a dart', '六个 AI 炒股，赢过扔飞镖了吗', '六個 AI 炒股，贏過擲飛鏢了嗎'],
   'a.moved_up': ['{name} closed at {p} on {d}, up {x} in 13 weeks.', '{name} {d}收 {p}，13 周涨了 {x}。', '{name} {d}收 {p}，13 周升了 {x}。'],
   'a.moved_down': ['{name} closed at {p} on {d}, down {x} in 13 weeks.', '{name} {d}收 {p}，13 周跌了 {x}。', '{name} {d}收 {p}，13 周跌了 {x}。'],
   'a.moved_same': ['{name} closed at {p} on {d}, where it was 13 weeks before.', '{name} {d}收 {p}，和 13 周前差不多。', '{name} {d}收 {p}，和 13 周前差不多。'],

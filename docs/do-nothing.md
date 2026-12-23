@@ -14,9 +14,9 @@ futu-algo ask sell 100 NVDA
 futu-algo ask buy 200 0700.HK at 610 --by my-agent --note "earnings on Thursday"
 ```
 
-A direction, a number of shares and a code, in any order, in English or Chinese. Without `at PRICE` it
-takes the last close, and the idea is dated that day. `--by` says whose idea it is, `--note` why. `--json` prints the answer for a
-program.
+A direction, a number of shares and a code, in any order, in English or Chinese. `at PRICE` is the
+price you have in mind; without it that is the last close. The fee is worked out from it, and the score does not use it. `--by` says
+whose idea it is, `--note` why. `--json` prints the answer for a program.
 
 The answer has four parts.
 
@@ -45,14 +45,16 @@ than what the stock had done.
 ## Score
 
 ```bash
-futu-algo score
-futu-algo score --by my-agent
+futu-algo score                    # every idea in the book
+futu-algo score --by my-agent      # one name
+futu-algo score trades.csv         # the trades in a file
 ```
 
-Every idea counts as done at the price written down, and is priced again at the last close:
+An idea counts as done at the first close after it was asked about. It gets no price from before the news that caused it, and
+no limit order that was never filled. At the last close it is priced again:
 
 ```
-score = side × shares × (price now + dividends since − price written down) − fee
+score = side × shares × (price now + dividends since − first close) − fee
 ```
 
 `side` is +1 for a purchase and −1 for a sale. A sale that was followed by a rise has a negative score, whatever
@@ -60,14 +62,64 @@ the shares were bought for. Splits and spin-offs are carried through, and divide
 withholding tax (30% on US stocks). This is the arithmetic of [the review](review.md), and a test holds the
 two to the same numbers. It does not matter whether you made the trade.
 
-The book is a CSV at `~/.do-nothing.csv`, or wherever `$DO_NOTHING_BOOK` or `--book` says, with one idea a line:
+### Three opponents
+
+- **Against nothing** is that score. Cash earns nothing in it, so in a rising market most purchases come out ahead: of random purchases of
+  US stocks in 2023, 77% did by the end of the year, and 36% beat the index.
+- **Against the index** is the score less what the same money made in the S&P 500 (VOO) or the Hang Seng (2800) from the same day.
+  When you sell a third of what you bought, a third of the index is sold with it.
+- **A dart** does the same with a random stock for each of yours, one that swung about as much in the half year before, and trades for
+  pennies if yours does. Two thousand are thrown. The column says how many in 100 did at least as well as you.
+
+A dart that does as well 40 times in 100 means that luck explains the result easily. Five or fewer is rare for somebody who
+picks at random: of 386 traders who did in 2025, 6% got there, and of 67 in Hong Kong 4%. The column needs ten different
+stocks and a median age of four weeks, and says *too early* before that. A stock asked about ten times has one dart, so asking often
+proves nothing.
+
+Skill takes long to show. For a trader who takes the better of two stocks a given share of the time, this is how often the count falls to
+5 or below:
+
+| Takes the better of two | 10 ideas | 30 | 100 | 300 |
+|:--|--:|--:|--:|--:|
+| 50% of the time, by chance | 4% | 5% | 4% | 5% |
+| 60% | 9% | 13% | 16% | 28% |
+| 70% | 14% | 15% | 40% | 82% |
+
+`python scripts/nothing_luck.py TABLES_DIR` prints these numbers.
+
+The second table has the average idea against the index after 1, 4, 13 and 26 weeks, before fees. An idea that is right for a week and wrong for a
+quarter shows there. When every idea is yours, purchases and sales also get a row each, because they are different skills.
+
+### A file of trades
+
+`score FILE` reads a broker's export, a bot's log or any CSV with date, side, symbol, quantity and price, and counts every trade at its own
+price. A stock that has no price any more counts if the file bought and sold it in full. [AI traders against a
+dart](ai-traders.md) has public logs scored this way.
+
+### The book
+
+A CSV at `~/.do-nothing.csv`, or wherever `$DO_NOTHING_BOOK` or `--book` says, with one idea a line:
 
 ```csv
-date,side,symbol,quantity,price,fee,currency,by,note
-2026-09-25,sell,NVDA,50,225.09,2.38,USD,me,
+date,side,symbol,quantity,price,fee,currency,by,note,asked,seal
+2026-12-23,sell,NVDA,50,150,2.29,USD,my-agent,earnings,2026-12-23T17:47:29Z,85dc105866d5
 ```
 
+`asked` is when the idea was written down and `date` the day whose close it counts from. `seal` is made of the line and
+the seal before it, so `score` can name a line that was changed or follows one that was taken out. It catches a slip and a tidy
+hand. Somebody who sets out to forge a book can make new seals. To prove to others when an idea was had, commit the book to a public
+repository as you go.
+
 The site's review reads the same file: drop it in to see the ideas of one year on the charts.
+
+### What the score does not see
+
+- **Trades you should have made and did not.** It judges what was asked, so ask about everything.
+- **Risk.** Two books with the same score may have swung very differently on the way.
+- **Stocks that have left the market.** The darts land on what is listed today, which flatters them a little. An idea about a stock without
+  prices is named and left out.
+- **Splits nobody reported.** A stock that moves more than fivefold in a week is named, for you to look up.
+- **Half days.** The few sessions that close early count as closing at the usual hour.
 
 ## Its record
 
