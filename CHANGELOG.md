@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 4.0.0 (2026-12)
+
+The project is now **Do Nothing**, a trading agent that does nothing. Its strategy is `return portfolio`,
+and the rest keeps score of everyone else.
+
+- `futu-algo ask sell 100 NVDA` answers an idea before it becomes a trade: do nothing, what stocks did in
+  the 13 weeks after a move like this one, and what the trade costs. The idea is written down in
+  `~/.do-nothing.csv` under the name of whoever had it.
+- `futu-algo score` says what the ideas would have made against leaving them alone, by name, with
+  dividends, splits and fees. It is the arithmetic of the review.
+- [The site](https://billpwchan.github.io/futu_algo/) opens on the same question. The review of last
+  year's trades is right below it and works as before.
+- A `do-nothing` Agent Skill has an AI agent ask before it trades and pass the answer on.
+- [Method and record](docs/do-nothing.md): Do Nothing against ten common rules, 2023 to 2026, losses included.
+- `verify`, `review`, `board` and the console keep their commands and options.
+
+### Fixed
 
 - Dividends of stocks and funds that pay every month or every week (O, TLT, JEPI, SGOV and others) are complete again. The tables for 2024, 2025 and most of 2026 had none of them and 2023 lacked a few, so a sale of one looked too good and a purchase too bad. The builder now refuses to write a year in which known monthly payers fall short.
 - The review tells mainland Chinese stocks apart: 000001 is no longer taken for the Hong Kong stock 00001 on the page, a file with nothing but A-shares says that there are prices for US and Hong Kong stocks only, and the 买卖标志 column of mainland brokers is read.

@@ -70,3 +70,18 @@ def test_new_years_day_writes_last_year_only(tables: ModuleType, monkeypatch: py
     monkeypatch.setattr("sys.argv", ["price_tables.py", str(tmp_path), "2026", "2027"])
     assert tables.main() == 0
     assert sorted(p.name for p in tmp_path.glob("prices-*")) == ["prices-2026.bin"]
+
+
+@pytest.mark.parametrize(("clock", "days"), [("2026-12-23T11:30", [22]), ("2026-12-23T16:14", [22]), ("2026-12-23T16:20", [22, 23])])
+def test_a_session_still_open_has_no_close(tables: ModuleType, monkeypatch: pytest.MonkeyPatch, clock: str, days: list[int]) -> None:
+    zone = tables.TZ["US"]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime.fromisoformat(clock).replace(tzinfo=zone).astimezone(tz)
+
+    stamps = [int(datetime(2026, 12, d, 9, 30, tzinfo=zone).timestamp()) for d in (22, 23)]
+    monkeypatch.setattr(tables, "datetime", Clock)
+    monkeypatch.setattr(tables, "get", lambda *_: json.dumps({"NVDA": {"timestamp": stamps, "close": [1.0, 2.0]}}).encode())
+    assert tables.closes(["NVDA"], "1y")["NVDA"][0] == [date(2026, 12, d) for d in days]

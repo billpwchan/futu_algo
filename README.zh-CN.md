@@ -1,13 +1,115 @@
-# futu_algo
+# 别动
 
-**这一年的买卖，跑赢什么都不动了吗？** 放进富途、moomoo、IBKR 或任何券商一年的成交，看每一笔多赚或
-少赚了多少。
+**一个什么都不做的交易 agent。** 它的全部策略：
 
-### [在浏览器里打开](https://billpwchan.github.io/futu_algo/)
+```python
+def trade(portfolio, market=None, news=None):
+    return portfolio
+```
 
-[English](README.md) · [怎么算的](docs/review.zh-CN.md) · [策略榜](https://billpwchan.github.io/futu_algo/board/) · [更新记录](CHANGELOG.md)
+这个仓库剩下的代码都用来记分。
+
+### [在浏览器里问它](https://billpwchan.github.io/futu_algo/)
+
+[English](README.md) · [方法和战绩](docs/do-nothing.zh-CN.md) · [复盘去年的买卖](#轮到你了) · [更新记录](CHANGELOG.md)
 
 <a href="https://billpwchan.github.io/futu_algo/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/ask-dark.zh-CN.png">
+    <img src="docs/images/ask.zh-CN.png" alt="我想卖出 NVDA。别动。2023 年以来，13 周里跌了 30% 以上的美股，接下来 13 周跑赢现金的占 43%，跑赢标普 500 的占 38%。">
+  </picture>
+</a>
+
+## 动手之前先问一句
+
+```bash
+uvx futu-algo ask 卖 100 NVDA
+```
+
+```text
+「别动」的建议：别动。
+
+  你     卖 100 股 NVDA，每股 136.05，共 US$13,605
+  别动   100 股 NVDA 拿着
+
+NVDA 最近 13 周跌了 39%。2023 年以来，13 周里跌了 30% 以上的美股有 2,308
+次，接下来 13 周跑赢现金的占 43%，跑赢标普 500 的占 38%。
+跑赢现金的比例，最差的一季是 8%，最好的一季是 64%。
+这一笔的费用是 US$2.57。
+
+已记下，第 1 笔，在 ~/.do-nothing.csv。过些日子看谁对：futu-algo score
+```
+
+美股、港股和 ETF 都行，写代码就好。数字怎么变，建议都不变。
+
+过几个星期，它告诉你谁对。下面这本账是虚构的，价格是真实的。这一本里「别动」输了：
+
+```text
+$ uvx futu-algo score
+
+这些想法比「别动」多赚 US$9,604。
+2026 年 9 月 25 日以来记下 10 笔。按 2026 年 12 月 23 日的价格，值得做的有
+7 笔。
+
+          笔数   值得做      比别动
+  你         5        4   +US$9,608
+  agent      5        3       −US$5
+
+  幸好别动
+  2026-10-02   agent   买 20 股 MSFT，517.50              −US$1,217
+  2026-09-25   agent   买 100 股 腾讯控股 00700，436.59     −US$980
+  2026-10-09   你      卖 40 股 AAPL，336.64                −US$196
+
+  值得动手
+  2026-09-25   你      卖 50 股 NVDA，225.09   +US$4,441
+  2026-11-20   你      买 60 股 PLTR，143.52   +US$3,816
+  2026-10-30   agent   买 10 股 META，614.92   +US$1,104
+```
+
+账本是你电脑上的一个 CSV 文件，什么都不会发出去。价格是全市场一个文件，所有人下载的都一样。
+
+## 放在你的 agent 旁边
+
+会交易的 AI，或者天天告诉你该买什么的 AI，得有个东西来比。「别动」就是对照组。装上这个
+[Agent Skill](https://agentskills.io)，agent 每次下单前先问它一句，把回答转告你；每个想法都记在提出它的
+人名下，以后一起算分。它不拦单，也不下单。
+
+```bash
+npx skills add billpwchan/futu_algo                                  # Codex、Cursor 等
+/plugin install do-nothing --marketplace billpwchan/futu_algo        # Claude Code
+```
+
+写在脚本或机器人里，放在下单之前：
+
+```python
+import subprocess
+subprocess.run(["uvx", "futu-algo", "ask", "buy", "10", "NVDA", "--by", "my-bot", "--json"])
+```
+
+一个 agent 如果赢不了一个原样返回参数的函数，早点知道比较好。
+
+## 它的战绩
+
+十条常见的规则，比如涨 10% 止盈、跌 8% 止损、跟着 40 周均线走，放到每一只 5 美元以上的美股和 1 港元以上的
+港股上，从 2023 年起逐年比。卖出后的钱放短期国债，规则都不收费用。
+
+| 「别动」平均领先 | 2023 | 2024 | 2025 | 2026（到 12 月 23 日） |
+|:--|--:|--:|--:|--:|
+| 美股 | 7 条里 6 条 | 10 条里 10 条 | 10 条里 10 条 | 10 条里 1 条 |
+| 港股 | 7 条里 0 条 | 10 条里 9 条 | 10 条里 10 条 | 10 条里 0 条 |
+
+74 场赢 46 场。不看平均涨幅，改数它在多少只股票上领先，是 74 场赢 37 场，正好一半。股票整体不行的时候它就输：
+港股平均一只 2023 年跌 13%、2026 年跌 16%；美股 2026 年平均只涨 3%，和短期国债差不多。算上成本又不一样：2016–2025 年的恒指成分股，扣掉印花税、佣金和滑点，
+[策略榜](https://billpwchan.github.io/futu_algo/board/)上 16 个策略它赢了 15 个。
+
+[每条规则逐年的结果](docs/do-nothing.zh-CN.md#它的战绩)，以及为什么这些数字还是偏向它。
+
+## 轮到你了
+
+去年你自己的买卖，跑赢什么都不动了吗？把富途、moomoo、IBKR 或任何券商的账单放进
+[这个页面](https://billpwchan.github.io/futu_algo/#view)。文件只在页面里读取，不会上传。
+
+<a href="https://billpwchan.github.io/futu_algo/#view">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.zh-CN.png">
     <img src="docs/images/review.zh-CN.png" alt="示例账户：2025 年 56 笔买卖，比什么都不动少赚 HK$338,866。账户收益 23.2%，一笔都不做是 55.4%。">
@@ -17,20 +119,9 @@
 图里的账户是虚构的，价格是真实的。它 2025 年赚了 23.2%，在券商的 App 里看是不错的一年；如果 1 月 1 日
 以后一笔都不做，会赚 55.4%。
 
-每一笔都按年底的价格重算：买入多赚的是股票后来的涨幅，卖出少赚的也是。股息、拆股和费用都算在内，全部
-加起来正好等于你的账户减去一笔都没做的同一个账户。
-
-- **每一笔都画在一条线上**：哪几笔决定了这一年，去掉最差的几笔会怎样。
-- **每只股票的一年**，买卖点标在股价上。
-- **卖飞了什么，躲过了什么。**
-- **你、什么都不动、标普 500、恒生指数**，用同样的钱比。
-- **费用**，港股印花税单独列。
-- **分享图**默认不带金额，想显示再打开。
-
-文件只在页面里读取，不会上传。价格每年一个文件，有 10,000 到 16,000 只美股和港股，所有人下载的都一样，所以连请求
-也看不出你持有什么。
-
-## 用哪个文件
+每一笔都按年底的价格重算，股息、拆股和费用都算在内，全部加起来正好等于你的账户减去一笔都没做的同一个
+账户。你会看到哪几笔决定了这一年，卖飞了什么，躲过了什么，以及你、什么都不动、标普 500、恒生指数用同样的钱
+各赚多少。
 
 | 券商 | 文件 |
 |:--|:--|
@@ -42,61 +133,15 @@
 打不开的文件请开一个 [issue](https://github.com/billpwchan/futu_algo/issues/new/choose)，贴表头那一行就够，
 不要贴成交。
 
-## 在终端里
-
-```bash
-uvx futu-algo review 年度账单.xlsx
-```
-
-```text
-富途年度账单 · 2025-01-01 → 2025-12-31 · 56 笔成交
-
-2025 年的交易，让你比什么都不动少了 HK$338,866。
-56 笔里有 24 笔比不动更好。
-
-一买一卖，赚的   +58,131                                             ███████
-一买一卖，亏的  −288,885                 ▐██████████████████████████████████
-买入后还拿着的   −10,118                █▎
-卖掉原来就有的   −94,545    ▐███████████
-费用              −3,450    ▏
-合计            −338,866    ▐████████████████████████████████████████
-
-账户这一年
-你的账户           +23.2%  ████████████████████▌
-什么都不动         +55.4%  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-标普 500（VOO）    +18.9%  ━━━━━━━━━━━━━━━━╸
-盈富基金 2800      +32.4%  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━╸
-
-卖飞
-28 笔卖出，卖飞了 17 笔：卖掉的股票到 2025-12-31 又多赚了 HK$421,939。另外
-11 笔躲过了 HK$161,957 的下跌。
-                    数量    价格  之后涨跌   又多赚
-04-08     卖  NVDA   100   96.60    +93.1%  +69,964
-02-19     卖  PLTR   100  111.48    +59.4%  +51,562
-01-08     卖  PLTR    50   68.28     +160%  +42,587
-```
-
-`--json` 输出全部数字，`--detail` 列出每一笔。`--opend` 从正在运行的
-[富途 OpenD](https://openapi.futunn.com/futu-api-doc/) 只读取出今年的成交。没有
+在终端里：`uvx futu-algo review 年度账单.xlsx`。`--json` 输出全部数字，`--detail` 列出每一笔。`--opend`
+从正在运行的[富途 OpenD](https://openapi.futunn.com/futu-api-doc/) 只读取出今年的成交。没有
 [uv](https://docs.astral.sh/uv/) 的话先 `pip install futu-algo`。
 
-## 给 AI 用
+`trade-review` 这个 Skill 让 agent 替你做同样的事，给它文件或截图都行。[复盘是怎么算的](docs/review.zh-CN.md)。
 
-两个 [Agent Skill](https://agentskills.io)，Claude Code、Codex、Cursor 等都能装。`trade-review` 把你手上的
-文件或截图整理成复盘，照实报告；`hk-strategy-verify` 在 AI 说一个策略能赚钱之前，先扣完成本验证一遍。
+## 一个策略，先验证再交易
 
-```bash
-npx skills add billpwchan/futu_algo                 # Codex、Cursor 等
-
-/plugin marketplace add billpwchan/futu_algo        # Claude Code
-/plugin install trade-review@futu-algo
-/plugin install hk-strategy-verify@futu-algo
-```
-
-## 交易之前，用同一把尺子
-
-`verify` 把同一个问题用在一条规则上：一个策略在港股上扣完印花税、佣金和滑点还剩多少，跑不跑得赢拿着
-不动？
+`verify` 把同一个问题用在一条规则上：它在港股上扣完印花税、佣金和滑点还剩多少，跑不跑得赢拿着不动？
 
 ```bash
 uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5));" 00700
@@ -104,8 +149,8 @@ uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5)
 
 [![策略榜：恒指成分股按当时的名单跑 2016–2025，16 个策略里只有 1 个扣完成本还跑赢拿着不动](docs/images/site-board.png)](https://billpwchan.github.io/futu_algo/board/)
 
-[策略榜](https://billpwchan.github.io/futu_algo/board/)让 16 个策略在 2016–2025 年的恒指成分股上跑过一遍，
-名单按当时的，退市的也在里面。只有 1 个跑赢拿着不动。加一个 YAML 文件、开一个 PR，就能把你的策略放上去。
+恒指成分股按当时的名单，退市的也在里面，16 个策略只有 1 个跑赢拿着不动。加一个 YAML 文件、开一个 PR，
+就能把你的策略放上去。
 
 - [验证一个策略](docs/verify.zh-CN.md)：公式、参数、恒指成分股、策略榜
 - [控制台和富途模拟盘](docs/paper-trading.zh-CN.md)：网页控制台、OpenD、全部命令、用 Python 写策略
@@ -125,4 +170,4 @@ pip install -e ".[e2e]" && pytest -m e2e
 作者 [Bill Chan](https://github.com/billpwchan)，Apache 2.0 许可。数字用
 [D-DIN](https://www.datto.com/fonts/d-din) 字体（SIL Open Font License）。和富途、moomoo、盈透没有关联。
 
-仅供学习和研究。复盘是一年的事后结果，回测和模拟盘也不代表实盘表现。本仓库的任何内容都不是投资建议。
+仅供学习和研究。概率、复盘和回测说的都是过去。本仓库的任何内容都不是投资建议，「别动」这条建议也不是。

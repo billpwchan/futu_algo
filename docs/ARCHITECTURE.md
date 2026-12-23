@@ -17,6 +17,7 @@ src/futu_algo/
 ├── strategy/          Strategy API, registry, built-in strategies, look-ahead check
 ├── verify/            the cost statement: engine, terminal and image renderers, index
 │                      membership (universes/), the strategy board
+├── nothing/           Do Nothing: the agent, the odds after a move, the book of ideas and its score
 ├── review/            a year of someone's own trades against doing nothing: file readers, price
 │                      tables, engine, terminal statement, read-only OpenD source
 ├── backtest/          simulator, metrics, runner and JSON/CSV reports

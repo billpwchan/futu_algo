@@ -111,6 +111,12 @@ def day_of(ts: int, symbol: str) -> date:
     return datetime.fromtimestamp(ts, UTC).astimezone(TZ[market(symbol)]).date()
 
 
+def over(day: date, where: str) -> bool:
+    """Whether that day's session has ended. Until then its last price is no close."""
+    now = datetime.now(TZ[where])
+    return day < now.date() or (now.hour, now.minute) >= (16, 15)
+
+
 def closes(symbols: list[str], span: str) -> dict[str, tuple[list[date], list[float]]]:
     """Daily closes, adjusted for later splits (Yahoo's spark gives twenty symbols a call)."""
     back = {yahoo(s): s for s in symbols}
@@ -129,7 +135,8 @@ def closes(symbols: list[str], span: str) -> dict[str, tuple[list[date], list[fl
                 s = back.get(name)
                 if s is None or not row or not row.get("close"):
                     continue
-                pairs = {day_of(t, s): float(c) for t, c in zip(row["timestamp"], row["close"], strict=True) if c and c > 0}
+                pairs = {day: float(c) for t, c in zip(row["timestamp"], row["close"], strict=True)
+                         if c and c > 0 and over(day := day_of(t, s), market(s))}
                 if pairs:
                     days = sorted(pairs)
                     got[s] = (days, [pairs[d] for d in days])
@@ -390,12 +397,13 @@ def main() -> int:
     ev = events(list(series), span)
     print(f"splits and dividends, {time.time() - t:.0f}s", flush=True)
     rates = fx(span)
-    latest = max(days[-1] for days, _ in series.values())
+    # Hong Kong is done hours before New York. The table ends on a day that both have finished.
+    latest = max(d for days, _ in series.values() for d in days[-2:] if over(d, "US"))
     hk_closes: dict[str, dict[str, float]] = json.loads(kept.read_text()) if kept.exists() else {}
     now = hk_last(list(series))
     day = max((x[0] for x in now.values()), default=None)
-    if day:
-        # Written on every run, so the year's last run leaves its last close here for good.
+    if day and day <= latest:
+        # Written on every run after both have closed, so the year's last run leaves its last close here for good.
         hk_closes[str(day.year)] = {s: x[1] for s, x in now.items()}
         if not a.only:
             kept.write_text(json.dumps(hk_closes, separators=(",", ":"), sort_keys=True))

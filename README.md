@@ -1,13 +1,123 @@
-# futu_algo
+# Do Nothing
 
-**Did your trading beat doing nothing?** Drop in a year of trades from Futu, moomoo, IBKR or any
-broker, and see what each one added or cost.
+**A trading agent that does nothing.** Its whole strategy:
 
-### [Open it in the browser](https://billpwchan.github.io/futu_algo/)
+```python
+def trade(portfolio, market=None, news=None):
+    return portfolio
+```
 
-[中文](README.zh-CN.md) · [How it is worked out](docs/review.md) · [Strategy board](https://billpwchan.github.io/futu_algo/board/) · [Changelog](CHANGELOG.md)
+The rest of this repository keeps score.
+
+### [Ask it in the browser](https://billpwchan.github.io/futu_algo/)
+
+[中文](README.zh-CN.md) · [Method and record](docs/do-nothing.md) · [Review last year's trades](#your-turn) · [Changelog](CHANGELOG.md)
 
 <a href="https://billpwchan.github.io/futu_algo/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/ask-dark.png">
+    <img src="docs/images/ask.png" alt="I am about to sell NVDA. Do nothing. Of the US stocks that fell more than 30% in 13 weeks, 43% beat cash over the next 13 and 38% beat the S&amp;P 500.">
+  </picture>
+</a>
+
+## Ask before you trade
+
+```bash
+uvx futu-algo ask sell 100 NVDA
+```
+
+```text
+Do Nothing says: do nothing.
+
+  You          sell 100 NVDA at 136.05, US$13,605
+  Do Nothing   keep the 100 NVDA
+
+NVDA is down 39% in 13 weeks. Of the US stocks that fell more than 30% in 13
+weeks, 43% beat cash over the next 13 and 38% beat the S&P 500 (2,308 cases
+since 2023).
+The first of the two ran from 8% in the worst quarter to 64% in the best.
+The trade costs US$2.57 in fees.
+
+Written down as idea 1 in ~/.do-nothing.csv. To see who was right, later:
+futu-algo score
+```
+
+US and Hong Kong stocks and ETFs, by code. The advice does not depend on the numbers.
+
+A few weeks on, it says who was right. This book is invented and the prices are real. Do Nothing is
+losing:
+
+```text
+$ uvx futu-algo score
+
+The ideas are ahead of Do Nothing by US$9,604.
+10 written down since 25 Sep 2026. At the prices of 23 Dec 2026, 7 would
+have been worth doing.
+
+          ideas   worth doing   against doing nothing
+  you         5             4               +US$9,608
+  agent       5             3                   −US$5
+
+  Best left alone
+  2026-10-02        agent   buy 20 MSFT at 517.50             −US$1,217
+  2026-09-25        agent   buy 100 TENCENT 00700 at 436.59     −US$980
+  2026-10-09        you     sell 40 AAPL at 336.64              −US$196
+
+  Worth doing
+  2026-09-25    you     sell 50 NVDA at 225.09   +US$4,441
+  2026-11-20    you     buy 60 PLTR at 143.52    +US$3,816
+  2026-10-30    agent   buy 10 META at 614.92    +US$1,104
+```
+
+The book is a CSV file on your machine. Nothing is sent anywhere: prices come as one file for the
+whole market.
+
+## Put it beside your agent
+
+An AI that trades, or tells you what to trade, needs something to be compared with. Do Nothing
+is the control group. With this [Agent Skill](https://agentskills.io) an agent asks it before every
+order, passes the answer on, and every idea is scored under the name of whoever had it. It never
+blocks an order and never places one.
+
+```bash
+npx skills add billpwchan/futu_algo                                  # Codex, Cursor and others
+/plugin install do-nothing --marketplace billpwchan/futu_algo        # Claude Code
+```
+
+In a script or a bot, before the order goes out:
+
+```python
+import subprocess
+subprocess.run(["uvx", "futu-algo", "ask", "buy", "10", "NVDA", "--by", "my-bot", "--json"])
+```
+
+If your agent cannot beat a function that returns its argument, that is worth knowing early.
+
+## Its record
+
+Ten common rules, such as taking profit at +10%, stopping out at −8% or following the 40-week
+average, on every US and Hong Kong stock above US$5 or HK$1, each year from 2023. A rule that has
+sold holds Treasury bills. The rules pay no fees.
+
+| Doing nothing was ahead, on average | 2023 | 2024 | 2025 | 2026 to 23 Dec |
+|:--|--:|--:|--:|--:|
+| US stocks | 6 of 7 | 10 of 10 | 10 of 10 | 1 of 10 |
+| Hong Kong stocks | 0 of 7 | 9 of 10 | 10 of 10 | 0 of 10 |
+
+46 of 74. Counted by the share of stocks instead of the average gain it is 37 of 74, exactly half.
+It loses when stocks do: the average Hong Kong stock fell 13% in 2023 and 16% in 2026, and the average
+US stock made 3% in 2026, no more than Treasury bills. Costs move the line. On Hang Seng Index members
+over 2016–2025, after stamp duty, fees and slippage, it beat 15 of the 16 strategies on the
+[board](https://billpwchan.github.io/futu_algo/board/).
+
+[Every rule, year by year](docs/do-nothing.md#its-record), and why the numbers still flatter it.
+
+## Your turn
+
+What did your own trades do last year, against doing nothing? Drop a statement from Futu, moomoo, IBKR or any
+broker into [the page](https://billpwchan.github.io/futu_algo/#view). The file is read there and never uploaded.
+
+<a href="https://billpwchan.github.io/futu_algo/#view">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.png">
     <img src="docs/images/review.png" alt="An example account: 56 trades in 2025 left it HK$338,866 behind doing nothing. It returned 23.2%; untouched it would have returned 55.4%.">
@@ -17,22 +127,10 @@ broker, and see what each one added or cost.
 The account in the picture is invented; the prices are real. It made 23.2% in 2025 and would look
 like a good year in any broker's app. Left alone on 1 January, it would have made 55.4%.
 
-Every trade is priced again at the end of the year. A purchase added what the shares went on to
-gain; a sale cost it. Dividends, splits and fees are counted, and the scores add up exactly to your
-account minus the same account with none of the trades in it.
-
-- **Each trade on one line.** Which few decided the year, and what is left without the worst ones.
-- **Each stock's year**, with your purchases and sales on its price.
-- **What you sold too early**, and what you got out of in time.
-- **You, doing nothing, the S&P 500 and the Hang Seng**, on the same money.
-- **Fees**, with Hong Kong stamp duty on its own.
-- **A share image** without amounts, unless you turn them on.
-
-The file is read in the page and never uploaded. Prices come as one file a year, the same
-for everyone, with 10,000 to 16,000 US and Hong Kong stocks, so even the request says nothing about
-what you hold.
-
-## Which file
+Every trade is priced again at the end of the year, with dividends, splits and fees. The scores add up exactly to your
+account minus the same account with none of the trades in it. You see which few trades decided the
+year, what you sold too early, what you got out of in time, and yourself beside doing nothing, the S&P 500 and
+the Hang Seng on the same money.
 
 | Broker | File |
 |:--|:--|
@@ -44,62 +142,18 @@ what you hold.
 A file that does not open is worth an [issue](https://github.com/billpwchan/futu_algo/issues/new/choose):
 the header row is enough, never the trades.
 
-## In a terminal
-
-```bash
-uvx futu-algo review statement.xlsx
-```
-
-```text
-Futu annual statement · 2025-01-01 → 2025-12-31 · 56 trades
-
-Your trades in 2025 cost you HK$338,866 against doing nothing.
-24 of 56 trades beat leaving things as they were.
-
-Round trips that made money   +58,131                                  █████
-Round trips that lost money  −288,885              ▐████████████████████████
-Bought and still held         −10,118             ▐▏
-Sold what you already had     −94,545     ▐███████▎
-Fees                           −3,450     ▏
-Total                        −338,866     █████████████████████████████
-
-The account over the year
-Your account         +23.2%  ███████████████████▊
-Doing nothing        +55.4%  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-S&P 500 (VOO)        +18.9%  ━━━━━━━━━━━━━━━━
-Tracker Fund 2800    +32.4%  ━━━━━━━━━━━━━━━━━━━━━━━━━━━╸
-
-Sold too early
-17 of 28 sales came too early: by 2025-12-31 those shares had made
-HK$421,939 more. The other 11 avoided a fall of HK$161,957.
-                      quantity   price   since  made more
-04-08     sell  NVDA       100   96.60  +93.1%    +69,964
-02-19     sell  PLTR       100  111.48  +59.4%    +51,562
-01-08     sell  PLTR        50   68.28   +160%    +42,587
-```
-
-`--json` gives every number, `--detail` every trade. `--opend` reads the year's fills from a running
+In a terminal: `uvx futu-algo review statement.xlsx`. `--json` gives every number, `--detail` every
+trade. `--opend` reads the year's fills from a running
 [Futu OpenD](https://openapi.futunn.com/futu-api-doc/en/), read-only. Without
 [uv](https://docs.astral.sh/uv/): `pip install futu-algo`.
 
-## For AI agents
+The `trade-review` skill lets an agent do the same with whatever file or screenshot you have.
+[How a review is worked out](docs/review.md).
 
-Two [Agent Skills](https://agentskills.io) work in Claude Code, Codex, Cursor and others.
-`trade-review` turns whatever file or screenshot you have into a review and reports it as it is.
-`hk-strategy-verify` checks a strategy after costs before the agent says it makes money.
+## A strategy, before you trade it
 
-```bash
-npx skills add billpwchan/futu_algo                 # Codex, Cursor and others
-
-/plugin marketplace add billpwchan/futu_algo        # Claude Code
-/plugin install trade-review@futu-algo
-/plugin install hk-strategy-verify@futu-algo
-```
-
-## The same test, before you trade
-
-`verify` asks the question of a rule instead of a year: what does a strategy keep on Hong Kong stocks
-after stamp duty, fees and slippage, and does that beat holding them?
+`verify` asks the question of a rule: what does it keep on Hong Kong stocks after stamp duty, fees and
+slippage, and does that beat holding them?
 
 ```bash
 uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5));" 00700 --lang en
@@ -107,9 +161,8 @@ uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5)
 
 [![The strategy board: Hang Seng Index members as they were, 2016–2025; one of sixteen strategies beats just holding after costs](docs/images/site-board.png)](https://billpwchan.github.io/futu_algo/board/)
 
-The [strategy board](https://billpwchan.github.io/futu_algo/board/) runs sixteen strategies on the
-Hang Seng Index as it was, delisted members included, over 2016–2025. One of them beats just holding.
-Add yours with a YAML file and a pull request.
+Sixteen strategies on the Hang Seng Index as it was, delisted members included. One of them beats
+just holding. Add yours with a YAML file and a pull request.
 
 - [Verifying a strategy](docs/verify.md): formulas, options, the index universe, the board
 - [Console and Futu paper trading](docs/paper-trading.md): the web console, OpenD, every command, strategies in Python
@@ -133,5 +186,5 @@ Built by [Bill Chan](https://github.com/billpwchan). Apache 2.0. Figures are set
 [D-DIN](https://www.datto.com/fonts/d-din) (SIL Open Font License). Not affiliated with Futu, moomoo
 or Interactive Brokers.
 
-For education and research. A review is hindsight on one year; backtests and paper trading do not
-predict live results. Nothing here is investment advice.
+For education and research. Base rates, reviews and backtests describe the past. Nothing here is
+investment advice, including the advice to do nothing.
