@@ -1,6 +1,7 @@
 """Do Nothing against ten common trading rules, year by year, for ``docs/do-nothing.md``.
 
     python scripts/nothing_record.py TABLES_DIR      # prints the tables of the page
+    python scripts/nothing_record.py TABLES_DIR --falls   # the same with stocks that lost two thirds in a week
 
 TABLES_DIR holds the prices-YEAR.bin files of ``price_tables.py``. Every US and Hong Kong stock is held
 as each year starts. Do Nothing keeps it. A rule looks at weekly closes and acts at the same close;
@@ -63,12 +64,13 @@ def play(step: Line, cash: Line, months: list[int], before: Line | None) -> dict
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
+    falls = sys.argv[2:] == ["--falls"]
+    if len(sys.argv) != 2 + falls:
         print(__doc__)
         return 2
     tables = [PriceTable(p.read_bytes()) for p in sorted(Path(sys.argv[1]).glob("prices-*.bin"))]
-    fund, rules, total = funds(), [*ONCE, MAY, *WHILE], [0, 0, 0]
-    grown = [{k: g for k in t.symbols if (g := growth(t, k)) is not None} for t in tables]
+    fund, rules, total, near = funds(), [*ONCE, MAY, *WHILE], [0, 0, 0], [0, 0]
+    grown = [{k: g for k in t.symbols if (g := growth(t, k, falls)) is not None} for t in tables]
     for market in FLOOR:
         cells: dict[str, list[str]] = {r: [] for r in rules}
         won, by_mean = [0] * len(tables), [0] * len(tables)
@@ -92,6 +94,7 @@ def main() -> int:
                 share, mean = float(np.mean(np.array(lead) > 0)), float(np.mean(lead))
                 fought[y] += 1
                 won[y] += share > 0.5
+                near[share > 0.5] += abs(share - 0.5) < 0.015
                 by_mean[y] += mean > 0
                 cells[name].append(f"{share:.0%}, {mean * 100:+.1f}".replace("-", "−"))
         years = [str(t.year) for t in tables]
@@ -102,6 +105,7 @@ def main() -> int:
             print(f"| **{title}** | " + " | ".join(f"{a} of {b}" for a, b in zip(x, fought, strict=True)) + " |")
         total = [a + b for a, b in zip(total, (sum(won), sum(by_mean), sum(fought)), strict=True)]
     print(f"\nIn all: ahead on more than half of the stocks {total[0]}, ahead on average {total[1]}, of {total[2]}")
+    print(f"Within 1.5 points of half: {near[1]} ahead, {near[0]} behind")
     return 0
 
 

@@ -16,11 +16,12 @@ export function keyOf(text) {
 
 const scale = (tb, key, day) => tb.splits(key).reduce((a, [d, r]) => (d > day && d <= tb.end ? a * r : a), 1);
 
-/** The total return of the last thirteen weeks over one or two years' tables, before tax; null without prices. */
+/** The total return of the last thirteen weeks over one or two years' tables, before tax; null without prices,
+ *  or when it has not traded lately. */
 export function moved(tables, key) {
   const since = dayNumber(tables.at(-1).end) - WEEKS * 7;
   const at = tables.findIndex((x) => x.days[0] <= since && since <= x.days.at(-1));
-  if (at < 0 || !tables[at].has(key) || !tables.at(-1).has(key)) return null;
+  if (at < 0 || !tables[at].has(key) || !tables.at(-1).has(key) || tables.at(-1).head.stale?.[key]) return null;
   let j = 0;
   tables[at].days.forEach((d, i) => { if (Math.abs(d - since) < Math.abs(tables[at].days[j] - since)) j = i; });
   const then = tables[at].closes(key)[j];

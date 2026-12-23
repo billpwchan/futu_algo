@@ -96,7 +96,9 @@ def answer(a: Answer, names: Mapping[str, str] | None = None, console: Console |
             say(said)
     say(t("nothing.fee", fee=_amount(i.fee, i.ccy)))
     out.print()
-    out.print(wrap(Text(t("nothing.written", n=a.number, book=_home(a.book)), style=GREY), width))
+    at_close = i.day == a.priced
+    out.print(wrap(Text(t("nothing.written_close" if at_close else "nothing.written", n=a.number, book=_home(a.book),
+                          day=_day(a.priced)), style=GREY), width))
 
 
 def _table(rows: Sequence[Sequence[str]], align: str) -> list[Text]:
@@ -139,6 +141,8 @@ def score(s: Score, names: Mapping[str, str] | None = None, console: Console | N
                     out.print(line)
         out.print()
         out.print(wrap(Text(t("nothing.how"), style=GREY), width))
+    if s.stale:
+        out.print(wrap(Text(t("nothing.stale", names=", ".join(_name(k, names) for k in s.stale), end=_day(s.end)), style=GREY), width))
     if s.unpriced:
         out.print(wrap(Text(t("nothing.unpriced", names=", ".join(_name(k, names) for k in s.unpriced)), style=GREY), width))
 

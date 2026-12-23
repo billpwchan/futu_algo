@@ -880,6 +880,11 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "已记下，第 {n} 笔，在 {book}。过些日子看谁对：futu-algo score",
         "已記下，第 {n} 筆，在 {book}。過些日子看誰對：futu-algo score",
     ),
+    "nothing.written_close": (
+        "Written down as idea {n} in {book}, at the close of {day}. To see who was right, later: futu-algo score",
+        "按 {day}的收盘价记下了，第 {n} 笔，在 {book}。过些日子看谁对：futu-algo score",
+        "按 {day}的收盤價記下了，第 {n} 筆，在 {book}。過些日子看誰對：futu-algo score",
+    ),
     "nothing.ahead_nothing": ("Do Nothing is ahead by {x}.", "「别动」领先 {x}。", "「別動」領先 {x}。"),
     "nothing.ahead_ideas": ("The ideas are ahead of Do Nothing by {x}.", "这些想法比「别动」多赚 {x}。",
                             "這些想法比「別動」多賺 {x}。"),
@@ -902,6 +907,11 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "每一筆都按記下的價格當作做了，算上股息、拆股和費用。",
     ),
     "nothing.unpriced": ("No prices for {names}, so left out.", "{names} 没有价格，没算进来。", "{names} 沒有價格，沒算進來。"),
+    "nothing.stale": (
+        "{names} stopped trading before {end}; the last price on record is used.",
+        "{names} 在 {end}之前已经没有交易，用的是最后的价格。",
+        "{names} 在 {end}之前已經沒有交易，用的是最後的價格。",
+    ),
     "nothing.err.form": (
         "say it like: futu-algo ask sell 100 NVDA, or: futu-algo ask buy 200 0700.HK at 610",
         "这样写：futu-algo ask 卖 100 NVDA，或者 futu-algo ask 买 200 0700.HK 价 610",
@@ -913,6 +923,21 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "沒有 {symbol} 的價格。只有美股和港股，寫代碼：NVDA、BRK.B、00700。",
     ),
     "nothing.err.price": ("{text} is not a price.", "{text} 不是价格。", "{text} 不是價格。"),
+    "nothing.err.money": (
+        "say how many shares, not how much money: futu-algo ask buy 10 NVDA",
+        "写股数，不写金额：futu-algo ask 买 10 NVDA",
+        "寫股數，不寫金額：futu-algo ask 買 10 NVDA",
+    ),
+    "nothing.err.stale": (
+        "{symbol} last traded on {day}, so there is no price of today to go by. Name one: at 12.50",
+        "{symbol} 最后一次交易是 {day}，没有现在的价格。自己写一个，比如：价 12.50",
+        "{symbol} 最後一次交易是 {day}，沒有現在的價格。自己寫一個，例如：價 12.50",
+    ),
+    "nothing.err.nobody": (
+        "nothing by {by} in {book}. The names in it: {names}",
+        "{book} 里没有 {by} 的记录。里面的名字有：{names}",
+        "{book} 裡沒有 {by} 的記錄。裡面的名字有：{names}",
+    ),
     "nothing.err.far": (
         "{symbol} closed at {close} on {day}; {price} cannot be its price.",
         "{symbol} 在 {day} 收 {close}，{price} 不可能是它的价格。",

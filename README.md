@@ -32,14 +32,14 @@ Do Nothing says: do nothing.
   You          sell 100 NVDA at 141.44, US$14,144
   Do Nothing   keep the 100 NVDA
 
-NVDA is down 37% in 13 weeks. Of the US stocks that fell more than 30% in 13
+NVDA is down 36% in 13 weeks. Of the US stocks that fell more than 30% in 13
 weeks, 43% beat cash over the next 13 and 38% beat the S&P 500 (2,308 cases
 since 2023).
 The first of the two ran from 8% in the worst quarter to 64% in the best.
 The trade costs US$2.58 in fees.
 
-Written down as idea 1 in ~/.do-nothing.csv. To see who was right, later:
-futu-algo score
+Written down as idea 1 in ~/.do-nothing.csv, at the close of 21 Dec 2026. To
+see who was right, later: futu-algo score
 ```
 
 US and Hong Kong stocks and ETFs, by code. The advice does not depend on the numbers.
@@ -53,17 +53,17 @@ losing:
 ```text
 $ uvx futu-algo score
 
-The ideas are ahead of Do Nothing by US$9,088.
-10 written down since 25 Sep 2026. At the prices of 22 Dec 2026, 7 would
+The ideas are ahead of Do Nothing by US$9,037.
+10 written down since 25 Sep 2026. At the prices of 21 Dec 2026, 7 would
 have been worth doing.
 
           ideas   worth doing   against doing nothing
-  you         5             4               +US$9,378
-  agent       5             3                 −US$289
+  you         5             4               +US$9,264
+  agent       5             3                 −US$227
 
   Best left alone
-  2026-09-25        agent   buy 100 TENCENT 00700 at 436.59   −US$1,185
   2026-10-02        agent   buy 20 MSFT at 517.50             −US$1,163
+  2026-09-25        agent   buy 100 TENCENT 00700 at 436.59   −US$1,123
   2026-10-09        you     sell 40 AAPL at 336.64              −US$225
 
   Worth doing
@@ -99,7 +99,7 @@ If your agent cannot beat a function that returns its argument, that is worth kn
 ## Its record
 
 Ten common rules, such as taking profit at +10%, stopping out at −8% or following the 40-week
-average, on every US and Hong Kong stock above US$5 or HK$1, each year from 2023. A rule that has
+average, on US and Hong Kong stocks above US$5 or HK$1, each year from 2023. A rule that has
 sold holds Treasury bills. The rules pay no fees.
 
 <a href="docs/do-nothing.md#its-record">
@@ -109,7 +109,7 @@ sold holds Treasury bills. The rules pay no fees.
   </picture>
 </a>
 
-Exactly half, up to 22 December 2026. By the average gain instead of the share of stocks it is 46 of 74. It loses when
+Exactly half, up to 21 December 2026. By the average gain instead of the share of stocks it is 46 of 74. It loses when
 stocks do: the average Hong Kong stock fell 13% in 2023 and 16% in 2026, and the average US stock made 4% in 2026,
 about what Treasury bills paid. Costs move the line. On Hang Seng Index members over 2016–2025, after stamp duty,
 fees and slippage, it beat 15 of the 16 strategies on the [board](https://billpwchan.github.io/futu_algo/board/).

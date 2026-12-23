@@ -4,7 +4,7 @@
 import { copy, h, lang, s } from '../js/ui.js';
 import { t } from '../strings.js';
 import { dayNumber } from '../review/table.js';
-import { priceOf } from './format.js';
+import { date, priceOf } from './format.js';
 import { keyOf, moved, oddsOf, WEEKS } from './odds.js';
 
 const whole = (x) => `${Math.round(x * 100)}%`;
@@ -26,23 +26,26 @@ export function ask({ load, index, name, find }) {
   const cmd = root.querySelector('.cmd code');
   const button = root.querySelector('.cmd button');
   const link = h('button', { type: 'button', class: 'link' });
-  let said = null; // { key, close, move, odds }, { none } or { failed }
+  let said = null; // { key, close, day, move, odds }, { stale, day }, { none } or { failed }
   let data = null;
   let turn = 0;
+
+  // A Chinese name takes no space before the next word; a code does.
+  const spaced = (text) => (lang === 'en' ? text : text.replace(/([\u4e00-\u9fff]) (?=[\u4e00-\u9fff])/g, '$1'));
 
   const because = () => {
     if (!said) return t('a.lead');
     if (said.none) return t('a.none', { x: said.none });
     if (said.failed) return t('e.prices');
+    if (said.stale) return spaced(t('a.stale', { name: name(said.stale), d: date(said.day) }));
     const way = Math.abs(said.move) < 0.005 ? 'same' : said.move > 0 ? 'up' : 'down';
-    const parts = [t(`a.moved_${way}`, { name: name(said.key), x: whole(Math.abs(said.move)), p: priceOf(said.close) })];
+    const parts = [t(`a.moved_${way}`, { name: name(said.key), x: whole(Math.abs(said.move)), p: priceOf(said.close), d: date(said.day) })];
     const o = said.odds;
     if (o) {
       parts.push(t('a.odds', { kind: t(`a.kind.${o.kind}`), moved: moves(o), cash: whole(o.cash), index: whole(o.index),
         fund: t(`a.fund.${o.market}`), n: o.cases.toLocaleString('en-US'), year: Number(data.from.slice(0, 4)) + 1 }));
     }
-    // A Chinese name takes no space before the next word; a code does.
-    return lang === 'en' ? parts.join(' ') : parts.join('').replace(/([\u4e00-\u9fff]) (?=[\u4e00-\u9fff])/g, '$1');
+    return spaced(parts.join(lang === 'en' ? ' ' : ''));
   };
 
   const words = () => {
@@ -80,7 +83,10 @@ export function ask({ load, index, name, find }) {
       const key = [keyOf(text), find(text)].find((k) => k && tables.at(-1).has(k));
       const move = key ? moved(tables, key) : null;
       if (mine !== turn) return;
-      said = move == null ? { none: text } : { key, move, close: tables.at(-1).last(key), odds: oddsOf(data, key, move) };
+      const now = tables.at(-1);
+      const old = key && now.head.stale?.[key];
+      said = old ? { stale: key, day: old } : move == null ? { none: text }
+        : { key, move, close: now.last(key), day: now.end, odds: oddsOf(data, key, move) };
     } catch (err) {
       if (mine !== turn) return;
       console.error(err);

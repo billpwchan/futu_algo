@@ -53,7 +53,8 @@ stocks, ETFs and REITs. The browser downloads the whole file and looks the stock
 request says nothing about what is in the account. It is rebuilt after every US close by the
 [`Prices` workflow](../.github/workflows/prices.yml) from Yahoo's data; Hong Kong year ends come from
 Tencent for the 400 or so most traded stocks, because Yahoo leaves out the closing auction of a half
-day. For the others the year end can be a percent or two off.
+day. For the others the year end can be a percent or two off. Yahoo lists a US dividend a day or two after
+its ex-date, so the newest one can be missing until the next rebuild.
 
 A statement's own closing prices are used before the table's.
 

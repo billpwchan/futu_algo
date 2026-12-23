@@ -240,7 +240,7 @@ def test_asking_changes_the_reason_and_not_the_advice(browser, site) -> None:
     p.select_option(".ask select", "buy")
     assert code.inner_text() == "uvx futu-algo ask buy 100 NVDA"
     p.press("#symbol", "Enter")
-    p.wait_for_function("document.querySelector('.ask .lead').textContent.startsWith('NVDA is at ')")
+    p.wait_for_function("document.querySelector('.ask .lead').textContent.startsWith('NVDA closed at ')")
     assert "beat cash over the next 13" in lead.inner_text()
     assert p.url == site + "?buy=NVDA"
     p.fill("#symbol", "tencent")

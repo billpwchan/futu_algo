@@ -20,7 +20,8 @@ uvx futu-algo ask sell 100 NVDA --by <who> --note "<the reason, one line>" --jso
 If `uvx` is missing: `pip install futu-algo`, then `futu-algo ask ...`.
 
 - `--by` names whose idea it is: your own agent or strategy name for your ideas, `me` for the user's. Keep a name the same from one day to the next, or the score means nothing.
-- Add `at PRICE` for a limit price; without it the last close is used. Hong Kong codes: `0700`, `00700` and `0700.HK` all work.
+- The number is a count of shares, never an amount of money.
+- Add `at PRICE` for a limit price or the price right now; without it the last close is used. Hong Kong codes: `0700`, `00700` and `0700.HK` all work.
 - One call per stock and direction. Do not split one idea into several, and do not leave out the ones you are unsure of.
 
 Then show the user, in this order and in their language:

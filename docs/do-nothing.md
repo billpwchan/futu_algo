@@ -15,7 +15,7 @@ futu-algo ask buy 200 0700.HK at 610 --by my-agent --note "earnings on Thursday"
 ```
 
 A direction, a number of shares and a code, in any order, in English or Chinese. Without `at PRICE` it
-takes the last close. `--by` says whose idea it is, `--note` why. `--json` prints the answer for a
+takes the last close, and the idea is dated that day. `--by` says whose idea it is, `--note` why. `--json` prints the answer for a
 program.
 
 The answer has four parts.
@@ -33,7 +33,7 @@ the size of a recent move is so often the reason for a trade, and it says very l
 |:--|--:|--:|--:|
 | fell more than 30% | 43% | 38% | 8% to 64% |
 | fell 15 to 30% | 50% | 42% | 30% to 71% |
-| fell 5 to 15% | 53% | 45% | 32% to 82% |
+| fell 5 to 15% | 53% | 45% | 31% to 82% |
 | moved less than 5% | 55% | 41% | 30% to 81% |
 | rose 5 to 15% | 52% | 40% | 27% to 76% |
 | rose 15 to 30% | 51% | 43% | 25% to 71% |
@@ -71,15 +71,16 @@ The site's review reads the same file: drop it in to see the ideas of one year o
 
 ## Its record
 
-Each year every US and Hong Kong stock starts out held. Do Nothing keeps it. A rule looks at weekly
-closes and acts at the same close; while it is out, the money is in Treasury bills. Each cell has the
+Each year every US and Hong Kong stock with a price for each week starts out held. Do Nothing keeps it. A rule
+looks at weekly closes and acts at the same close; while it is out, the money is in Treasury bills. The six
+rules that take profit or stop out sell once and stay out until the end of the year. Each cell has the
 share of stocks on which doing nothing ended the year higher, and its average lead in points of the
 opening value. Only stocks the rule touched count. The last three rules need a year of earlier prices, so they
 start in 2024.
 
 ### US stocks
 
-| Rule | 2023 | 2024 | 2025 | 2026 to 22 Dec |
+| Rule | 2023 | 2024 | 2025 | 2026 to 21 Dec |
 |:--|--:|--:|--:|--:|
 | Take profit at +10% | 51%, +4.2 | 51%, +6.0 | 51%, +8.0 | 37%, −5.3 |
 | Take profit at +20% | 53%, +4.7 | 47%, +5.2 | 53%, +10.2 | 34%, −8.9 |
@@ -96,18 +97,18 @@ start in 2024.
 
 ### Hong Kong stocks
 
-| Rule | 2023 | 2024 | 2025 | 2026 to 22 Dec |
+| Rule | 2023 | 2024 | 2025 | 2026 to 21 Dec |
 |:--|--:|--:|--:|--:|
-| Take profit at +10% | 20%, −25.6 | 47%, +5.8 | 60%, +31.7 | 20%, −27.0 |
-| Take profit at +20% | 24%, −24.3 | 46%, +3.6 | 55%, +28.5 | 21%, −29.2 |
-| Take profit at +50% | 29%, −24.1 | 39%, −4.3 | 46%, +25.7 | 22%, −32.0 |
-| Stop loss at −8% | 26%, −14.9 | 47%, +4.8 | 65%, +24.8 | 22%, −18.3 |
-| Stop loss at −20% | 27%, −11.6 | 49%, +6.1 | 54%, +10.3 | 23%, −15.0 |
-| Trailing stop, 15% off the high | 23%, −18.3 | 49%, +4.7 | 57%, +23.8 | 22%, −21.8 |
-| Sell in May, back in November | 17%, −16.1 | 55%, +5.5 | 76%, +34.8 | 19%, −15.8 |
-| Hold above the 10-week average |  | 54%, +0.6 | 62%, +10.1 | 33%, −12.3 |
+| Take profit at +10% | 20%, −25.6 | 47%, +5.8 | 60%, +31.7 | 19%, −26.6 |
+| Take profit at +20% | 24%, −24.3 | 46%, +3.6 | 55%, +28.5 | 21%, −28.7 |
+| Take profit at +50% | 29%, −24.1 | 39%, −4.3 | 46%, +25.7 | 22%, −30.4 |
+| Stop loss at −8% | 26%, −14.9 | 47%, +4.8 | 65%, +24.8 | 22%, −18.2 |
+| Stop loss at −20% | 27%, −11.6 | 49%, +6.1 | 54%, +10.3 | 22%, −14.7 |
+| Trailing stop, 15% off the high | 23%, −18.3 | 49%, +4.7 | 57%, +23.8 | 22%, −21.6 |
+| Sell in May, back in November | 17%, −16.1 | 55%, +5.5 | 76%, +34.8 | 19%, −16.4 |
+| Hold above the 10-week average |  | 54%, +0.6 | 62%, +10.1 | 33%, −12.2 |
 | Hold above the 40-week average |  | 60%, +1.5 | 73%, +10.9 | 31%, −16.1 |
-| Hold what rose in the last 13 weeks |  | 60%, +2.9 | 62%, +8.2 | 34%, −12.0 |
+| Hold what rose in the last 13 weeks |  | 60%, +2.9 | 62%, +8.2 | 33%, −11.9 |
 | **Ahead on more than half of the stocks** | 0 of 7 | 4 of 10 | 9 of 10 | 0 of 10 |
 | **Ahead on average** | 0 of 7 | 9 of 10 | 10 of 10 | 0 of 10 |
 
@@ -120,6 +121,13 @@ In all, doing nothing was ahead on average in 46 of 74 and on more than half of 
 
 - **Stocks that went bust are missing.** The price files hold what is listed today, so companies that were delisted along
   the way are not counted. That flatters holding, most of all after a big fall.
+- **So are stocks that stopped trading for a while**, and stocks that rose threefold or lost two thirds in one
+  week, where the tables cannot tell a split Yahoo missed from the real thing. Putting back the 149 that fell (`--falls`) turns
+  46 of 74 into 45, and 37 stays 37.
+- **Selling once is a hard rule to win with.** A trader who takes profit usually buys something else. Here the money
+  waits in Treasury bills until December, which costs a lot in a year that rises.
+- **Half is a close call.** In eight of the 74 the share of stocks is within 1.5 points of 50%: five count as wins, three
+  as losses.
 - **Four years are few**, and the S&P 500 rose in every one of them. The quarters in the base rates do
   not overlap, and there are fifteen of them.
 

@@ -574,8 +574,12 @@ def cmd_score(args: argparse.Namespace) -> int:
     set_lang(args.lang)
     tables = PriceTables(Path(args.prices) if args.prices else None, offline=args.offline)
     try:
-        ideas = nothing.read_book(Path(args.book).expanduser() if args.book else default_book())
-        result = nothing.score([i for i in ideas if args.by in (None, i.by)], tables.load, base=args.base)
+        book = Path(args.book).expanduser() if args.book else default_book()
+        ideas = nothing.read_book(book)
+        chosen = [i for i in ideas if args.by in (None, i.by)]
+        if not chosen:
+            raise nothing.NothingError("nobody", by=args.by, book=book, names=", ".join(sorted({i.by for i in ideas})))
+        result = nothing.score(chosen, tables.load, base=args.base)
     except FutuAlgoError as exc:
         print(f"{t('verify.error')}{exc}", file=sys.stderr)
         return 2

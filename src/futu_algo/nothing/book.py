@@ -14,7 +14,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +31,8 @@ Load = Callable[[int], PriceTable]
 COLUMNS = ("date", "side", "symbol", "quantity", "price", "fee", "currency", "by", "note")
 ME = "me"
 _FILLER = {"share", "shares", "of", "股"}
+# Close enough to the clocks of the exchanges: with summer time the day turns an hour late, at one in the morning.
+_CLOCK = {"US": timedelta(hours=-5), "HK": timedelta(hours=8)}
 
 
 class NothingError(FutuAlgoError):
@@ -41,6 +43,7 @@ class NothingError(FutuAlgoError):
 
 @dataclass(frozen=True)
 class Idea:
+    # The day whose close ``price`` is, or on which somebody named it: what happens after it counts.
     day: date
     side: Side
     key: str
@@ -92,6 +95,8 @@ class Score:
     end: date
     rows: list[Scored]
     unpriced: list[str] = field(default_factory=list)
+    # Not traded for a while, so counted at an old price.
+    stale: list[str] = field(default_factory=list)
 
     @property
     def total(self) -> float:
@@ -111,7 +116,7 @@ class Score:
                    for k, v in self.by().items()},
             "rows": [{**vars(r.idea), "day": r.idea.day.isoformat(), "side": "buy" if r.idea.side > 0 else "sell",
                       "now": r.price, "score": r.score} for r in self.rows],
-            "unpriced": self.unpriced,
+            "unpriced": self.unpriced, "stale": self.stale,
         }
 
 
@@ -155,7 +160,7 @@ class _Prices:
         """The total return of the last thirteen weeks."""
         since = self.last.end - timedelta(weeks=WEEKS)
         table = next((x for x in self.tables if x.start <= since <= x.end), None)
-        if table is None or key not in table:
+        if table is None or key not in table or key in self.last.stale:
             return None
         day = min(table.grid, key=lambda d: abs((d - since).days))
         then = table.traded_near(key, day)
@@ -171,12 +176,12 @@ def default_book() -> Path:
 
 
 def _number(text: str) -> float | None:
-    s = text.replace(",", "").removeprefix("US").removeprefix("HK").lstrip("$").removesuffix("股")
-    try:
-        x = float(s)
-    except ValueError:
-        return None
+    s = text.replace(",", "").removesuffix("股")
+    x = float(s) if re.fullmatch(r"\d+\.?\d*|\.\d+", s, re.ASCII) else 0.0
     return x if math.isfinite(x) and x > 0 else None
+
+
+_MONEY = re.compile(r"(?:US|HK)?\$(?=[\d.])", re.I)
 
 
 def parse(words: Iterable[str]) -> tuple[Side, float, Security, float | None]:
@@ -184,7 +189,7 @@ def parse(words: Iterable[str]) -> tuple[Side, float, Security, float | None]:
     text = re.sub(r"@\s*", " at ", " ".join(words))
     price: float | None = None
     if m := re.search(r"\s(?:at|价|價|价格|價格)\s+(\S+)", text):
-        price = _number(m[1])
+        price = _number(_MONEY.sub("", m[1]))
         if price is None:
             raise NothingError("price", text=m[1])
         text = text[:m.start()] + " " + text[m.end():]
@@ -195,6 +200,8 @@ def parse(words: Iterable[str]) -> tuple[Side, float, Security, float | None]:
         raise NothingError("form")
     word = next(w for w in rest if side_of(w) == side)
     rest.remove(word)
+    if any(_MONEY.match(w) for w in rest):
+        raise NothingError("money")
     # 00700 is a stock and 700 is a number of shares.
     codes = [w for w in rest if _number(w) is None or re.fullmatch(r"0\d{3,4}", w)]
     counts = [n for w in rest if w not in codes and (n := _number(w)) is not None]
@@ -217,7 +224,8 @@ def ask(words: Iterable[str], load: Load, *, by: str = ME, note: str = "", book:
         today: date | None = None) -> Answer:
     """Answer an idea and write it down."""
     side, qty, sec, price = parse(words)
-    today, book = today or date.today(), book or default_book()
+    today = today or (datetime.now(UTC) + _CLOCK[sec.market or "US"]).date()
+    book = book or default_book()
     prices = _Prices(load, (today - timedelta(weeks=WEEKS + 3)).year, today)
     table = prices.last
     close = table.closes(sec.key)[-1] if sec.key in table else None
@@ -225,23 +233,30 @@ def ask(words: Iterable[str], load: Load, *, by: str = ME, note: str = "", book:
         raise NothingError("symbol", symbol=sec.code)
     if price is not None and not 1 / FAR < price / close < FAR:
         raise NothingError("far", symbol=sec.code, price=f"{price:g}", close=f"{close:g}", day=table.end)
-    price = price or close
+    if price is None and sec.key in table.stale:
+        raise NothingError("stale", symbol=sec.code, day=table.stale[sec.key])
+    # A split or a dividend between that close and today is still to come for whoever takes its price.
+    day, price = (table.end, close) if price is None else (today, price)
     ccy = counter_currency(sec.code) if sec.market == "HK" else "USD"
-    fee = round(fee_of(side, qty, price, sec, ccy, today, table), 2)
-    idea = Idea(today, side, sec.key, qty, price, fee, ccy, by.strip() or ME, " ".join(note.split()))
+    fee = round(fee_of(side, qty, price, sec, ccy, day, table), 2)
+    idea = Idea(day, side, sec.key, qty, price, fee, ccy, by.strip() or ME, " ".join(note.split()))
     moved = prices.moved(sec.key)
     number = _write(book, idea)
     return Answer(idea, number, book, table.end, moved, None if moved is None else odds(sec.market or "", sec.code, moved))
 
 
 def _write(path: Path, idea: Idea) -> int:
-    before = len(read_book(path)) if path.exists() else 0
+    before = len(_rows(path)) if path.exists() else 0
     path.parent.mkdir(parents=True, exist_ok=True)
+    # An editor may have left the last line open.
+    cut = path.exists() and not path.read_bytes().endswith((b"\n", b"\r")) and path.stat().st_size > 0
     with path.open("a", encoding="utf-8", newline="") as f:
         out = csv.writer(f)
+        if cut:
+            f.write("\r\n")
         if f.tell() == 0:
             out.writerow(COLUMNS)
-        out.writerow([idea.day.isoformat(), "buy" if idea.side > 0 else "sell", idea.key, f"{idea.qty:g}",
+        out.writerow([idea.day.isoformat(), "buy" if idea.side > 0 else "sell", idea.key, f"{idea.qty:.15g}",
                       f"{idea.price:.10g}", f"{idea.fee:.2f}", idea.ccy, idea.by, idea.note])
     return before + 1
 
@@ -250,8 +265,13 @@ def _write(path: Path, idea: Idea) -> int:
 
 
 def read_book(path: Path) -> list[Idea]:
-    if not path.exists():
+    ideas = _rows(path) if path.exists() else []
+    if not ideas:
         raise NothingError("empty", book=str(path))
+    return ideas
+
+
+def _rows(path: Path) -> list[Idea]:
     out = []
     with path.open(encoding="utf-8-sig", newline="") as f:
         for n, row in enumerate(csv.DictReader(f), 2):
@@ -273,13 +293,17 @@ def score(ideas: list[Idea], load: Load, *, base: str | None = None, today: date
     today = today or date.today()
     prices = _Prices(load, min(i.day for i in ideas).year, today)
     base = base or Counter(i.ccy for i in ideas).most_common(1)[0][0]
-    end, rows, unpriced = prices.last.end, [], []
+    end, rows, unpriced, stale = prices.last.end, [], [], []
     for i in ideas:
         sec = security(i.key)
         now = None if sec is None else prices.now(sec, i.day)
+        if now is not None and i.day > end:
+            now = i.price  # No close since: the price written down is the newest there is.
         rate = prices.last.rate(i.ccy, base, end)
         if now is None or rate is None:
             unpriced.append(i.key)
             continue
         rows.append(Scored(i, (i.side * i.qty * (now - i.price) - i.fee) * rate, now))
-    return Score(base, end, rows, list(dict.fromkeys(unpriced)))
+        if sec is not None and sec.key in prices.last.stale:
+            stale.append(i.key)
+    return Score(base, end, rows, list(dict.fromkeys(unpriced)), list(dict.fromkeys(stale)))

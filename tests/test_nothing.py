@@ -8,7 +8,7 @@ import re
 import shutil
 import subprocess
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 
 import pytest
@@ -16,6 +16,7 @@ import pytest
 from futu_algo import nothing
 from futu_algo.cli import main
 from futu_algo.i18n import LANGS, set_lang
+from futu_algo.nothing import book as book_module
 from futu_algo.nothing import render
 from futu_algo.nothing.book import NothingError, _Prices, parse
 from futu_algo.nothing.odds import group, odds
@@ -67,6 +68,8 @@ def test_it_does_nothing() -> None:
     ("買入 0.5 VOO", 1, 0.5, "VOO", None),
     ("sell 100 S", -1, 100, "S", None),
     ("buy 30 B at $12", 1, 30, "B", 12),
+    ("sell 100 HK.00700 at HK$1,234.5", -1, 100, "00700.HK", 1234.5),
+    ("buy 5 US.NVDA", 1, 5, "NVDA", None),
 ])
 def test_an_idea_in_words(text: str, side: int, qty: float, key: str, price: float | None) -> None:
     got = parse(text.split())
@@ -76,7 +79,8 @@ def test_an_idea_in_words(text: str, side: int, qty: float, key: str, price: flo
 @pytest.mark.parametrize(("text", "code"), [
     ("NVDA 100", "form"), ("sell NVDA", "form"), ("sell 100", "form"), ("sell 100 9988", "form"),
     ("sell -5 NVDA", "form"), ("sell 100 NVDA at noon", "price"), ("buy 1 600519.SH", "symbol"),
-    ("buy 1 NVDA250919C200", "symbol"),
+    ("buy 1 NVDA250919C200", "symbol"), ("buy $5000 NVDA", "money"), ("buy HK$5,000 0700", "money"),
+    ("buy 1e3 NVDA", "form"), ("buy nan NVDA", "form"),
 ])
 def test_what_it_does_not_take(text: str, code: str) -> None:
     with pytest.raises(NothingError) as got:
@@ -103,7 +107,7 @@ def test_asking_writes_it_down(table: PriceTable, tmp_path: Path) -> None:
 def test_the_book_is_a_file_the_review_reads(table: PriceTable, tmp_path: Path) -> None:
     book = tmp_path / "book.csv"
     for words in ("sell 100 NVDA", "buy 200 00700 at 610"):
-        nothing.ask(words.split(), only(table), book=book, today=date(2025, 12, 30), by="agent", note="stop loss")
+        nothing.ask(words.split(), only(table), book=book, today=table.end, by="agent", note="stop loss")
     ledger = read(book.read_bytes())
     assert [(x.key, x.side, x.qty, x.fee) for x in ledger.trades] == [
         (i.key, i.side, i.qty, i.fee) for i in nothing.read_book(book)]
@@ -120,8 +124,70 @@ def test_nothing_is_written_when_it_makes_no_sense(table: PriceTable, tmp_path: 
 
 def test_the_new_year_before_its_first_close(table: PriceTable, tmp_path: Path) -> None:
     a = nothing.ask(["buy", "1", "NVDA"], only(table), book=tmp_path / "b.csv", today=date(2026, 1, 1))
-    assert (a.priced, a.idea.day) == (table.end, date(2026, 1, 1))
+    assert (a.priced, a.idea.day) == (table.end, table.end)
     assert nothing.score([a.idea], only(table), today=date(2026, 1, 1)).total == pytest.approx(-a.idea.fee)
+
+
+GRID = ["2025-12-31", "2026-03-06", "2026-04-02", "2026-04-10"]
+
+
+def around_a_split() -> tuple[PriceTable, PriceTable]:
+    """X on the Thursday it closed at 400, and the week after, split 4:1 on the Monday with a dividend of 1."""
+    before = PriceTable(make_table({"X": [380.0, 390.0, 400.0]}, year=2026, grid=GRID[:3], complete=False))
+    after = PriceTable(make_table({"X": [380.0, 390.0, 400.0, 99.0]}, year=2026, grid=GRID, complete=False,
+                                  splits={"X": [["2026-04-06", 4.0]]}, dividends={"X": [["2026-04-06", 1.0]]}))
+    return before, after
+
+
+def test_a_split_between_the_close_and_the_question(tmp_path: Path) -> None:
+    before, after = around_a_split()
+    old = PriceTable(make_table({"X": [300.0, 310.0, 320.0, 350.0, 380.0]}))
+    monday = date(2026, 4, 6)
+    at_close = nothing.ask(["buy", "10", "X"], only(old, before), book=tmp_path / "a.csv", today=monday).idea
+    assert (at_close.day, at_close.price) == (before.end, 400.0)
+    named = nothing.ask(["buy", "40", "X", "at", "100"], only(old, before), book=tmp_path / "b.csv", today=monday).idea
+    assert (named.day, named.price) == (monday, 100.0)
+    # Ten at 400 are forty at 99 with a dividend; forty bought on the day itself came without it.
+    got = [nothing.score([i], only(old, after), today=after.end).total + i.fee for i in (at_close, named)]
+    assert got == pytest.approx([40 * 99 + 40 * 1.0 * 0.7 - 4000, 40 * 99 - 4000])
+    # Until a table has that day, the price named is the newest there is.
+    assert nothing.score([named], only(old, before), today=monday).total == pytest.approx(-named.fee)
+
+
+@pytest.mark.parametrize(("utc", "words", "day"), [
+    ("2026-12-23T17:00", "buy 1 X at 101", 23), ("2026-12-24T04:00", "buy 1 X at 101", 23),
+    ("2026-12-23T17:00", "buy 1 00005 at 101", 24)])
+def test_the_day_is_the_exchanges(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, utc: str, words: str, day: int) -> None:
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> Clock:
+            return cls.fromisoformat(utc).replace(tzinfo=UTC)
+
+    monkeypatch.setattr(book_module, "datetime", Clock)
+    t = PriceTable(make_table({"X": [90.0, 100.0, 100.0], "00005.HK": [90.0, 100.0, 100.0]}, year=2026,
+                              grid=["2025-12-31", "2026-09-18", "2026-12-22"], complete=False))
+    assert nothing.ask(words.split(), only(t), book=tmp_path / "b.csv").idea.day == date(2026, 12, day)
+
+
+def test_a_stock_that_has_not_traded(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    t, book = PriceTable(make_table({"X": [90.0, 95.0, 100.0, 105.0, 110.0]}, stale={"X": "2025-10-14"})), tmp_path / "b.csv"
+    with pytest.raises(NothingError) as got:
+        nothing.ask(["buy", "1", "X"], only(t), book=book, today=t.end)
+    assert got.value.code == "stale" and "14" in str(got.value) and not book.exists()
+    a = nothing.ask(["buy", "1", "X", "at", "100"], only(t), book=book, today=t.end)
+    assert a.moved is None and a.odds is None
+    s = nothing.score([a.idea], only(t), today=t.end)
+    render.score(s)
+    assert s.stale == ["X"] and "stopped trading" in capsys.readouterr().out
+
+
+def test_the_book_keeps_every_digit_and_every_line(table: PriceTable, tmp_path: Path) -> None:
+    book = tmp_path / "book.csv"
+    for qty in ("1234567", "1234.5678"):
+        nothing.ask(["buy", qty, "NVDA"], only(table), book=book, today=table.end)
+        book.write_bytes(book.read_bytes().rstrip())  # as some editors save it
+    assert nothing.ask(["buy", "0.001", "NVDA"], only(table), book=book, today=table.end).number == 3
+    assert [i.qty for i in nothing.read_book(book)] == [1234567, 1234.5678, 0.001]
 
 
 # --------------------------------------------------------------------------- the odds
@@ -228,6 +294,8 @@ def test_from_the_command_line(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert (said["advice"], said["idea"]["price"], said["price_of"]) == ("do nothing", 110.0, end)
     assert main(["score", "--json", *common]) == 0
     assert json.loads(capsys.readouterr().out)["by"]["bot"]["ideas"] == 1
+    assert main(["score", "--by", "bto", *common]) == 2
+    assert re.search(r"nothing by bto in \S+book\.csv\. The names in it: bot", capsys.readouterr().err.replace("\n", " "))
     assert main(["ask", "hold", "X", *common]) == 2
     assert "say it like" in capsys.readouterr().err
 
@@ -249,6 +317,11 @@ def test_the_page_says_the_same(table: PriceTable, tmp_path: Path) -> None:
     path = tmp_path / "prices-2026.bin"
     path.write_bytes(new)
     root = Path(__file__).resolve().parents[1]
+    halted = tmp_path / "halted.bin"
+    halted.write_bytes(make_table({"X": [90.0, 95.0, 100.0, 105.0, 110.0]}, stale={"X": "2025-10-14"}))
+    out = subprocess.run(["node", "tests/js/ask.mjs", "src/futu_algo/nothing/odds.json", "X", str(halted)],
+                         capture_output=True, text=True, check=True, cwd=root)
+    assert json.loads(out.stdout)["X"]["move"] is None
     for files, tables in (([FIXTURE], [table]), ([FIXTURE, path], [table, PriceTable(new)])):
         out = subprocess.run(["node", "tests/js/ask.mjs", "src/futu_algo/nothing/odds.json", ",".join(keys), *map(str, files)],
                              capture_output=True, text=True, check=True, cwd=root)

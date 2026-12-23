@@ -44,8 +44,9 @@ def funds() -> dict[str, set[str]]:
     return {"US": {r[1] for r in rows if r[5] == "Y"}, "HK": hk}
 
 
-def growth(table: PriceTable, key: str) -> np.ndarray[Any, Any] | None:
-    """What one unit of money became over each grid step, or None when the row has a gap or a false jump."""
+def growth(table: PriceTable, key: str, falls: bool = False) -> np.ndarray[Any, Any] | None:
+    """What one unit of money became over each grid step, or None when the row has a gap or a false jump.
+    ``falls`` keeps the rows that lost two thirds in a week: some are splits Yahoo missed, some are crashes."""
     closes = table.closes(key)
     if key in table.stale or any(c is None for c in closes):
         return None
@@ -54,7 +55,7 @@ def growth(table: PriceTable, key: str) -> np.ndarray[Any, Any] | None:
     for day, amount in table.dividends(key) + table.spins(key):
         paid[next(i for i, d in enumerate(table.grid) if d >= day)] += amount
     step: np.ndarray[Any, Any] = (price[1:] + paid[1:]) / price[:-1]
-    return None if max(step.max(), 1 / step.min()) > JUMP else step
+    return None if step.max() > JUMP or (1 / step.min() > JUMP and not falls) else step
 
 
 def count(tables: list[PriceTable], fund: dict[str, set[str]]) -> dict[str, Any]:
