@@ -106,7 +106,7 @@ sold holds Treasury bills. The rules pay no fees.
 
 46 of 74. Counted by the share of stocks instead of the average gain it is 37 of 74, exactly half.
 It loses when stocks do: the average Hong Kong stock fell 13% in 2023 and 16% in 2026, and the average
-US stock made 3% in 2026, no more than Treasury bills. Costs move the line. On Hang Seng Index members
+US stock made 4% in 2026, about what Treasury bills paid. Costs move the line. On Hang Seng Index members
 over 2016–2025, after stamp duty, fees and slippage, it beat 15 of the 16 strategies on the
 [board](https://billpwchan.github.io/futu_algo/board/).
 
