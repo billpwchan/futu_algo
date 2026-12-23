@@ -102,16 +102,17 @@ Ten common rules, such as taking profit at +10%, stopping out at −8% or follow
 average, on every US and Hong Kong stock above US$5 or HK$1, each year from 2023. A rule that has
 sold holds Treasury bills. The rules pay no fees.
 
-| Doing nothing was ahead, on average | 2023 | 2024 | 2025 | 2026 to 22 Dec |
-|:--|--:|--:|--:|--:|
-| US stocks | 6 of 7 | 10 of 10 | 10 of 10 | 1 of 10 |
-| Hong Kong stocks | 0 of 7 | 9 of 10 | 10 of 10 | 0 of 10 |
+<a href="docs/do-nothing.md#its-record">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/record-dark.png">
+    <img src="docs/images/record.png" alt="37 of 74. US stocks: 6 of 7 rules in 2023, 6 of 10 in 2024, 10 of 10 in 2025, 2 of 10 in 2026. Hong Kong stocks: 0 of 7, 4 of 10, 9 of 10, 0 of 10.">
+  </picture>
+</a>
 
-46 of 74. Counted by the share of stocks instead of the average gain it is 37 of 74, exactly half.
-It loses when stocks do: the average Hong Kong stock fell 13% in 2023 and 16% in 2026, and the average
-US stock made 4% in 2026, about what Treasury bills paid. Costs move the line. On Hang Seng Index members
-over 2016–2025, after stamp duty, fees and slippage, it beat 15 of the 16 strategies on the
-[board](https://billpwchan.github.io/futu_algo/board/).
+Exactly half, up to 22 December 2026. By the average gain instead of the share of stocks it is 46 of 74. It loses when
+stocks do: the average Hong Kong stock fell 13% in 2023 and 16% in 2026, and the average US stock made 4% in 2026,
+about what Treasury bills paid. Costs move the line. On Hang Seng Index members over 2016–2025, after stamp duty,
+fees and slippage, it beat 15 of the 16 strategies on the [board](https://billpwchan.github.io/futu_algo/board/).
 
 [Every rule, year by year](docs/do-nothing.md#its-record), and why the numbers still flatter it.
 
