@@ -80,7 +80,7 @@ def test_an_idea_in_words(text: str, side: int, qty: float, key: str, price: flo
     ("NVDA 100", "form"), ("sell NVDA", "form"), ("sell 100", "form"), ("sell 100 9988", "form"),
     ("sell -5 NVDA", "form"), ("sell 100 NVDA at noon", "price"), ("buy 1 600519.SH", "symbol"),
     ("buy 1 NVDA250919C200", "symbol"), ("buy $5000 NVDA", "money"), ("buy HK$5,000 0700", "money"),
-    ("buy 1e3 NVDA", "form"), ("buy nan NVDA", "form"),
+    ("buy 1,5 VOO", "form"), ("buy 1,50,000 VOO", "form"), ("buy 1 VOO at 480,5", "price"), ("buy 1e3 NVDA", "form"), ("buy nan NVDA", "form"),
 ])
 def test_what_it_does_not_take(text: str, code: str) -> None:
     with pytest.raises(NothingError) as got:
@@ -91,7 +91,7 @@ def test_what_it_does_not_take(text: str, code: str) -> None:
 # --------------------------------------------------------------------------- asking
 
 
-def test_asking_writes_it_down(table: PriceTable, tmp_path: Path) -> None:
+def test_asking_writes_it_down(table: PriceTable, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     book, day = tmp_path / "deep" / "book.csv", date(2025, 12, 31)
     first = nothing.ask(["sell", "100", "NVDA"], only(table), book=book, today=day)
     second = nothing.ask(["buy", "200", "00700", "at", "610"], only(table), book=book, today=day, by="claude", note="cheap,\nnow")
@@ -102,6 +102,9 @@ def test_asking_writes_it_down(table: PriceTable, tmp_path: Path) -> None:
     assert ideas == [first.idea, second.idea]
     assert (ideas[1].by, ideas[1].note, ideas[1].ccy) == ("claude", "cheap, now", "HKD")
     assert ideas[1].fee > 100  # stamp duty
+    assert (first.at_close, second.at_close) == (True, False)
+    render.answer(second)
+    assert "at the close of" not in " ".join(capsys.readouterr().out.split())
 
 
 def test_the_book_is_a_file_the_review_reads(table: PriceTable, tmp_path: Path) -> None:

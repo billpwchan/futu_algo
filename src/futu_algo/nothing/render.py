@@ -96,8 +96,7 @@ def answer(a: Answer, names: Mapping[str, str] | None = None, console: Console |
             say(said)
     say(t("nothing.fee", fee=_amount(i.fee, i.ccy)))
     out.print()
-    at_close = i.day == a.priced
-    out.print(wrap(Text(t("nothing.written_close" if at_close else "nothing.written", n=a.number, book=_home(a.book),
+    out.print(wrap(Text(t("nothing.written_close" if a.at_close else "nothing.written", n=a.number, book=_home(a.book),
                           day=_day(a.priced)), style=GREY), width))
 
 

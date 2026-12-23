@@ -116,6 +116,7 @@ def test_a_table_without_its_last_session_is_not_written(tables: ModuleType, mon
     monkeypatch.setattr(tables, "universe", lambda: keys)
     monkeypatch.setattr(tables, "closes", lambda *_: series)
     monkeypatch.setattr(tables, "sessions", lambda _: [date(2026, 12, 18), *days])
+    monkeypatch.setattr(tables, "spark", lambda *_: {})
     monkeypatch.setattr(tables, "over", lambda *_: True)
     monkeypatch.setattr("sys.argv", ["price_tables.py", str(tmp_path), "2026"])
     with pytest.raises(SystemExit, match="US 2026-12-22: 0 of 3"):
@@ -124,14 +125,36 @@ def test_a_table_without_its_last_session_is_not_written(tables: ModuleType, mon
 
 
 def test_hong_kong_closes_of_another_day_are_left_alone(tables: ModuleType) -> None:
-    hk = [date(2025, 12, 31), date(2026, 12, 21), date(2026, 12, 22)]
+    y25, d21, d22 = date(2025, 12, 31), date(2026, 12, 21), date(2026, 12, 22)
     old = {"2025": {"00700.HK": 600.0}, "2026": {"00700.HK": 350.0}}
-    assert tables.official(old, hk, date(2025, 12, 31)) == {"00700.HK": 600.0}
-    assert tables.official(old, hk, hk[2]) == {}  # no day written down, and the year is not over
-    assert tables.official({**old, "days": {"2026": "2026-12-21"}}, hk, hk[2]) == {}
-    assert tables.official({**old, "days": {"2026": "2026-12-22"}}, hk, hk[2]) == {"00700.HK": 350.0}
-    # New York may trade on when Hong Kong has a holiday.
-    assert tables.official({**old, "days": {"2026": "2026-12-22"}}, hk, date(2026, 12, 25)) == {"00700.HK": 350.0}
+    assert tables.official(old, None, y25) == {"00700.HK": 600.0}
+    assert tables.official(old, d22, d22) == {}  # no day written down, and the year is not over
+    assert tables.official({**old, "days": {"2026": "2026-12-21"}}, d22, d22) == {}
+    assert tables.official({**old, "days": {"2026": "2026-12-22"}}, d22, d22) == {"00700.HK": 350.0}
+    # New York may trade on when Hong Kong has a holiday, and Yahoo may lack the day for any one stock.
+    series = {"02800.HK": ([y25, d21], [1.0, 1.0]), "NVDA": ([d22, date(2026, 12, 24)], [1.0, 1.0]),
+              **{f"0000{n}.HK": ([y25, d21, d22], [1.0, 1.0, 1.0]) for n in range(1, 5)}}
+    assert tables.last_session(series, date(2026, 12, 24)) == d22 and tables.last_session(series, y25) == y25
+    assert tables.official({**old, "days": {"2026": "2026-12-22"}}, d22, date(2026, 12, 24)) == {"00700.HK": 350.0}
+    assert tables.last_session({}, d22) is None
+
+
+def test_a_stock_that_trades_without_moving_is_not_halted(tables: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    """00115 has not traded since November; 01039 has, always at 0.35."""
+    end = date(2026, 12, 21)
+    days = [date(2026, 11, 17), date(2026, 12, 10), date(2026, 12, 18), end]
+    stamps = [int(datetime(d.year, d.month, d.day, 9, 30, tzinfo=tables.TZ["HK"]).timestamp()) for d in days]
+
+    def get(url: str, **_: Any) -> bytes:
+        volume, close = ([9, 0, 0, 0], [7.51] * 4) if "0115.HK" in url else ([5, 5, None, 1000], [0.34, 0.35, None, 0.35])
+        return json.dumps({"chart": {"result": [{"timestamp": stamps, "indicators": {"quote": [{"close": close, "volume": volume}]}}]}}).encode()
+
+    monkeypatch.setattr(tables, "get", get)
+    monkeypatch.setattr(tables, "over", lambda *_: True)
+    series = {"00115.HK": ([days[0]], [7.51]), "01039.HK": (days[:2], [0.34, 0.35]), "00700.HK": ([end], [349.4])}
+    assert tables.quiet(series, [end], "1y") == 1
+    assert series["00115.HK"] == ([days[0]], [7.51]) and series["00700.HK"] == ([end], [349.4])
+    assert series["01039.HK"] == ([days[0], days[1], end], [0.34, 0.35, 0.35])
 
 
 def test_a_halted_stock_is_not_traded_today(tables: ModuleType) -> None:

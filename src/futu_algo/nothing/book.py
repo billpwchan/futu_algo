@@ -69,6 +69,8 @@ class Answer:
     priced: date
     moved: float | None
     odds: Odds | None
+    # Whether the price is the last close, or one that was named.
+    at_close: bool
     advice: str = "do nothing"
 
     def to_dict(self) -> dict[str, Any]:
@@ -76,7 +78,7 @@ class Answer:
         return {
             "advice": self.advice, "number": self.number, "book": str(self.book),
             "idea": {**vars(i), "day": i.day.isoformat(), "side": "buy" if i.side > 0 else "sell", "value": i.value},
-            "price_of": self.priced.isoformat(), "moved": self.moved,
+            "at_close": self.at_close, "price_of": self.priced.isoformat(), "moved": self.moved,
             "next_13_weeks": o and vars(o),
         }
 
@@ -176,11 +178,13 @@ def default_book() -> Path:
 
 
 def _number(text: str) -> float | None:
-    s = text.replace(",", "").removesuffix("股")
-    x = float(s) if re.fullmatch(r"\d+\.?\d*|\.\d+", s, re.ASCII) else 0.0
+    s = text.removesuffix("股")
+    x = float(s.replace(",", "")) if _FIGURE.fullmatch(s) else 0.0
     return x if math.isfinite(x) and x > 0 else None
 
 
+# 1,500 is a thousand and a half; 1,5 could be either, so it is neither.
+_FIGURE = re.compile(r"(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+", re.ASCII)
 _MONEY = re.compile(r"(?:US|HK)?\$(?=[\d.])", re.I)
 
 
@@ -235,6 +239,7 @@ def ask(words: Iterable[str], load: Load, *, by: str = ME, note: str = "", book:
         raise NothingError("far", symbol=sec.code, price=f"{price:g}", close=f"{close:g}", day=table.end)
     if price is None and sec.key in table.stale:
         raise NothingError("stale", symbol=sec.code, day=table.stale[sec.key])
+    at_close = price is None
     # A split or a dividend between that close and today is still to come for whoever takes its price.
     day, price = (table.end, close) if price is None else (today, price)
     ccy = counter_currency(sec.code) if sec.market == "HK" else "USD"
@@ -242,7 +247,8 @@ def ask(words: Iterable[str], load: Load, *, by: str = ME, note: str = "", book:
     idea = Idea(day, side, sec.key, qty, price, fee, ccy, by.strip() or ME, " ".join(note.split()))
     moved = prices.moved(sec.key)
     number = _write(book, idea)
-    return Answer(idea, number, book, table.end, moved, None if moved is None else odds(sec.market or "", sec.code, moved))
+    return Answer(idea, number, book, table.end, moved, None if moved is None else odds(sec.market or "", sec.code, moved),
+                  at_close)
 
 
 def _write(path: Path, idea: Idea) -> int:
