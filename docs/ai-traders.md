@@ -9,26 +9,31 @@ three opponents that know nothing:
 - **The index** puts in the same money at the same moments, and takes out the same share when the trader sells.
 - **A dart** does what the index does, with random stocks that swing about as much as the trader's.
 
-The last column is how many darts in 100 did at least as well. Around 50 is chance. Five or fewer is worth a second look.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/darts-dark.png">
+  <img src="images/darts.png" alt="Darts in 100 that did at least as well. As logged: MiniMax-M2 1, DeepSeek V3.1 2, Claude 3.7 Sonnet 14, GPT-5 15, Gemini 2.5 Flash 24, Qwen3 Max 35. Copied from the day the log was public: 6, 47, 26, 27, 8, 19.">
+</picture>
 
-| Trader | Trades | Against nothing | Against the index | A dart does as well |
+The first column is how many darts in 100 did at least as well. Around 50 is chance. Five or fewer is worth a second look.
+
+| Trader | A dart does as well | Against nothing | Against the index | Trades |
 |:--|--:|--:|--:|--:|
 | **As logged**, 1 October to 7 November 2025 | | | | |
-| MiniMax-M2 | 96 | +US$956 | +US$919 | 1 in 100 |
-| DeepSeek V3.1 | 88 | +US$840 | +US$767 | 2 in 100 |
-| Claude 3.7 Sonnet | 166 | +US$311 | +US$248 | 14 in 100 |
-| GPT-5 | 45 | +US$156 | +US$289 | 15 in 100 |
-| Gemini 2.5 Flash | 104 | −US$6 | +US$152 | 24 in 100 |
-| Qwen3 Max | 34 | +US$38 | −US$8 | 35 in 100 |
+| MiniMax-M2 | 1 in 100 | +US$956 | +US$919 | 96 |
+| DeepSeek V3.1 | 2 in 100 | +US$840 | +US$767 | 88 |
+| Claude 3.7 Sonnet | 14 in 100 | +US$311 | +US$248 | 166 |
+| GPT-5 | 15 in 100 | +US$156 | +US$289 | 45 |
+| Gemini 2.5 Flash | 24 in 100 | −US$6 | +US$152 | 104 |
+| Qwen3 Max | 35 in 100 | +US$38 | −US$8 | 34 |
 | **Copied from the day the log was public**, to 7 November | | | | |
-| MiniMax-M2, from 28 October | 33 | +US$9 | +US$369 | 6 in 100 |
-| DeepSeek V3.1, from 23 October | 41 | −US$235 | −US$218 | 47 in 100 |
-| Claude 3.7 Sonnet | 59 | −US$55 | −US$39 | 26 in 100 |
-| GPT-5 | 16 | −US$13 | +US$44 | 27 in 100 |
-| Gemini 2.5 Flash | 23 | +US$15 | +US$341 | 8 in 100 |
-| Qwen3 Max | 21 | +US$127 | +US$152 | 19 in 100 |
+| MiniMax-M2, from 28 October | 6 in 100 | +US$9 | +US$369 | 33 |
+| DeepSeek V3.1, from 23 October | 47 in 100 | −US$235 | −US$218 | 41 |
+| Claude 3.7 Sonnet | 26 in 100 | −US$55 | −US$39 | 59 |
+| GPT-5 | 27 in 100 | −US$13 | +US$44 | 16 |
+| Gemini 2.5 Flash | 8 in 100 | +US$15 | +US$341 | 23 |
+| Qwen3 Max | 19 in 100 | +US$127 | +US$152 | 21 |
 | **Six months of US$100**, 30 June to 26 December 2025 | | | | |
-| ChatGPT, small US companies | 71 | −US$17 | −US$27 | 89 in 100 |
+| ChatGPT, small US companies | 89 in 100 | −US$17 | −US$27 | 71 |
 
 ## Six models on the Nasdaq-100
 
