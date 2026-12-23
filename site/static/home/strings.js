@@ -212,6 +212,11 @@ add({
   ],
   'e.empty': ['There are no trades in this file. Check the dates chosen when exporting it.', '这个文件里没有买卖。看看导出时选的日期。', '這個檔案裡沒有買賣。看看匯出時選的日期。'],
   'e.type': ['This file cannot be read. Export it as .xlsx or .csv.', '读不了这个文件。请导出成 .xlsx 或 .csv。', '讀不了這個檔案。請匯出成 .xlsx 或 .csv。'],
+  'e.market': [
+    'These are stocks of other markets, such as mainland China. There are prices for US and Hong Kong stocks only.',
+    '这个文件里都是 A 股或其他市场的股票，这里只有美股和港股的价格。',
+    '這個檔案裡都是 A 股或其他市場的股票，這裡只有美股和港股的價格。',
+  ],
   'e.years': ['The trades are from {y}; prices go back to {first}.', '这些买卖是 {y} 年的，价格表从 {first} 年开始。', '這些買賣是 {y} 年的，價格表從 {first} 年開始。'],
   'e.only_carried': [
     'Every trade in {y} came from options already held when the year began. Doing nothing would have given the same.',

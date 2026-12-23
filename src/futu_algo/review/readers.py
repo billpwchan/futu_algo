@@ -819,7 +819,7 @@ class _Ibkr:
 # Names seen in Futu, moomoo and US brokers' exports, in order of preference; compared without
 # spaces and punctuation and in simplified characters.
 _COLUMNS: dict[str, tuple[str, ...]] = {
-    "side": ("方向", "买卖方向", "交易方向", "买卖", "买卖类别", "交易类型", "side", "direction", "buysell", "bs", "action",
+    "side": ("方向", "买卖方向", "交易方向", "买卖", "买卖类别", "买卖标志", "交易类型", "side", "direction", "buysell", "bs", "action",
              "transcode", "transactiontype", "tradetype"),
     "code": ("代码", "股票代码", "证券代码", "代码名称", "股票代号", "symbol", "code", "ticker", "stockcode", "instrument",
              "stocksymbol", "tickersymbol"),
@@ -943,7 +943,9 @@ def _fills(rows: list[Row]) -> Ledger:
         if sec is None or side is None:
             skipped.append(Skipped("fills", i, "code" if sec is None else "side"))
             continue
-        ccy = ccy or (counter_currency(sec.code) if sec.market == "HK" else "USD")
+        if not ccy:
+            mainland = sec.market is None and re.fullmatch(r"\d{6}", sec.code)
+            ccy = counter_currency(sec.code) if sec.market == "HK" else "CNY" if mainland else "USD"
         idle = _unfilled(cell(head, "status"))
         filled = _summary(cell(head, "summary"))
         asked = abs(_number(cell(head, "qty")) or 0.0)

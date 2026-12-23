@@ -393,3 +393,8 @@ test('files joined end to end repeat the header, which is no row', async () => {
   assert.equal(l.trades.length, 2);
   assert.deepEqual(why(l), []);
 });
+
+test('a six-digit code is a mainland stock, never a Hong Kong one', async () => {
+  const l = await read('成交日期,证券代码,证券名称,买卖标志,成交数量,成交价格\n2025-05-06,000001,平安银行,卖出,1000,11.2\n2025-05-07,600519.SH,贵州茅台,买入,100,1400\n2025-05-08,00700,腾讯控股,买入,100,500\n');
+  assert.deepEqual(l.trades.map((t) => [t.key, t.market, t.ccy, t.side]), [['000001.CNY', null, 'CNY', -1], ['600519.CNY', null, 'CNY', 1], ['00700.HK', 'HK', 'HKD', 1]]);
+});

@@ -109,6 +109,10 @@ def test_says_what_is_wrong_with_a_file(page, tmp_path: Path) -> None:
     old.write_text("date,side,symbol,quantity,price\n2019-03-04,buy,AAPL,10,170\n")
     page.set_input_files("input[type=file]", old)
     page.wait_for_function("document.querySelector('.sheet-error')?.textContent.includes('2019')")
+    mainland = tmp_path / "mainland.csv"
+    mainland.write_text("成交日期,证券代码,证券名称,买卖标志,成交数量,成交价格\n2025-05-06,000001,平安银行,卖出,1000,11.2\n")
+    page.set_input_files("input[type=file]", mainland)
+    page.wait_for_function("document.querySelector('.sheet-error')?.textContent.includes('mainland China')")
     # The example stays on screen under the message.
     assert page.locator(".hero .figure").inner_text() == TOTAL
 
