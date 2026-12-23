@@ -58,6 +58,8 @@ SCALE = 2000
 NONE = -32768
 STALE_DAYS = 10
 WORKERS = 6
+# Funds and stocks that pay every month, year after year: how a table shows that dividends went missing.
+MONTHLY = ("BIL", "BND", "HYG", "O", "TLT")
 TZ = {"HK": ZoneInfo("Asia/Hong_Kong"), "US": ZoneInfo("America/New_York")}
 
 
@@ -180,11 +182,15 @@ def hk_year_ends(symbols: list[str], a: int, b: int, path: Path) -> None:
 
 
 def events(symbols: list[str], span: str) -> dict[str, tuple[list[tuple[date, float]], list[tuple[date, float]]]]:
-    """Splits as new shares per old share, and dividends as paid per share then held."""
+    """Splits as new shares per old share, and dividends as paid per share then held.
+
+    Weekly candles, though the candles are not used: with monthly or quarterly ones Yahoo leaves out
+    most dividends of whatever pays more often than that.
+    """
 
     def one(symbol: str) -> tuple[str, list[tuple[date, float]], list[tuple[date, float]]]:
         try:
-            raw = json.loads(get(f"{YAHOO}/chart/{yahoo(symbol)}?range={span}&interval=3mo&events=div,split"))
+            raw = json.loads(get(f"{YAHOO}/chart/{yahoo(symbol)}?range={span}&interval=1wk&events=div,split"))
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return symbol, [], []
@@ -354,6 +360,13 @@ def table(year: int, series: dict[str, Any], ev: dict[str, Any], rates: dict[str
     return gzip.compress(body, 9, mtime=0)
 
 
+def short_of_dividends(ev: dict[str, Any], year: int, latest: date) -> list[str]:
+    """The monthly payers with fewer dividends in ``year`` than its months allow for, two forgiven."""
+    months = 12 if latest.year > year else latest.month
+    paid = {s: sum(d.year == year for d, _ in ev[s][1]) for s in MONTHLY if s in ev}
+    return [f"{s} {n}" for s, n in paid.items() if n < months - 2]
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("out", type=Path)
@@ -389,6 +402,9 @@ def main() -> int:
     en, zh = ({str(r[0]): unicodedata.normalize("NFKC", " ".join(str(r[1]).split())) for r in hk_list(u)} for u in (HK_LIST, HK_LIST_ZH))
     names = {s[:5]: [en.get(s[:5], ""), x[2], zh.get(s[:5], x[2])] for s, x in sorted(now.items())}
     (a.out / "names-hk.json").write_text(json.dumps(names, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    for y in a.years:
+        if short := short_of_dividends(ev, y, latest):
+            raise SystemExit(f"{y}: monthly dividends are missing ({', '.join(short)}); keeping the old tables")
     for y in a.years:
         path = a.out / f"prices-{y}.bin"
         old = path.read_bytes() if path.exists() and not a.only else None
