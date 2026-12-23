@@ -65,14 +65,14 @@ two to the same numbers. It does not matter whether you made the trade.
 ### Three opponents
 
 - **Against nothing** is that score. Cash earns nothing in it, so in a rising market most purchases come out ahead: of random purchases of
-  US stocks in 2023, 78% did by the end of the year, and 36% beat the index.
+  US stocks in 2023, 77% did by the end of the year, and 36% beat the index.
 - **Against the index** is the score less what the same money made in the S&P 500 (VOO) or the Hang Seng (2800) from the same day.
   When you sell a third of what you bought, a third of the index is sold with it.
 - **A dart** does the same with a random stock for each of yours, one that swung about as much in the half year before, and trades for
   pennies if yours does. Two thousand are thrown. The column says how many in 100 did at least as well as you.
 
 A dart that does as well 40 times in 100 means that luck explains the result easily. Five or fewer is rare for somebody who
-picks at random: of 395 traders who did in 2025, 8% got there, and of 74 in Hong Kong 4%. The column needs ten different
+picks at random: of 386 traders who did in 2025, 6% got there, and of 67 in Hong Kong 4%. The column needs ten different
 stocks and a median age of four weeks, and says *too early* before that. A stock asked about ten times has one dart, so asking often
 proves nothing.
 
@@ -81,9 +81,9 @@ Skill takes long to show. For a trader who takes the better of two stocks a give
 
 | Takes the better of two | 10 ideas | 30 | 100 | 300 |
 |:--|--:|--:|--:|--:|
-| 50% of the time, by chance | 7% | 8% | 8% | 5% |
-| 60% | 9% | 9% | 19% | 35% |
-| 70% | 15% | 22% | 46% | 88% |
+| 50% of the time, by chance | 4% | 5% | 4% | 5% |
+| 60% | 9% | 13% | 16% | 28% |
+| 70% | 14% | 15% | 40% | 82% |
 
 `python scripts/nothing_luck.py TABLES_DIR` prints these numbers.
 

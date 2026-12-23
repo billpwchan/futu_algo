@@ -27,13 +27,13 @@ def trade(portfolio, market=None, news=None):
 <a href="docs/ai-traders.zh-CN.md">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/darts-dark.zh-CN.png">
-    <img src="docs/images/darts.zh-CN.png" alt="100 支飞镖里成绩不输给模型的有几支。整场比赛：MiniMax-M2 1，DeepSeek V3.1 1，Claude 3.7 Sonnet 11，GPT-5 21，Gemini 2.5 Flash 32，Qwen3 Max 44。只算交易公开之后：37，31，12，24，2，19。">
+    <img src="docs/images/darts.zh-CN.png" alt="100 支飞镖里成绩不输给模型的有几支。按日志算：MiniMax-M2 1，DeepSeek V3.1 2，Claude 3.7 Sonnet 14，GPT-5 15，Gemini 2.5 Flash 24，Qwen3 Max 35。从日志公开那天起跟单：6，47，26，27，8，19。">
   </picture>
 </a>
 
-看整场，有两个像高手：100 支飞镖里只有 1 支不输给它们。但前三个星期的交易是事后才公开的。从日志公开那天算起，随手扔的飞镖大约每三支就有一支不输给这两个。
+按日志算，有两个像高手：100 支飞镖里只有一两支不输给它们。但第一次提交里已经有三个星期的交易，外人分不清那是不是事后回放出来的。从日志公开那天起照着跟单，六个模型没有一个能到 5 支以下。两个星期太短，谁好谁坏都还说不准。
 
-还有一个[实验](https://github.com/LuckyOne7777/LLM-Trading-Lab)让 ChatGPT 拿 100 美元买卖了半年小公司的股票，每一笔都公开。把那份记录交给 `score`：
+还有一个[实验](https://github.com/LuckyOne7777/LLM-Trading-Lab)让 ChatGPT 拿 100 美元买卖了半年小公司的股票，每一笔都公开。去掉三行重复，把日志交给 `score`：
 
 ```text
 $ uvx futu-algo score chatgpt.csv
@@ -44,8 +44,8 @@ $ uvx futu-algo score chatgpt.csv
 动，33 笔赢了指数。
 
             笔数    比不动    比指数       扔飞镖也行
-  chatgpt     71    −US$17    −US$27   100 次里 91 次
-    买        35   −US$183   −US$280   100 次里 70 次
+  chatgpt     71    −US$17    −US$27   100 次里 89 次
+    买        35   −US$183   −US$280   100 次里 71 次
     卖        36   +US$166   +US$253   100 次里 36 次
 
   平均一笔比指数，过了    1 周    4 周    13 周    26 周

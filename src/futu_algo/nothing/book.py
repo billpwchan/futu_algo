@@ -40,8 +40,6 @@ COLUMNS = ("date", "side", "symbol", "quantity", "price", "fee", "currency", "by
 ME = "me"
 # Every idea is also read these many weeks after it was had, however long ago that is.
 LATER = (1, 4, 13, 26)
-# A price that moves more than this in a week is more often a split that went unreported.
-JUMP = 5.0
 _FILLER = {"share", "shares", "of", "股"}
 _SHORT = {"short", "做空", "卖空", "賣空", "沽空"}
 # When the closing price is set. The few half days close earlier.
@@ -266,7 +264,7 @@ class _Prices:
         for table in self.tables:
             closes = table.closes(sec.key) if sec.key in table and table.end > day else ()
             held = [c / table.split_factor(sec.key, d) for d, c in zip(table.grid, closes, strict=False) if c and d >= day]
-            if any(max(a, b) > JUMP * min(a, b) for a, b in pairwise(held)):
+            if any(max(a, b) > luck.JUMP * min(a, b) for a, b in pairwise(held)):
                 return True
         return False
 

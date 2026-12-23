@@ -29,16 +29,16 @@ order. The same days and the same money on random stocks make a dart.
 <a href="docs/ai-traders.md">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/darts-dark.png">
-    <img src="docs/images/darts.png" alt="Darts in 100 that did at least as well. The whole contest: MiniMax-M2 1, DeepSeek V3.1 1, Claude 3.7 Sonnet 11, GPT-5 21, Gemini 2.5 Flash 32, Qwen3 Max 44. After the trades were published: 37, 31, 12, 24, 2, 19.">
+    <img src="docs/images/darts.png" alt="Darts in 100 that did at least as well. As logged: MiniMax-M2 1, DeepSeek V3.1 2, Claude 3.7 Sonnet 14, GPT-5 15, Gemini 2.5 Flash 24, Qwen3 Max 35. Copied from the day the log was public: 6, 47, 26, 27, 8, 19.">
   </picture>
 </a>
 
-Over the whole contest two of them look like very good traders: one dart in a hundred did as well. But three weeks of
-those orders were published afterwards. Count from the day the logs appeared, and a dart does as well as either of
-the two about one time in three.
+As logged, two of them look like very good traders: one or two darts in a hundred did as well. But three weeks of orders
+were already in the first commit, and from outside nobody can tell those from a replay. Copy each log from the day it was public, and
+no model gets down to 5 in 100. Those two weeks are too short to call anyone good or bad.
 
 In another [experiment](https://github.com/LuckyOne7777/LLM-Trading-Lab), ChatGPT ran US$100 of small companies for six
-months, and every trade is public. This is what `score` makes of it:
+months, and every trade is public. This is what `score` makes of the log, with three repeated lines taken out:
 
 ```text
 $ uvx futu-algo score chatgpt.csv
@@ -49,8 +49,8 @@ The same money in the index is ahead of them by US$27.
 doing nothing and 33 of the index.
 
             trades   against nothing   against the index   a dart does as well
-  chatgpt       71            −US$17              −US$27             91 in 100
-    buys        35           −US$183             −US$280             70 in 100
+  chatgpt       71            −US$17              −US$27             89 in 100
+    buys        35           −US$183             −US$280             71 in 100
     sells       36           +US$166             +US$253             36 in 100
 
   the average trade against the index, after      1w      4w      13w      26w

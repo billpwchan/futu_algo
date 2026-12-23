@@ -31,8 +31,8 @@ BEFORE = 26
 ALIKE = 150
 # Under this many different stocks, or weeks, no count of darts says anything.
 FEWEST, YOUNGEST = 10, 4
-# No stock triples or loses two thirds in a week often; the splits Yahoo missed do.
-JUMP = 3.0
+# A price that moves more than fivefold in a week is more often a split that went unreported.
+JUMP = 5.0
 
 
 def index_growth(tables: Sequence[PriceTable], market: str, day: date, until: date | None = None) -> float | None:
