@@ -79,35 +79,35 @@ start in 2024.
 
 ### US stocks
 
-| Rule | 2023 | 2024 | 2025 | 2026 to 23 Dec |
+| Rule | 2023 | 2024 | 2025 | 2026 to 22 Dec |
 |:--|--:|--:|--:|--:|
-| Take profit at +10% | 51%, +4.2 | 51%, +6.0 | 51%, +8.0 | 37%, −5.5 |
-| Take profit at +20% | 53%, +4.7 | 47%, +5.2 | 53%, +10.2 | 34%, −9.3 |
-| Take profit at +50% | 57%, +6.3 | 43%, +4.9 | 54%, +12.5 | 30%, −17.8 |
-| Stop loss at −8% | 63%, +7.9 | 51%, +6.9 | 59%, +13.7 | 43%, −2.0 |
-| Stop loss at −20% | 67%, +8.4 | 48%, +5.2 | 62%, +18.6 | 45%, −0.7 |
-| Trailing stop, 15% off the high | 64%, +9.5 | 50%, +6.4 | 60%, +14.9 | 43%, −2.7 |
-| Sell in May, back in November | 31%, −11.6 | 65%, +8.2 | 68%, +16.4 | 45%, −0.7 |
-| Hold above the 10-week average |  | 66%, +8.0 | 61%, +5.6 | 52%, +1.2 |
-| Hold above the 40-week average |  | 65%, +3.6 | 69%, +6.5 | 51%, −0.4 |
-| Hold what rose in the last 13 weeks |  | 63%, +4.2 | 62%, +5.0 | 48%, −0.6 |
+| Take profit at +10% | 51%, +4.2 | 51%, +6.0 | 51%, +8.0 | 37%, −5.3 |
+| Take profit at +20% | 53%, +4.7 | 47%, +5.2 | 53%, +10.2 | 34%, −8.9 |
+| Take profit at +50% | 57%, +6.3 | 43%, +4.9 | 54%, +12.5 | 31%, −16.6 |
+| Stop loss at −8% | 63%, +7.9 | 51%, +6.9 | 59%, +13.7 | 43%, −1.7 |
+| Stop loss at −20% | 67%, +8.4 | 48%, +5.2 | 62%, +18.6 | 45%, −0.3 |
+| Trailing stop, 15% off the high | 64%, +9.5 | 50%, +6.4 | 60%, +14.9 | 42%, −2.4 |
+| Sell in May, back in November | 31%, −11.6 | 65%, +8.2 | 68%, +16.4 | 45%, −0.8 |
+| Hold above the 10-week average |  | 66%, +8.0 | 61%, +5.6 | 52%, +1.1 |
+| Hold above the 40-week average |  | 65%, +3.6 | 69%, +6.5 | 51%, −0.1 |
+| Hold what rose in the last 13 weeks |  | 63%, +4.2 | 62%, +5.0 | 48%, −0.3 |
 | **Ahead on more than half of the stocks** | 6 of 7 | 6 of 10 | 10 of 10 | 2 of 10 |
 | **Ahead on average** | 6 of 7 | 10 of 10 | 10 of 10 | 1 of 10 |
 
 ### Hong Kong stocks
 
-| Rule | 2023 | 2024 | 2025 | 2026 to 23 Dec |
+| Rule | 2023 | 2024 | 2025 | 2026 to 22 Dec |
 |:--|--:|--:|--:|--:|
-| Take profit at +10% | 20%, −25.6 | 47%, +5.8 | 60%, +31.7 | 21%, −26.7 |
-| Take profit at +20% | 24%, −24.3 | 46%, +3.6 | 55%, +28.5 | 21%, −29.0 |
-| Take profit at +50% | 29%, −24.1 | 39%, −4.3 | 46%, +25.7 | 24%, −32.4 |
-| Stop loss at −8% | 26%, −14.9 | 47%, +4.8 | 65%, +24.8 | 23%, −18.0 |
-| Stop loss at −20% | 27%, −11.6 | 49%, +6.1 | 54%, +10.3 | 24%, −14.6 |
-| Trailing stop, 15% off the high | 23%, −18.3 | 49%, +4.7 | 57%, +23.8 | 23%, −21.4 |
-| Sell in May, back in November | 17%, −16.1 | 55%, +5.5 | 76%, +34.8 | 19%, −15.9 |
-| Hold above the 10-week average |  | 54%, +0.6 | 62%, +10.1 | 34%, −12.1 |
-| Hold above the 40-week average |  | 60%, +1.5 | 73%, +10.9 | 33%, −15.7 |
-| Hold what rose in the last 13 weeks |  | 60%, +2.9 | 62%, +8.2 | 35%, −11.7 |
+| Take profit at +10% | 20%, −25.6 | 47%, +5.8 | 60%, +31.7 | 20%, −27.0 |
+| Take profit at +20% | 24%, −24.3 | 46%, +3.6 | 55%, +28.5 | 21%, −29.2 |
+| Take profit at +50% | 29%, −24.1 | 39%, −4.3 | 46%, +25.7 | 22%, −32.0 |
+| Stop loss at −8% | 26%, −14.9 | 47%, +4.8 | 65%, +24.8 | 22%, −18.3 |
+| Stop loss at −20% | 27%, −11.6 | 49%, +6.1 | 54%, +10.3 | 23%, −15.0 |
+| Trailing stop, 15% off the high | 23%, −18.3 | 49%, +4.7 | 57%, +23.8 | 22%, −21.8 |
+| Sell in May, back in November | 17%, −16.1 | 55%, +5.5 | 76%, +34.8 | 19%, −15.8 |
+| Hold above the 10-week average |  | 54%, +0.6 | 62%, +10.1 | 33%, −12.3 |
+| Hold above the 40-week average |  | 60%, +1.5 | 73%, +10.9 | 31%, −16.1 |
+| Hold what rose in the last 13 weeks |  | 60%, +2.9 | 62%, +8.2 | 34%, −12.0 |
 | **Ahead on more than half of the stocks** | 0 of 7 | 4 of 10 | 9 of 10 | 0 of 10 |
 | **Ahead on average** | 0 of 7 | 9 of 10 | 10 of 10 | 0 of 10 |
 

@@ -29,14 +29,14 @@ uvx futu-algo ask sell 100 NVDA
 ```text
 Do Nothing says: do nothing.
 
-  You          sell 100 NVDA at 136.05, US$13,605
+  You          sell 100 NVDA at 141.44, US$14,144
   Do Nothing   keep the 100 NVDA
 
-NVDA is down 39% in 13 weeks. Of the US stocks that fell more than 30% in 13
+NVDA is down 37% in 13 weeks. Of the US stocks that fell more than 30% in 13
 weeks, 43% beat cash over the next 13 and 38% beat the S&P 500 (2,308 cases
 since 2023).
 The first of the two ran from 8% in the worst quarter to 64% in the best.
-The trade costs US$2.57 in fees.
+The trade costs US$2.58 in fees.
 
 Written down as idea 1 in ~/.do-nothing.csv. To see who was right, later:
 futu-algo score
@@ -50,23 +50,23 @@ losing:
 ```text
 $ uvx futu-algo score
 
-The ideas are ahead of Do Nothing by US$9,604.
-10 written down since 25 Sep 2026. At the prices of 23 Dec 2026, 7 would
+The ideas are ahead of Do Nothing by US$9,088.
+10 written down since 25 Sep 2026. At the prices of 22 Dec 2026, 7 would
 have been worth doing.
 
           ideas   worth doing   against doing nothing
-  you         5             4               +US$9,608
-  agent       5             3                   −US$5
+  you         5             4               +US$9,378
+  agent       5             3                 −US$289
 
   Best left alone
-  2026-10-02        agent   buy 20 MSFT at 517.50             −US$1,217
-  2026-09-25        agent   buy 100 TENCENT 00700 at 436.59     −US$980
-  2026-10-09        you     sell 40 AAPL at 336.64              −US$196
+  2026-09-25        agent   buy 100 TENCENT 00700 at 436.59   −US$1,185
+  2026-10-02        agent   buy 20 MSFT at 517.50             −US$1,163
+  2026-10-09        you     sell 40 AAPL at 336.64              −US$225
 
   Worth doing
-  2026-09-25    you     sell 50 NVDA at 225.09   +US$4,441
-  2026-11-20    you     buy 60 PLTR at 143.52    +US$3,816
-  2026-10-30    agent   buy 10 META at 614.92    +US$1,104
+  2026-09-25    you     sell 50 NVDA at 225.09   +US$4,171
+  2026-11-20    you     buy 60 PLTR at 143.52    +US$3,809
+  2026-10-30    agent   buy 10 META at 614.92    +US$1,077
 ```
 
 The book is a CSV file on your machine. Nothing is sent anywhere: prices come as one file for the
@@ -99,7 +99,7 @@ Ten common rules, such as taking profit at +10%, stopping out at −8% or follow
 average, on every US and Hong Kong stock above US$5 or HK$1, each year from 2023. A rule that has
 sold holds Treasury bills. The rules pay no fees.
 
-| Doing nothing was ahead, on average | 2023 | 2024 | 2025 | 2026 to 23 Dec |
+| Doing nothing was ahead, on average | 2023 | 2024 | 2025 | 2026 to 22 Dec |
 |:--|--:|--:|--:|--:|
 | US stocks | 6 of 7 | 10 of 10 | 10 of 10 | 1 of 10 |
 | Hong Kong stocks | 0 of 7 | 9 of 10 | 10 of 10 | 0 of 10 |
