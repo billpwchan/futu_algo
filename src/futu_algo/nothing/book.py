@@ -15,11 +15,12 @@ import hashlib
 import math
 import os
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +31,7 @@ from futu_algo.nothing.odds import WEEKS, Odds, odds
 from futu_algo.review.engine import FAR, WITHHOLDING
 from futu_algo.review.fees import counter_currency, hk_fees, us_fee
 from futu_algo.review.ledger import ReviewError, Security, Side
-from futu_algo.review.readers import security, side_of
+from futu_algo.review.readers import read, security, side_of
 from futu_algo.review.table import PriceTable
 
 Load = Callable[[int], PriceTable]
@@ -39,6 +40,8 @@ COLUMNS = ("date", "side", "symbol", "quantity", "price", "fee", "currency", "by
 ME = "me"
 # Every idea is also read these many weeks after it was had, however long ago that is.
 LATER = (1, 4, 13, 26)
+# A price that moves more than this in a week is more often a split that went unreported.
+JUMP = 5.0
 _FILLER = {"share", "shares", "of", "股"}
 _SHORT = {"short", "做空", "卖空", "賣空", "沽空"}
 # When the closing price is set. The few half days close earlier.
@@ -64,6 +67,8 @@ class Idea:
     ccy: str
     by: str = ME
     note: str = ""
+    # A trade that was made, at that price and on that day.
+    done: bool = False
 
     @property
     def value(self) -> float:
@@ -105,6 +110,8 @@ class Scored:
     # The idea's value and its fee, in the base currency.
     money: float = 0.0
     fee: float = 0.0
+    # In shares of ``Score.end``, splits counted.
+    shares: float = 0.0
     # How far it was ahead of the index fund after each of ``LATER`` weeks, as a share of the money, before fees.
     # A sale is ahead when the stock did worse than the index.
     later: dict[int, float] = field(default_factory=dict)
@@ -123,6 +130,8 @@ class Score:
     unpriced: list[str] = field(default_factory=list)
     # Not traded for a while, so counted at an old price.
     stale: list[str] = field(default_factory=list)
+    # Moved over fivefold within a week, which is more often a split nobody told us about than a price.
+    jumped: list[str] = field(default_factory=list)
     # Had since the last close, so there is nothing to score yet.
     waiting: int = 0
     # Lines of the book that are not as they were written.
@@ -153,7 +162,8 @@ class Score:
             "sides": {k: self._group(f":{k}", v) for k, v in self.sides().items()},
             "rows": [{**vars(r.idea), "day": r.idea.day.isoformat(), "side": "buy" if r.idea.side > 0 else "sell",
                       "now": r.price, "score": r.score, "market": r.market, "pick": r.pick, "later": r.later} for r in self.rows],
-            "unpriced": self.unpriced, "stale": self.stale, "waiting": self.waiting, "edited_lines": self.edited,
+            "unpriced": self.unpriced, "stale": self.stale, "jumped": self.jumped,
+            "waiting": self.waiting, "edited_lines": self.edited,
         }
 
     def _group(self, name: str, rows: list[Scored]) -> dict[str, Any]:
@@ -229,6 +239,11 @@ class _Prices:
                 price = None if close is None else close / table.split_factor(sec.key, stop)
         return None if price is None else shares * price + income
 
+    def split(self, sec: Security, day: date) -> float:
+        """How many shares of today one share of ``day`` has become."""
+        return math.prod(t.split_factor(sec.key, max(day, t.start)) for t in self.tables
+                         if sec.key in t and (t.year >= day.year or t is self.last))
+
     def first_close(self, sec: Security, day: date) -> tuple[date, float] | None:
         """The first close on or after ``day``. Without the closes of that month, the next one the tables have."""
         month, end = (day.year, day.month), self.last.end
@@ -246,6 +261,14 @@ class _Prices:
                 if d >= day and close is not None:
                     return d, close
         return None
+
+    def jumped(self, sec: Security, day: date) -> bool:
+        for table in self.tables:
+            closes = table.closes(sec.key) if sec.key in table and table.end > day else ()
+            held = [c / table.split_factor(sec.key, d) for d, c in zip(table.grid, closes, strict=False) if c and d >= day]
+            if any(max(a, b) > JUMP * min(a, b) for a, b in pairwise(held)):
+                return True
+        return False
 
     def after(self, day: date, weeks: int) -> date | None:
         """The day of the grid nearest to ``weeks`` after ``day``; None while it is still to come."""
@@ -420,6 +443,21 @@ def read_book(path: Path) -> list[Idea]:
     return ideas
 
 
+def read_file(path: Path, by: str | None = None) -> list[Idea]:
+    """The ideas in a book, or the trades in a broker's file or a bot's log, under the file's name."""
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise NothingError("file", file=str(path)) from exc
+    head = data[:2000].decode("utf-8-sig", "replace").partition("\n")[0].strip().split(",")
+    if {"by", "fee", *COLUMNS[:5]} <= set(head):
+        return read_book(path)
+    trades = [x for x in read(data).trades if x.security.option is None and x.mult == 1]
+    if not trades:
+        raise NothingError("file", file=str(path))
+    return [Idea(x.day, x.side, x.key, x.qty, x.price, x.fee or 0.0, x.ccy, by or path.stem, done=True) for x in trades]
+
+
 def _rows(path: Path) -> list[Idea]:
     out = []
     with path.open(encoding="utf-8-sig", newline="") as f:
@@ -449,6 +487,16 @@ def _later(i: Idea, sec: Security | None, prices: _Prices) -> dict[int, float]:
     return out
 
 
+def _over(ideas: Sequence[Idea]) -> dict[tuple[str, str], float]:
+    """The last price of every stock that a log bought and sold again in full."""
+    held: defaultdict[tuple[str, str], float] = defaultdict(float)
+    last: dict[tuple[str, str], float] = {}
+    for i in sorted((i for i in ideas if i.done), key=lambda i: i.day):
+        held[i.by, i.key] += i.side * i.qty
+        last[i.by, i.key] = i.price
+    return {k: p for k, p in last.items() if abs(held[k]) < 1e-6}
+
+
 def score(ideas: list[Idea], load: Load, *, daily: Daily | None = None, base: str | None = None,
           today: date | None = None) -> Score:
     if not ideas:
@@ -456,28 +504,49 @@ def score(ideas: list[Idea], load: Load, *, daily: Daily | None = None, base: st
     today = today or date.today()
     prices = _Prices(load, min(i.day for i in ideas).year, today, before=True, daily=daily)
     base = base or Counter(i.ccy for i in ideas).most_common(1)[0][0]
-    end, rows, unpriced, stale, waiting = prices.last.end, [], [], [], 0
+    end, waiting = prices.last.end, 0
+    rows: list[Scored] = []
+    unpriced: list[str] = []
+    stale: list[str] = []
+    jumped: list[str] = []
+    over = _over(ideas)
+    index: dict[int, float] = {}
     for i in ideas:
         sec = security(i.key)
         if i.day > end and sec is not None and sec.key in prices.last:
             waiting += 1
             continue
-        first = None if sec is None else prices.first_close(sec, i.day)
+        first = (i.day, i.price) if i.done else None if sec is None else prices.first_close(sec, i.day)
         now = None
         if sec is not None and first is not None:
             i = replace(i, day=first[0], price=first[1])
             now = prices.now(sec, i.day)
+        # Out of it again by its own log: a stock that has since left the market still counts, at the prices it traded.
+        gone = sec is None or sec.key not in prices.last
+        if gone and (i.by, i.key) in over:
+            now = over[i.by, i.key]
         rate = prices.last.rate(i.ccy, base, end)
         if now is None or rate is None:
             unpriced.append(i.key)
             continue
         money = i.value * rate
         grown = luck.index_growth(prices.tables, sec.market, i.day) if sec is not None and sec.market else None
-        rows.append(Scored(i, (i.side * i.qty * (now - i.price) - i.fee) * rate, now,
-                           None if grown is None else i.side * money * (grown - 1), money, i.fee * rate,
+        if grown is not None:
+            index[len(rows)] = 1 / grown
+        rows.append(Scored(i, (i.side * i.qty * (now - i.price) - i.fee) * rate, now, None, money, i.fee * rate,
+                           i.qty * (prices.split(sec, i.day) if sec is not None else 1.0),
                            _later(i, sec, prices)))
-        if sec is not None and sec.key in prices.last.stale:
+        if (i.by, i.key) in over:
+            continue
+        if sec is not None and (gone or sec.key in prices.last.stale):
             stale.append(i.key)
-    result = Score(base, end, rows, list(dict.fromkeys(unpriced)), list(dict.fromkeys(stale)), waiting)
+        if sec is not None and prices.jumped(sec, i.day):
+            jumped.append(i.key)
+    swaps: defaultdict[tuple[str, str], luck.Swap] = defaultdict(luck.Swap)
+    for n in sorted(index, key=lambda n: rows[n].idea.day):
+        r = rows[n]
+        rows[n] = replace(r, market=swaps[r.idea.by, r.idea.key].gain(r.idea.side, r.shares, r.money, index[n], 1.0))
+    result = Score(base, end, rows, list(dict.fromkeys(unpriced)), list(dict.fromkeys(stale)), list(dict.fromkeys(jumped)),
+                   waiting)
     groups = result.by() | {f":{k}": v for k, v in result.sides().items()}
     return replace(result, darts=luck.darts(groups, prices.tables, end))

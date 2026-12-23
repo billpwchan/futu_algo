@@ -885,15 +885,26 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
     "nothing.ahead_ideas": ("The ideas are ahead of Do Nothing by {x}.", "这些想法比「别动」多赚 {x}。",
                             "這些想法比「別動」多賺 {x}。"),
     "nothing.ahead_level": ("The ideas and Do Nothing are level.", "这些想法和「别动」打平。", "這些想法和「別動」打平。"),
+    "nothing.ahead_ideas_done": ("The trades are ahead of Do Nothing by {x}.", "这些买卖比「别动」多赚 {x}。",
+                                 "這些買賣比「別動」多賺 {x}。"),
     "nothing.index_ideas": ("They are ahead of the same money in the index by {x}.", "比同样的钱放进指数多赚 {x}。", "比同樣的錢放進指數多賺 {x}。"),
     "nothing.index_index": ("The same money in the index is ahead of them by {x}.", "同样的钱放进指数，比它们多赚 {x}。",
                             "同樣的錢放進指數，比它們多賺 {x}。"),
+    "nothing.rest_ahead": ("Without the best one, by {x}.", "去掉最好的一笔，是 {x}。", "去掉最好的一筆，是 {x}。"),
+    "nothing.rest_behind": ("Without the best one, behind it by {x}.", "去掉最好的一笔，反而落后 {x}。",
+                            "去掉最好的一筆，反而落後 {x}。"),
     "nothing.counted": (
-        "{n} since {a}. At the prices of {end}, {right} are ahead of doing nothing and {beat} of the index.",
+        "{n} ideas since {a}. At the prices of {end}, {right} are ahead of doing nothing and {beat} of the index.",
         "{a}以来记下 {n} 笔。按 {end}的价格，{right} 笔赢了不动，{beat} 笔赢了指数。",
         "{a}以來記下 {n} 筆。按 {end}的價格，{right} 筆贏了不動，{beat} 筆贏了指數。",
     ),
+    "nothing.counted_done": (
+        "{n} trades since {a}. At the prices of {end}, {right} are ahead of doing nothing and {beat} of the index.",
+        "{a}以来 {n} 笔买卖。按 {end}的价格，{right} 笔赢了不动，{beat} 笔赢了指数。",
+        "{a}以來 {n} 筆買賣。按 {end}的價格，{right} 筆贏了不動，{beat} 筆贏了指數。",
+    ),
     "nothing.h_ideas": ("ideas", "笔数", "筆數"),
+    "nothing.h_ideas_done": ("trades", "笔数", "筆數"),
     "nothing.h_total": ("against nothing", "比不动", "比不動"),
     "nothing.h_pick": ("against the index", "比指数", "比指數"),
     "nothing.h_dart": ("a dart does as well", "扔飞镖也行", "擲飛鏢也行"),
@@ -901,6 +912,7 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
     "nothing.early": ("too early", "还早", "還早"),
     "nothing.buys": ("buys", "买", "買"),
     "nothing.sells": ("sells", "卖", "賣"),
+    "nothing.later_done": ("the average trade against the index, after", "平均一笔比指数，过了", "平均一筆比指數，過了"),
     "nothing.later": ("the average idea against the index, after", "平均一笔比指数，过了", "平均一筆比指數，過了"),
     "nothing.weeks": ("{n}w", "{n} 周", "{n} 周"),
     "nothing.parts": (
@@ -921,6 +933,11 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "每一笔都当作在问完之后的第一个收盘价成交，算上股息、拆股和费用。",
         "每一筆都當作在問完之後的第一個收盤價成交，算上股息、拆股和費用。",
     ),
+    "nothing.how_done": (
+        "Every trade counts at its own price, with dividends, splits and fees.",
+        "每一笔都按自己的成交价算，算上股息、拆股和费用。",
+        "每一筆都按自己的成交價算，算上股息、拆股和費用。",
+    ),
     "nothing.waiting_one": ("1 more waits for its first close.", "还有 1 笔在等第一个收盘价。", "還有 1 筆在等第一個收盤價。"),
     "nothing.waiting": ("{n} more wait for their first close.", "还有 {n} 笔在等第一个收盘价。", "還有 {n} 筆在等第一個收盤價。"),
     "nothing.edited": (
@@ -929,6 +946,10 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "帳本寫下之後被改過，在第 {lines} 行。",
     ),
     "nothing.unpriced": ("No prices for {names}, so left out.", "{names} 没有价格，没算进来。", "{names} 沒有價格，沒算進來。"),
+    "nothing.jumped": (
+        "{names} moved more than fivefold within a week. Look it up: if that was a split our prices missed, its score is wrong.",
+        "{names} 一周里涨跌超过五倍。请查一下：如果是我们的价格漏掉的拆股或合股，它的得分就是错的。",
+        "{names} 一週裡漲跌超過五倍。請查一下：如果是我們的價格漏掉的拆股或合股，它的得分就是錯的。"),
     "nothing.stale": (
         "{names} had no new price in the ten days to {end}; the last one is used.",
         "{names} 在 {end}之前的十天里没有新价格，用的是最后的价格。",
@@ -954,6 +975,12 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "there has been no new price for {symbol} since {day}. Ask again when it trades.",
         "{symbol} 从 {day} 起就没有新价格，等它恢复交易再问。",
         "{symbol} 從 {day} 起就沒有新價格，等它恢復交易再問。",
+    ),
+    "nothing.err.file": (
+        "no trades of US or Hong Kong stocks found in {file}. It takes a broker's export, or a CSV with the columns "
+        "date, side, symbol, quantity and price.",
+        "{file} 里没有找到美股或港股的成交。可以用券商导出的文件，或者一个 CSV，列名是 date、side、symbol、quantity、price。",
+        "{file} 裡沒有找到美股或港股的成交。可以用券商匯出的檔案，或者一個 CSV，欄名是 date、side、symbol、quantity、price。",
     ),
     "nothing.err.nobody": (
         "nothing by {by} in {book}. The names in it: {names}",

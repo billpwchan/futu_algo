@@ -7,11 +7,12 @@ def trade(portfolio, market=None, news=None):
     return portfolio
 ```
 
-The rest of this repository keeps score.
+The rest of this repository keeps score. Anyone who trades, person or program, should have to beat three opponents
+that know nothing: one does nothing, one buys the index, one throws darts.
 
 ### [Ask it in the browser](https://billpwchan.github.io/futu_algo/)
 
-[中文](README.zh-CN.md) · [Method and record](docs/do-nothing.md) · [Review last year's trades](#your-turn) · [Changelog](CHANGELOG.md)
+[中文](README.zh-CN.md) · [AI traders against a dart](docs/ai-traders.md) · [Method and record](docs/do-nothing.md) · [Review last year's trades](#your-turn) · [Changelog](CHANGELOG.md)
 
 <a href="https://billpwchan.github.io/futu_algo/">
   <picture>
@@ -19,6 +20,52 @@ The rest of this repository keeps score.
     <img src="docs/images/ask.png" alt="I am about to sell NVDA. Do nothing. Of the US stocks that fell more than 30% in 13 weeks, 43% beat cash over the next 13 and 38% beat the S&amp;P 500.">
   </picture>
 </a>
+
+## AI traders against a dart
+
+[AI-Trader](https://github.com/HKUDS/AI-Trader) gave six models US$10,000 each for the Nasdaq-100 and published every
+order. The same days and the same money on random stocks make a dart.
+
+<a href="docs/ai-traders.md">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/darts-dark.png">
+    <img src="docs/images/darts.png" alt="Darts in 100 that did at least as well. The whole contest: MiniMax-M2 1, DeepSeek V3.1 1, Claude 3.7 Sonnet 11, GPT-5 21, Gemini 2.5 Flash 32, Qwen3 Max 44. After the trades were published: 37, 31, 12, 24, 2, 19.">
+  </picture>
+</a>
+
+Over the whole contest two of them look like very good traders: one dart in a hundred did as well. But three weeks of
+those orders were published afterwards. Count from the day the logs appeared, and a dart does as well as either of
+the two about one time in three.
+
+In another [experiment](https://github.com/LuckyOne7777/LLM-Trading-Lab), ChatGPT ran US$100 of small companies for six
+months, and every trade is public. This is what `score` makes of it:
+
+```text
+$ uvx futu-algo score chatgpt.csv
+
+Do Nothing is ahead by US$17.
+The same money in the index is ahead of them by US$27.
+71 trades since 30 Jun 2025. At the prices of 21 Dec 2026, 31 are ahead of
+doing nothing and 33 of the index.
+
+            trades   against nothing   against the index   a dart does as well
+  chatgpt       71            −US$17              −US$27             91 in 100
+    buys        35           −US$183             −US$280             70 in 100
+    sells       36           +US$166             +US$253             36 in 100
+
+  the average trade against the index, after      1w      4w      13w      26w
+  chatgpt                                      +1.6%   +1.2%    +0.7%    −0.9%
+    buys                                       +2.4%   −0.4%    −9.3%   −12.3%
+    sells                                      +0.8%   +2.9%   +10.4%   +10.2%
+
+The index is the same money in the S&P 500 or the Hang Seng from the same
+day. A dart is the same days and the same money on random stocks that swung
+about as much. If it does as well more than 5 times in 100, luck is enough
+to explain the result. That takes ten stocks and four weeks to say.
+```
+
+Any broker's export will do, or a CSV with date, side, symbol, quantity and price.
+[The numbers, the caveats, and how to add your agent](docs/ai-traders.md).
 
 ## Ask before you trade
 
@@ -38,8 +85,8 @@ since 2023).
 The first of the two ran from 8% in the worst quarter to 64% in the best.
 The trade costs US$2.58 in fees.
 
-Written down as idea 1 in ~/.do-nothing.csv, at the close of 21 Dec 2026. To
-see who was right, later: futu-algo score
+Written down as idea 1 in ~/.do-nothing.csv. It counts from the next close.
+To see who was right, later: futu-algo score
 ```
 
 US and Hong Kong stocks and ETFs, by code. The advice does not depend on the numbers.
@@ -47,38 +94,17 @@ US and Hong Kong stocks and ETFs, by code. The advice does not depend on the num
 Somebody asks you whether to sell? Send them the answer:
 [billpwchan.github.io/futu_algo/?sell=NVDA](https://billpwchan.github.io/futu_algo/?sell=NVDA)
 
-A few weeks on, it says who was right. This book is invented and the prices are real. Do Nothing is
-losing:
-
-```text
-$ uvx futu-algo score
-
-The ideas are ahead of Do Nothing by US$9,037.
-10 written down since 25 Sep 2026. At the prices of 21 Dec 2026, 7 would
-have been worth doing.
-
-          ideas   worth doing   against doing nothing
-  you         5             4               +US$9,264
-  agent       5             3                 −US$227
-
-  Best left alone
-  2026-10-02        agent   buy 20 MSFT at 517.50             −US$1,163
-  2026-09-25        agent   buy 100 TENCENT 00700 at 436.59   −US$1,123
-  2026-10-09        you     sell 40 AAPL at 336.64              −US$225
-
-  Worth doing
-  2026-09-25    you     sell 50 NVDA at 225.09   +US$4,171
-  2026-11-20    you     buy 60 PLTR at 143.52    +US$3,809
-  2026-10-30    agent   buy 10 META at 614.92    +US$1,077
-```
+Every idea counts from the first close after it was written down, whatever price it was had at. A few weeks on,
+`uvx futu-algo score` says who was right: against doing nothing, against the index and against a dart, by whoever had
+the idea.
 
 The book is a CSV file on your machine. Nothing is sent anywhere: prices come as one file for the
 whole market.
 
 ## Put it beside your agent
 
-An AI that trades, or tells you what to trade, needs something to be compared with. Do Nothing
-is the control group. With this [Agent Skill](https://agentskills.io) an agent asks it before every
+An AI that trades, or tells you what to trade, will show you a profit whenever the market rose. Do Nothing is
+the control group. With this [Agent Skill](https://agentskills.io) an agent asks it before every
 order, passes the answer on, and every idea is scored under the name of whoever had it. It never
 blocks an order and never places one.
 

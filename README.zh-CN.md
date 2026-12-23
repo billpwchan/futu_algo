@@ -7,11 +7,11 @@ def trade(portfolio, market=None, news=None):
     return portfolio
 ```
 
-这个仓库剩下的代码都用来记分。
+这个仓库剩下的代码都用来记分。不管是人还是程序，想证明自己会交易，先赢过三个什么都不懂的对手：一个什么都不做，一个只买指数，一个扔飞镖。
 
 ### [在浏览器里问它](https://billpwchan.github.io/futu_algo/)
 
-[English](README.md) · [方法和战绩](docs/do-nothing.zh-CN.md) · [复盘去年的买卖](#轮到你了) · [更新记录](CHANGELOG.md)
+[English](README.md) · [AI 炒股对飞镖](docs/ai-traders.zh-CN.md) · [方法和战绩](docs/do-nothing.zh-CN.md) · [复盘去年的买卖](#轮到你了) · [更新记录](CHANGELOG.md)
 
 <a href="https://billpwchan.github.io/futu_algo/">
   <picture>
@@ -19,6 +19,46 @@ def trade(portfolio, market=None, news=None):
     <img src="docs/images/ask.zh-CN.png" alt="我想卖出 NVDA。别动。2023 年以来，13 周里跌了 30% 以上的美股，接下来 13 周跑赢现金的占 43%，跑赢标普 500 的占 38%。">
   </picture>
 </a>
+
+## AI 炒股对飞镖
+
+[AI-Trader](https://github.com/HKUDS/AI-Trader) 给六个大模型各 1 万美元买卖纳斯达克 100 的股票，每一笔都公开。同样的日子、同样的钱，换成随机的股票，就是一支飞镖。
+
+<a href="docs/ai-traders.zh-CN.md">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/darts-dark.zh-CN.png">
+    <img src="docs/images/darts.zh-CN.png" alt="100 支飞镖里成绩不输给模型的有几支。整场比赛：MiniMax-M2 1，DeepSeek V3.1 1，Claude 3.7 Sonnet 11，GPT-5 21，Gemini 2.5 Flash 32，Qwen3 Max 44。只算交易公开之后：37，31，12，24，2，19。">
+  </picture>
+</a>
+
+看整场，有两个像高手：100 支飞镖里只有 1 支不输给它们。但前三个星期的交易是事后才公开的。从日志公开那天算起，随手扔的飞镖大约每三支就有一支不输给这两个。
+
+还有一个[实验](https://github.com/LuckyOne7777/LLM-Trading-Lab)让 ChatGPT 拿 100 美元买卖了半年小公司的股票，每一笔都公开。把那份记录交给 `score`：
+
+```text
+$ uvx futu-algo score chatgpt.csv
+
+「别动」领先 US$17。
+同样的钱放进指数，比它们多赚 US$27。
+2025 年 6 月 30 日以来 71 笔买卖。按 2026 年 12 月 21 日的价格，31 笔赢了不
+动，33 笔赢了指数。
+
+            笔数    比不动    比指数       扔飞镖也行
+  chatgpt     71    −US$17    −US$27   100 次里 91 次
+    买        35   −US$183   −US$280   100 次里 70 次
+    卖        36   +US$166   +US$253   100 次里 36 次
+
+  平均一笔比指数，过了    1 周    4 周    13 周    26 周
+  chatgpt                +1.6%   +1.2%    +0.7%    −0.9%
+    买                   +2.4%   −0.4%    −9.3%   −12.3%
+    卖                   +0.8%   +2.9%   +10.4%   +10.2%
+
+比指数，是同一天把同样的钱换成标普 500 或恒生指数。扔飞镖，是同样的日子、同
+样的金额，换成波动差不多的随机股票；100 次里超过 5 次也能做到这样，就还不能
+说不是运气。至少要十只股票、四个星期才看得出来。
+```
+
+券商导出的文件都行，或者一个有日期、方向、代码、数量、价格的 CSV。[全部数字、它们的局限，以及怎么把你的 agent 加进来](docs/ai-traders.zh-CN.md)。
 
 ## 动手之前先问一句
 
@@ -37,43 +77,21 @@ NVDA 最近 13 周跌了 36%。2023 年以来，13 周里跌了 30% 以上的美
 跑赢现金的比例，最差的一季是 8%，最好的一季是 64%。
 这一笔的费用是 US$2.58。
 
-按 2026 年 12 月 21 日的收盘价记下了，第 1 笔，在 ~/.do-nothing.csv。过些日
-子看谁对：futu-algo score
+已记下，第 1 笔，在 ~/.do-nothing.csv，从下一个收盘价算起。过些日子看谁对：
+futu-algo score
 ```
 
 美股、港股和 ETF 都行，写代码就好。数字怎么变，建议都不变。
 
 有人问你该不该卖？把答案发给他：[billpwchan.github.io/futu_algo/?sell=NVDA](https://billpwchan.github.io/futu_algo/?sell=NVDA)
 
-过几个星期，它告诉你谁对。下面这本账是虚构的，价格是真实的。这一本里「别动」输了：
-
-```text
-$ uvx futu-algo score
-
-这些想法比「别动」多赚 US$9,037。
-2026 年 9 月 25 日以来记下 10 笔。按 2026 年 12 月 21 日的价格，值得做的有
-7 笔。
-
-          笔数   值得做      比别动
-  你         5        4   +US$9,264
-  agent      5        3     −US$227
-
-  幸好别动
-  2026-10-02   agent   买 20 股 MSFT，517.50              −US$1,163
-  2026-09-25   agent   买 100 股 腾讯控股 00700，436.59   −US$1,123
-  2026-10-09   你      卖 40 股 AAPL，336.64                −US$225
-
-  值得动手
-  2026-09-25   你      卖 50 股 NVDA，225.09   +US$4,171
-  2026-11-20   你      买 60 股 PLTR，143.52   +US$3,809
-  2026-10-30   agent   买 10 股 META，614.92   +US$1,077
-```
+每个想法都从记下之后的第一个收盘价算起，不管当时想的是什么价。过几个星期，`uvx futu-algo score` 告诉你谁对：和什么都不做比，和指数比，和飞镖比，按提出想法的人分开算。
 
 账本是你电脑上的一个 CSV 文件，什么都不会发出去。价格是全市场一个文件，所有人下载的都一样。
 
 ## 放在你的 agent 旁边
 
-会交易的 AI，或者天天告诉你该买什么的 AI，得有个东西来比。「别动」就是对照组。装上这个 [Agent Skill](https://agentskills.io)，agent 每次下单前先问它一句，把回答转告你；每个想法都记在提出它的人名下，以后一起算分。它不拦单，也不下单。
+会交易的 AI，或者天天告诉你该买什么的 AI，行情好的时候都能拿出一份赚钱的成绩。「别动」就是对照组。装上这个 [Agent Skill](https://agentskills.io)，agent 每次下单前先问它一句，把回答转告你；每个想法都记在提出它的人名下，以后一起算分。它不拦单，也不下单。
 
 ```bash
 npx skills add billpwchan/futu_algo                                  # Codex、Cursor 等

@@ -3,6 +3,7 @@
 The market's part of an idea is what the same money would have made in the index fund from the same day.
 Luck is a dart: the same days, sides and amounts, with every stock swapped for a random one that moved
 about as much before. A stock asked about ten times gets one dart, so asking often proves nothing.
+Selling half of what was bought sells half of the dart's.
 """
 
 from __future__ import annotations
@@ -105,6 +106,27 @@ class _Board:
         return pool[np.argsort(np.abs(swing - np.diff(mine[a:at + 1]).std()))[:ALIKE]]
 
 
+class Swap:
+    """Another thing held in place of a stock: the same money goes in when the trader buys, and the same share of it
+    comes out when the trader sells."""
+
+    def __init__(self) -> None:
+        self.have = 0.0
+        self.own: Any = 0.0
+
+    def gain(self, side: int, shares: float, money: float, price: Any, last: Any) -> Any:
+        """What this trade in the other thing has made, at its ``price`` then and its ``last`` one."""
+        if side > 0:
+            self.have += shares
+            self.own = self.own + money / price
+            return money / price * (last - price)
+        back = min(self.have, shares)
+        sold = self.own * (back / self.have if self.have else 0.0)
+        self.have, self.own = self.have - back, self.own - sold
+        # What is sold beyond that was there before the first idea.
+        return (sold + money * (1 - back / shares) / price) * (price - last)
+
+
 def darts(groups: Mapping[str, Sequence[Scored]], tables: Sequence[PriceTable], end: date) -> dict[str, float | None]:
     """For each group of ideas, how often a dart does at least as well; None when it is too early to say."""
     rng = np.random.default_rng(0)
@@ -117,19 +139,21 @@ def darts(groups: Mapping[str, Sequence[Scored]], tables: Sequence[PriceTable], 
             continue
         thrown, mine = np.zeros(THROWS), 0.0
         landed: dict[str, Array] = {}
+        swaps: dict[str, Swap] = {}
         for r in sorted(theirs, key=lambda x: x.idea.day):
-            market = "HK" if r.idea.key.endswith(".HK") else "US"
+            stock = r.idea.key
+            market = "HK" if stock.endswith(".HK") else "US"
             if market not in boards:
                 boards[market] = _Board(tables, market, rng)
             board = boards[market]
             at = board.at(r.idea.day)
-            if r.idea.key not in landed:
-                alike = board.alike(r.idea.key, at, r.idea.price)
+            if stock not in landed:
+                alike = board.alike(stock, at, r.idea.price)
                 if not len(alike):
                     break
-                landed[r.idea.key] = rng.choice(alike, THROWS)
-            grown = np.exp(board.rows[landed[r.idea.key], -1] - board.rows[landed[r.idea.key], at])
-            thrown += r.idea.side * r.money * (grown - 1)
+                landed[stock], swaps[stock] = rng.choice(alike, THROWS), Swap()
+            path = board.rows[landed[stock]]
+            thrown += swaps[stock].gain(r.idea.side, r.shares, r.money, np.exp(path[:, at]), np.exp(path[:, -1]))
             mine += r.score + r.fee
         else:
             out[who] = float((thrown >= mine).mean())

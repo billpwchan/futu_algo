@@ -20,10 +20,11 @@ from futu_algo import nothing
 from futu_algo.cli import main
 from futu_algo.i18n import LANGS, set_lang
 from futu_algo.nothing import book as book_module
-from futu_algo.nothing import render
+from futu_algo.nothing import luck, render
 from futu_algo.nothing.book import NothingError, _Prices, parse
 from futu_algo.nothing.odds import group, odds
 from futu_algo.review import PriceTable, ReviewError, read, review
+from futu_algo.review.ledger import Side
 from tests.test_review import make_table
 
 # Three in the afternoon in London, ten in the morning in New York.
@@ -210,6 +211,45 @@ def test_selling_what_one_does_not_own(table: PriceTable, tmp_path: Path, capsys
     assert a.short and a.idea.side == -1 and "leave NVDA alone" in capsys.readouterr().out
 
 
+def test_a_stock_that_left_the_market(table: PriceTable, capsys: pytest.CaptureFixture[str]) -> None:
+    """Losers disappear more often than winners, so a log that is out of one is scored at the prices it traded."""
+    def trade(day: date, side: Side, key: str, price: float) -> nothing.Idea:
+        return nothing.Idea(day, side, key, 10, price, 1.0, "USD", done=True)
+
+    out = [trade(date(2025, 4, 4), 1, "GONE", 9.0), trade(date(2025, 6, 6), -1, "GONE", 2.0)]
+    s = nothing.score([*out, trade(date(2025, 6, 6), 1, "LEFT", 5.0)], only(table), today=table.end)
+    assert s.total == pytest.approx(10 * (2 - 9) - 2) and s.unpriced == ["LEFT"]
+    grown = luck.index_growth([table], "US", date(2025, 4, 4), date(2025, 6, 6)) or 0
+    # Out of the index on the same day: what it did later is nobody's.
+    assert sum(r.market or 0 for r in s.rows) == pytest.approx(90 * (grown - 1), abs=0.01)
+
+
+def test_a_split_nobody_reported(capsys: pytest.CaptureFixture[str]) -> None:
+    table = PriceTable(make_table({"X": [1.0, 1.1, 1.0, 40.0, 41.0], "Y": [1.0, 1.1, 2.0, 4.0, 5.0], "VOO": [100.0] * 5}))
+    s = nothing.score([nothing.Idea(table.grid[1], 1, k, 10, 1.1, 0.0, "USD") for k in "XY"], only(table), today=table.end)
+    render.score(s)
+    assert s.jumped == ["X"] and "X moved more than fivefold" in capsys.readouterr().out
+    late = nothing.score([nothing.Idea(table.grid[3], 1, "X", 10, 40.0, 0.0, "USD")], only(table), today=table.end)
+    assert not late.jumped
+
+
+def test_any_file_of_trades(table: PriceTable, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    log = tmp_path / "gpt-5.csv"
+    log.write_text("date,side,symbol,quantity,price\n2025-04-04,buy,NVDA,10,95\n2025-06-06,sell,NVDA,10,140\n")
+    ideas = book_module.read_file(log)
+    s = nothing.score(ideas, only(table), today=table.end)
+    render.score(s)
+    # At the prices in the file; what NVDA did after it was sold does not matter.
+    assert [i.by for i in ideas] == ["gpt-5"] * 2 and s.total == pytest.approx(450, abs=0.5)
+    assert "at its own price" in capsys.readouterr().out
+    book = tmp_path / "book.csv"
+    nothing.ask(["buy", "1", "NVDA"], only(table), book=book, now=EVE, by="claude")
+    assert [(i.by, i.done) for i in book_module.read_file(book)] == [("claude", False)]
+    with pytest.raises(NothingError) as none:
+        book_module.read_file(tmp_path / "none.csv")
+    assert none.value.code == "file"
+
+
 def test_a_book_that_was_changed(table: PriceTable, tmp_path: Path) -> None:
     book = tmp_path / "book.csv"
     book.write_text("date,side,symbol,quantity,price,fee,currency,by,note\n2025-04-04,buy,NVDA,1,94,0,USD,me,from 4.0\n")
@@ -354,6 +394,20 @@ def test_skill_shows_and_a_rising_market_does_not_count_as_skill() -> None:
         r = nothing.score([nothing.Idea(date(2025, 3, 31), side, "VOO", 10, 105.0, 0.0, "USD")], only(fund), today=fund.end).rows[0]
         assert r.score == pytest.approx(side * 150, abs=0.5) and r.pick == pytest.approx(0, abs=0.5)
         assert set(r.later) == {13, 26} and r.later[13] == pytest.approx(0, abs=1e-3)
+
+
+def test_a_round_trip_is_over_for_the_dart_too() -> None:
+    """Twelve stocks bought and sold again: what happens afterwards moves neither the trader nor the darts."""
+    a, b = walks()
+    keys = [f"S{i}" for i in range(12)]
+    trips = [nothing.Idea(b.grid[at], side, k, 10, b.closes(k)[at] or 0, 0.0, "USD", done=True)
+             for k in keys for at, side in ((5, 1), (20, -1))]
+    short = PriceTable(make_table({k: b.closes(k)[:31] for k in b.symbols}, year=2025,
+                                  grid=[d.isoformat() for d in b.grid[:31]], complete=False))
+    now, then = (nothing.score(trips, only(a, t), today=t.end) for t in (b, short))
+    made = sum(10 * ((b.closes(k)[20] or 0) - (b.closes(k)[5] or 0)) for k in keys)
+    assert now.total == pytest.approx(made, abs=0.1) and then.total == pytest.approx(made, abs=0.1)
+    assert now.darts["me"] == pytest.approx(then.darts["me"], abs=0.04)
 
 
 def test_buys_and_sells_are_told_apart(table: PriceTable, capsys: pytest.CaptureFixture[str]) -> None:

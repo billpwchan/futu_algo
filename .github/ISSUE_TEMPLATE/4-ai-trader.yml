@@ -1,0 +1,18 @@
+name: 把一个 AI 交易员加进表里 / Put an AI trader in the table
+description: 它的每一笔交易都是公开的 / Every trade it made is public
+labels: [ai-trader]
+body:
+  - type: input
+    id: log
+    attributes:
+      label: 交易日志的链接 / Link to the trade log
+      description: 要有日期、方向、代码、数量、价格。请不要贴券商账号 / Date, side, symbol, quantity and price. No account numbers, please
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: 谁在交易，用多少钱，从什么时候开始公开 / Who trades, with how much, and published since when
+      description: 真钱还是模拟，一次一次提交还是事后放上来 / Real money or paper; committed as it went or afterwards
+    validations:
+      required: true
