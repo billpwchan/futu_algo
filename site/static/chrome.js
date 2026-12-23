@@ -11,6 +11,7 @@ export function chrome(page, { relabel, repaint }) {
   };
   const label = () => {
     document.documentElement.lang = lang;
+    document.querySelector('.mark').textContent = t('nav.mark');
     for (const a of document.querySelectorAll('.views a')) {
       a.textContent = t(`nav.${a.dataset.view}`);
       if (a.dataset.view === page) a.setAttribute('aria-current', 'page');

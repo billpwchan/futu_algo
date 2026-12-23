@@ -54,3 +54,19 @@ def test_the_year_so_far_is_held_to_its_own_months(tables: ModuleType) -> None:
     assert tables.short_of_dividends(ev, 2026, date(2026, 4, 10)) == []
     assert tables.short_of_dividends(ev, 2026, date(2026, 8, 10)) == ["BIL 2"]
     assert tables.short_of_dividends({"BIL": ([], [])}, 2026, date(2026, 1, 9)) == []
+
+
+def test_new_years_day_writes_last_year_only(tables: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    days = [date(2025, 12, 31), date(2026, 6, 30), date(2026, 12, 31)]
+    keys = [*tables.INDEXES, "BIL"]
+    series = {k: (days, [100.0, 110.0, 120.0]) for k in keys}
+    events: dict[str, Any] = {k: ([], monthly(2026, range(1, 13))) for k in keys}
+    monkeypatch.setattr(tables, "universe", lambda: keys)
+    monkeypatch.setattr(tables, "closes", lambda *_: series)
+    monkeypatch.setattr(tables, "events", lambda *_: events)
+    monkeypatch.setattr(tables, "fx", lambda *_: {"HKD": (days, [7.8, 7.8, 7.8])})
+    monkeypatch.setattr(tables, "hk_last", lambda *_: {})
+    monkeypatch.setattr(tables, "hk_list", lambda *_: [])
+    monkeypatch.setattr("sys.argv", ["price_tables.py", str(tmp_path), "2026", "2027"])
+    assert tables.main() == 0
+    assert sorted(p.name for p in tmp_path.glob("prices-*")) == ["prices-2026.bin"]

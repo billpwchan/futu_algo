@@ -82,6 +82,10 @@ class PriceTable:
     def __contains__(self, key: str) -> bool:
         return key in self._row
 
+    @property
+    def symbols(self) -> list[str]:
+        return list(self._row)
+
     def closes(self, key: str) -> list[float | None]:
         """As-traded closes on the grid days, None before the first one; exact at both ends."""
         if key not in self._closes:

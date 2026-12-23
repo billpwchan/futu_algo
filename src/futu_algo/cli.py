@@ -1,7 +1,9 @@
 """``futu-algo`` command line.
 
-    futu-algo verify "<formula>" 00700     what a strategy keeps after HK costs (no account needed)
+    futu-algo ask sell 100 NVDA            what doing nothing has to say about it; writes the idea down
+    futu-algo score                        the ideas so far, yours and your agents', against doing nothing
     futu-algo review statement.xlsx        did this year's trades beat doing nothing (file or --opend)
+    futu-algo verify "<formula>" 00700     what a strategy keeps after HK costs (no account needed)
     futu-algo init config.yaml             write a commented starter config (+ .env.example)
     futu-algo check -c config.yaml         validate config and test the OpenD connection
     futu-algo web -c config.yaml           web console (add --engine to start trading)
@@ -541,6 +543,50 @@ def cmd_review(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ask(args: argparse.Namespace) -> int:
+    from futu_algo import nothing
+    from futu_algo.i18n import current, set_lang, t
+    from futu_algo.nothing import render
+    from futu_algo.review import PriceTables
+
+    set_lang(args.lang)
+    tables = PriceTables(Path(args.prices) if args.prices else None, offline=args.offline)
+    try:
+        answer = nothing.ask(args.idea, tables.load, by=args.by, note=args.note,
+                             book=Path(args.book).expanduser() if args.book else None)
+    except FutuAlgoError as exc:
+        print(f"{t('verify.error')}{exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(answer.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        render.answer(answer, tables.hk_names(current()) if answer.idea.key.endswith(".HK") else None)
+    return 0
+
+
+def cmd_score(args: argparse.Namespace) -> int:
+    from futu_algo import nothing
+    from futu_algo.i18n import current, set_lang, t
+    from futu_algo.nothing import render
+    from futu_algo.nothing.book import default_book
+    from futu_algo.review import PriceTables
+
+    set_lang(args.lang)
+    tables = PriceTables(Path(args.prices) if args.prices else None, offline=args.offline)
+    try:
+        ideas = nothing.read_book(Path(args.book).expanduser() if args.book else default_book())
+        result = nothing.score([i for i in ideas if args.by in (None, i.by)], tables.load, base=args.base)
+    except FutuAlgoError as exc:
+        print(f"{t('verify.error')}{exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        listed = any(r.idea.key.endswith(".HK") for r in result.rows)
+        render.score(result, tables.hk_names(current()) if listed else None)
+    return 0
+
+
 def cmd_board(args: argparse.Namespace) -> int:
     from futu_algo.data.public import PublicSource
     from futu_algo.i18n import set_lang
@@ -641,6 +687,32 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--lang", help="en, zh-Hans or zh-Hant (default: system language)")
     s.add_argument("--offline", action="store_true", help="use cached data only")
     s.set_defaults(func=cmd_verify)
+    s = sub.add_parser(
+        "ask",
+        help="before a trade: what doing nothing has to say about it; writes the idea down",
+        description="Say what you, or your agent, want to do. Do Nothing answers with what stocks did after a move "
+        "like this one and what the trade costs, and writes the idea down so that `score` can tell who was right.",
+    )
+    s.add_argument("idea", nargs="+", metavar="WORD", help="sell 100 NVDA; buy 200 00700 at 610. Without a price, the last close")
+    s.add_argument("--by", default="me", metavar="NAME", help="whose idea it is, such as the agent's name (default: me)")
+    s.add_argument("--note", default="", help="the reason, for later")
+    s.set_defaults(func=cmd_ask)
+    ask = s
+    s = sub.add_parser(
+        "score",
+        help="the ideas written down so far against doing nothing, by who had them",
+        description="Price every idea in the book as if it had been done, dividends, splits and fees included, and "
+        "show what they would have added or cost against leaving the account alone.",
+    )
+    s.add_argument("--by", metavar="NAME", help="only the ideas of this person or agent")
+    s.add_argument("--base", metavar="CCY", help="currency of the result (default: the one most ideas are in)")
+    s.set_defaults(func=cmd_score)
+    for x in (ask, s):
+        x.add_argument("--book", metavar="PATH", help="the book (default: $DO_NOTHING_BOOK or ~/.do-nothing.csv)")
+        x.add_argument("--json", action="store_true", help="print the answer as JSON")
+        x.add_argument("--lang", help="en, zh-Hans or zh-Hant (default: system language)")
+        x.add_argument("--prices", metavar="DIR", help="folder with prices-YEAR.bin, instead of downloading them")
+        x.add_argument("--offline", action="store_true", help="use cached prices only")
     s = sub.add_parser(
         "review",
         help="did this year's trades beat doing nothing; from your broker's file, read on this computer",

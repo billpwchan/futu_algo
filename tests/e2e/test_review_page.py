@@ -178,7 +178,7 @@ def test_old_addresses_still_lead_somewhere(browser, site) -> None:
     p.close()
 
 
-SHELL = """() => [...document.querySelectorAll('.top a, .top button, h1, .lead, .take, .which, .share, .figure, .caption, .readout')].map((el) => {
+SHELL = """() => [...document.querySelectorAll('.top a, .top button, .ask label, .ask select, .ask input, .ask button, .cmd, h1, .title, .lead, .take, .which, .share, .figure, .caption, .readout')].map((el) => {
   const b = el.getBoundingClientRect();
   return [el.innerText.replace(/\\s+/g, ' ').trim(), Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)];
 })"""
@@ -225,3 +225,32 @@ def test_every_module_is_asked_for_at_once(page) -> None:
       [...document.querySelectorAll('link[rel=modulepreload], script[type=module]')].map((x) => x.href || x.src).sort(),
       performance.getEntriesByType('resource').map((x) => x.name).filter((x) => x.endsWith('.js') && !x.endsWith('/first.js')).sort()]""")
     assert asked == sorted(set(loaded))
+
+
+def test_asking_changes_the_reason_and_not_the_advice(browser, site) -> None:
+    p = browser.new_page(locale="en-US", viewport={"width": 390, "height": 800})
+    p.set_default_timeout(8000)
+    problems: list[str] = []
+    p.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
+    p.goto(site)
+    p.wait_for_selector(".gap-curve")
+    lead, code = p.locator(".ask .lead"), p.locator(".ask .cmd code")
+    assert p.locator("h1").inner_text() == "Do nothing."
+    p.fill("#symbol", "nvda")
+    p.select_option(".ask select", "buy")
+    assert code.inner_text() == "uvx futu-algo ask buy 100 NVDA"
+    p.press("#symbol", "Enter")
+    p.wait_for_function("document.querySelector('.ask .lead').textContent.startsWith('NVDA is at ')")
+    assert "beat cash over the next 13" in lead.inner_text()
+    p.fill("#symbol", "tencent")
+    p.click(".ask button[type=submit]")
+    p.wait_for_function("document.querySelector('.ask .lead').textContent.startsWith('TENCENT')")
+    assert code.inner_text() == "uvx futu-algo ask buy 100 00700.HK"
+    p.click("[data-lang=zh-Hans]")
+    assert p.locator("h1").inner_text() == "别动。" and lead.inner_text().startswith("腾讯控股")
+    p.fill("#symbol", "nosuch")
+    p.press("#symbol", "Enter")
+    p.wait_for_function("document.querySelector('.ask .lead').textContent.startsWith('没有 nosuch')")
+    assert p.locator("h1").inner_text() == "别动。"
+    assert problems == []
+    p.close()

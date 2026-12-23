@@ -402,10 +402,12 @@ def main() -> int:
     en, zh = ({str(r[0]): unicodedata.normalize("NFKC", " ".join(str(r[1]).split())) for r in hk_list(u)} for u in (HK_LIST, HK_LIST_ZH))
     names = {s[:5]: [en.get(s[:5], ""), x[2], zh.get(s[:5], x[2])] for s, x in sorted(now.items())}
     (a.out / "names-hk.json").write_text(json.dumps(names, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    for y in a.years:
+    # On New Year's Day the year has no close yet, and so no table.
+    years = [y for y in a.years if y <= latest.year]
+    for y in years:
         if short := short_of_dividends(ev, y, latest):
             raise SystemExit(f"{y}: monthly dividends are missing ({', '.join(short)}); keeping the old tables")
-    for y in a.years:
+    for y in years:
         path = a.out / f"prices-{y}.bin"
         old = path.read_bytes() if path.exists() and not a.only else None
         blob = table(y, series, ev, rates, hk_closes, latest, old)
