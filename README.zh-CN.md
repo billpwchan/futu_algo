@@ -140,7 +140,12 @@ subprocess.run(["uvx", "futu-algo", "ask", "buy", "10", "NVDA", "--by", "my-bot"
 uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5));" 00700
 ```
 
-[![策略榜：恒指成分股按当时的名单跑 2016–2025，16 个策略里只有 1 个扣完成本还跑赢拿着不动](docs/images/site-board.png)](https://billpwchan.github.io/futu_algo/board/)
+<a href="https://billpwchan.github.io/futu_algo/board/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/site-board-dark.zh-CN.png">
+    <img src="docs/images/site-board.zh-CN.png" alt="策略榜：恒指成分股按当时的名单跑 2016–2025，16 个策略里只有 1 个扣完成本还跑赢拿着不动">
+  </picture>
+</a>
 
 恒指成分股按当时的名单，退市的也在里面，16 个策略只有 1 个跑赢拿着不动。加一个 YAML 文件、开一个 PR，就能把你的策略放上去。
 

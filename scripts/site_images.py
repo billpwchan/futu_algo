@@ -77,12 +77,12 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("FUTU_ALGO_CHROMIUM"))
 
-        def open_page(lang: str, theme: str, width: int, height: int, scale: int) -> Page:
+        def open_page(lang: str, theme: str, width: int, height: int, scale: int, path: str = "", ready: str = ".gap-curve") -> Page:
             page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=scale)
             page.add_init_script(
                 f"localStorage.setItem('futu-algo.lang', '{lang}'); localStorage.setItem('futu-algo.theme', '{theme}')")
-            page.goto(url)
-            page.wait_for_selector(".gap-curve")
+            page.goto(url + path)
+            page.wait_for_selector(ready)
             page.evaluate("document.fonts.ready")
             return page
 
@@ -105,6 +105,11 @@ def main() -> int:
             page = browser.new_page(viewport={"width": 1160, "height": 700}, device_scale_factor=2)
             page.set_content(record(lang, theme))
             page.locator("main").screenshot(path=ROOT / name.replace("review", "record"))
+            page.close()
+        for name, lang, theme in SHOTS:
+            page = open_page(lang, theme, 1280, 880, 2, "board/", "tbody tr:nth-child(16)")
+            page.wait_for_timeout(600)
+            page.screenshot(path=ROOT / name.replace("review", "site-board"))
             page.close()
         page = open_page("en", "paper", 1200, 630, 1)
         page.fill("#symbol", "NVDA")

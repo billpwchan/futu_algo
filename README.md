@@ -163,7 +163,12 @@ slippage, and does that beat holding them?
 uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5));" 00700 --lang en
 ```
 
-[![The strategy board: Hang Seng Index members as they were, 2016–2025; one of sixteen strategies beats just holding after costs](docs/images/site-board.png)](https://billpwchan.github.io/futu_algo/board/)
+<a href="https://billpwchan.github.io/futu_algo/board/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/site-board-dark.png">
+    <img src="docs/images/site-board.png" alt="The strategy board: Hang Seng Index members as they were, 2016–2025; one of sixteen strategies beats just holding after costs">
+  </picture>
+</a>
 
 Sixteen strategies on the Hang Seng Index as it was, delisted members included. One of them beats
 just holding. Add yours with a YAML file and a pull request.
