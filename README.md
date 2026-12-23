@@ -44,6 +44,9 @@ futu-algo score
 
 US and Hong Kong stocks and ETFs, by code. The advice does not depend on the numbers.
 
+Somebody asks you whether to sell? Send them the answer:
+[billpwchan.github.io/futu_algo/?sell=NVDA](https://billpwchan.github.io/futu_algo/?sell=NVDA)
+
 A few weeks on, it says who was right. This book is invented and the prices are real. Do Nothing is
 losing:
 

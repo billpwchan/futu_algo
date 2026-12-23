@@ -42,6 +42,8 @@ NVDA 最近 13 周跌了 37%。2023 年以来，13 周里跌了 30% 以上的美
 
 美股、港股和 ETF 都行，写代码就好。数字怎么变，建议都不变。
 
+有人问你该不该卖？把答案发给他：[billpwchan.github.io/futu_algo/?sell=NVDA](https://billpwchan.github.io/futu_algo/?sell=NVDA)
+
 过几个星期，它告诉你谁对。下面这本账是虚构的，价格是真实的。这一本里「别动」输了：
 
 ```text

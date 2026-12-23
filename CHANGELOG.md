@@ -18,7 +18,7 @@ and the rest keeps score of everyone else.
 
 ### Fixed
 
-- Dividends of stocks and funds that pay every month or every week (O, TLT, JEPI, SGOV and others) are complete again. The tables for 2024, 2025 and most of 2026 had none of them and 2023 lacked a few, so a sale of one looked too good and a purchase too bad. The builder now refuses to write a year in which known monthly payers fall short.
+- Dividends of stocks and funds that pay every month or every week (O, TLT, JEPI, SGOV and others) are complete again. The tables for 2024, 2025 and most of 2026 had none of them and 2023 lacked a few, so a sale of one looked too good and a purchase too bad. The builder now refuses to write a year in which known monthly payers fall short, and leaves out a session that is still open.
 - The review tells mainland Chinese stocks apart: 000001 is no longer taken for the Hong Kong stock 00001 on the page, a file with nothing but A-shares says that there are prices for US and Hong Kong stocks only, and the 买卖标志 column of mainland brokers is read.
 - On the page, a file whose trades all came from last year's options says so instead of "cannot be read".
 

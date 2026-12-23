@@ -40,6 +40,7 @@ add({
     '{year} 年以来，13 周里{moved}的{kind}有 {n} 次，接下来 13 周跑赢现金的占 {cash}，跑赢{fund}的占 {index}。',
     '{year} 年以來，13 周裡{moved}的{kind}有 {n} 次，接下來 13 周跑贏現金的佔 {cash}，跑贏{fund}的佔 {index}。',
   ],
+  'a.link': ['Copy the link', '复制链接', '複製連結'],
   'a.none': [
     'No prices for {x}. US and Hong Kong stocks and funds only, by code: NVDA, BRK.B, 0700.',
     '没有 {x} 的价格。只有美股和港股，写代码：NVDA、BRK.B、0700。',

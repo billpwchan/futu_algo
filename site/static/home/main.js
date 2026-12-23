@@ -439,11 +439,11 @@ const early = view.querySelector('input[type=file]');
 let waiting = early?.files[0] ?? null;
 early?.addEventListener('change', () => { if (state.report) takeFile(early.files[0]); else [waiting] = early.files; });
 
+const load = (url, set) => fetch(url).then((r) => (r.ok ? r.json() : null)).then((x) => { if (x) set(x); }).catch(() => {});
+const lists = Promise.all([load('data/names-hk.json', (x) => { names = x; }), load('data/years.json', (x) => { index = x; })]);
 const reword = ask({
   load: (year) => table(`data/prices-${year}.bin`), index: () => lists.then(() => index), name: (key) => nameOf(key), find: byName,
 });
 chrome('review', { relabel: () => { reword(); render(); } });
-const load = (url, set) => fetch(url).then((r) => (r.ok ? r.json() : null)).then((x) => { if (x) set(x); }).catch(() => {});
-const lists = Promise.all([load('data/names-hk.json', (x) => { names = x; }), load('data/years.json', (x) => { index = x; })]);
 await openSample(lists);
 if (waiting) await takeFile(waiting);

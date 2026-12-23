@@ -242,6 +242,7 @@ def test_asking_changes_the_reason_and_not_the_advice(browser, site) -> None:
     p.press("#symbol", "Enter")
     p.wait_for_function("document.querySelector('.ask .lead').textContent.startsWith('NVDA is at ')")
     assert "beat cash over the next 13" in lead.inner_text()
+    assert p.url == site + "?buy=NVDA"
     p.fill("#symbol", "tencent")
     p.click(".ask button[type=submit]")
     p.wait_for_function("document.querySelector('.ask .lead').textContent.startsWith('TENCENT')")
@@ -254,3 +255,17 @@ def test_asking_changes_the_reason_and_not_the_advice(browser, site) -> None:
     assert p.locator("h1").inner_text() == "别动。"
     assert problems == []
     p.close()
+
+
+def test_a_link_opens_on_its_answer(browser, site) -> None:
+    ctx = browser.new_context(locale="en-US", permissions=["clipboard-read", "clipboard-write"])
+    p = ctx.new_page()
+    p.set_default_timeout(8000)
+    p.goto(site + "?sell=0700")
+    p.wait_for_function("document.querySelector('.ask .lead').textContent.startsWith('TENCENT')")
+    p.wait_for_selector(".gap-curve")
+    assert p.input_value(".ask select") == "sell" and p.url == site + "?sell=00700"
+    p.click(".ask .link")
+    p.wait_for_function("document.querySelector('.ask .link').textContent === 'Copied'")
+    assert p.evaluate("navigator.clipboard.readText()") == site + "?sell=00700"
+    ctx.close()

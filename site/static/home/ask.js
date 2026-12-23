@@ -1,7 +1,7 @@
 // The first thing on the page: say what you are about to do. The answer never changes; what stocks
 // did after a move like this one stands under it.
 
-import { copy, lang, s } from '../js/ui.js';
+import { copy, h, lang, s } from '../js/ui.js';
 import { t } from '../strings.js';
 import { dayNumber } from '../review/table.js';
 import { priceOf } from './format.js';
@@ -25,6 +25,7 @@ export function ask({ load, index, name, find }) {
   const why = root.querySelector('.lead');
   const cmd = root.querySelector('.cmd code');
   const button = root.querySelector('.cmd button');
+  const link = h('button', { type: 'button', class: 'link' });
   let said = null; // { key, close, move, odds }, { none } or { failed }
   let data = null;
   let turn = 0;
@@ -49,8 +50,15 @@ export function ask({ load, index, name, find }) {
     form.symbol.setAttribute('aria-label', t('a.symbol'));
     form.do.setAttribute('aria-label', t('a.do'));
     button.textContent = s('r.copy');
-    why.textContent = because();
+    say();
   };
+
+  // An answer has an address, for whoever asks you the same thing.
+  const say = () => {
+    link.textContent = t('a.link');
+    why.replaceChildren(because(), ...(said?.key ? [' ', link] : []));
+  };
+  const address = () => `${location.pathname}?${form.do.value}=${encodeURIComponent(said.key.replace('.HK', ''))}`;
 
   const command = () => {
     const text = form.symbol.value.trim();
@@ -81,12 +89,18 @@ export function ask({ load, index, name, find }) {
       clearTimeout(slow);
       if (mine === turn) root.classList.remove('busy');
     }
-    why.textContent = because();
+    say();
+    command();
+    if (said.key) history.replaceState(null, '', address());
   }
 
   form.addEventListener('submit', (e) => { e.preventDefault(); answer(); });
   form.addEventListener('input', command);
   button.addEventListener('click', () => copy(cmd.textContent, button, s('r.copy')));
+  link.addEventListener('click', () => copy(new URL(address(), location).href, link, t('a.link')));
+  const asked = new URLSearchParams(location.search);
+  const side = ['sell', 'buy'].find((x) => asked.get(x));
+  if (side) { form.do.value = side; form.symbol.value = asked.get(side).slice(0, 40); answer(); }
   words();
   command();
   return words;

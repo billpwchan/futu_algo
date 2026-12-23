@@ -20,6 +20,8 @@
 :lang(zh) .ask h1 { letter-spacing: -.02em; margin-left: -.04em; }
 .ask .lead { grid-column: 1; margin-top: 22px; min-height: calc(3 * 1.6em); max-width: 38em; transition: opacity .2s var(--ease); }
 .ask.busy .lead { opacity: .35; }
+.ask .link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--taken); white-space: nowrap; }
+.ask .link:hover { text-decoration-color: var(--ink); }
 .ask .beside { grid-column: 2; grid-row: 1 / span 3; align-self: end; min-width: 0; }
 .ask .beside p { margin: 14px 0 0; font-size: 13px; line-height: 1.65; color: var(--ink2); }
 .ask .beside a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--taken); }
