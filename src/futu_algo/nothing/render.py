@@ -28,6 +28,11 @@ def _amount(x: float, ccy: str) -> str:
     return money(x, ccy) if x >= 1000 else money(0, ccy)[:-1] + f"{x:,.2f}"
 
 
+def _pct(x: float) -> str:
+    """Whole percent, a half rounded up as the page does it."""
+    return f"{math.floor(round(x * 100, 6) + 0.5)}%"
+
+
 def _qty(x: float) -> str:
     return f"{x:,.0f}" if abs(x - round(x)) < 5e-5 else f"{x:,.4f}".rstrip("0")
 
@@ -56,13 +61,13 @@ def _moves(o: Odds) -> str:
     """The bucket in words: rose 5 to 15%, fell more than 30%, moved less than 5%."""
     low, high = o.low, o.high
     if low is None:
-        return t("nothing.fell_over", x=f"{-(high or 0):.0%}")
+        return t("nothing.fell_over", x=_pct(-(high or 0)))
     if high is None:
-        return t("nothing.rose_over", x=f"{low:.0%}")
+        return t("nothing.rose_over", x=_pct(low))
     if low < 0 < high:
-        return t("nothing.flat", x=f"{high:.0%}")
+        return t("nothing.flat", x=_pct(high))
     a, b = sorted((abs(low), abs(high)))
-    return t("nothing.rose" if low > 0 else "nothing.fell", a=f"{a * 100:.0f}", b=f"{b:.0%}")
+    return t("nothing.rose" if low > 0 else "nothing.fell", a=f"{a * 100:.0f}", b=_pct(b))
 
 
 def answer(a: Answer, names: Mapping[str, str] | None = None, console: Console | None = None) -> None:
@@ -83,15 +88,15 @@ def answer(a: Answer, names: Mapping[str, str] | None = None, console: Console |
     out.print()
     if a.moved is not None:
         way = "same" if abs(a.moved) < 0.005 else "up" if a.moved > 0 else "down"
-        said = t(f"nothing.moved_{way}", name=name, x=f"{abs(a.moved):.0%}")
+        said = t(f"nothing.moved_{way}", name=name, x=_pct(abs(a.moved)))
         if o := a.odds:
             market = "HK" if i.key.endswith(".HK") else "US"
             kind = group(market, i.key.removesuffix(".HK"))
             said += (" " if not is_zh() else "") + t(
-                "nothing.odds", kind=t(f"nothing.kind.{kind}"), moved=_moves(o), cash=f"{o.cash:.0%}",
-                index=f"{o.index:.0%}", fund=t(f"nothing.fund.{market}"), n=f"{o.cases:,}", year=since())
+                "nothing.odds", kind=t(f"nothing.kind.{kind}"), moved=_moves(o), cash=_pct(o.cash),
+                index=_pct(o.index), fund=t(f"nothing.fund.{market}"), n=f"{o.cases:,}", year=since())
             say(said)
-            say(t("nothing.spread", a=f"{o.worst:.0%}", b=f"{o.best:.0%}"))
+            say(t("nothing.spread", a=_pct(o.worst), b=_pct(o.best)))
         else:
             say(said)
     say(t("nothing.fee", fee=_amount(i.fee, i.ccy)))

@@ -7,7 +7,7 @@ import { dayNumber } from '../review/table.js';
 import { date, priceOf } from './format.js';
 import { keyOf, moved, oddsOf, WEEKS } from './odds.js';
 
-const whole = (x) => `${Math.round(x * 100)}%`;
+const whole = (x) => `${Math.round(Number((x * 100).toFixed(6)))}%`;
 
 function moves({ low, high }) {
   if (low == null) return t('a.fell_over', { x: whole(-high) });

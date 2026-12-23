@@ -283,6 +283,10 @@ def test_it_reads_in_every_language(table: PriceTable, tmp_path: Path, capsys: p
     assert "{" not in out and not re.search(r"nothing\.[a-z]", out) and "TENCENT 00700" in out
 
 
+def test_a_half_percent_reads_as_on_the_page() -> None:
+    assert [render._pct(x) for x in (0.365, 0.355, 0.364, 0.3, 0.005)] == ["37%", "36%", "36%", "30%", "1%"]
+
+
 def test_from_the_command_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     book = tmp_path / "book.csv"
     day = date.today()
