@@ -33,7 +33,7 @@ Do Nothing says: do nothing.
   Do Nothing   keep the 100 NVDA
 
 NVDA is down 36% in 13 weeks. Of the US stocks that fell more than 30% in 13
-weeks, 43% beat cash over the next 13 and 38% beat the S&P 500 (2,308 cases
+weeks, 43% beat cash over the next 13 and 38% beat the S&P 500 (2,307 cases
 since 2023).
 The first of the two ran from 8% in the worst quarter to 64% in the best.
 The trade costs US$2.58 in fees.

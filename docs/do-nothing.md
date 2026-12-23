@@ -90,7 +90,7 @@ start in 2024.
 | Trailing stop, 15% off the high | 64%, +9.5 | 50%, +6.4 | 60%, +14.9 | 42%, −2.4 |
 | Sell in May, back in November | 31%, −11.6 | 65%, +8.2 | 68%, +16.4 | 45%, −0.8 |
 | Hold above the 10-week average |  | 66%, +8.0 | 61%, +5.6 | 52%, +1.1 |
-| Hold above the 40-week average |  | 65%, +3.6 | 69%, +6.5 | 51%, −0.1 |
+| Hold above the 40-week average |  | 65%, +3.6 | 69%, +6.5 | 51%, −0.2 |
 | Hold what rose in the last 13 weeks |  | 63%, +4.2 | 62%, +5.0 | 48%, −0.3 |
 | **Ahead on more than half of the stocks** | 6 of 7 | 6 of 10 | 10 of 10 | 2 of 10 |
 | **Ahead on average** | 6 of 7 | 10 of 10 | 10 of 10 | 1 of 10 |
@@ -101,14 +101,14 @@ start in 2024.
 |:--|--:|--:|--:|--:|
 | Take profit at +10% | 20%, −25.6 | 47%, +5.8 | 60%, +31.7 | 19%, −26.6 |
 | Take profit at +20% | 24%, −24.3 | 46%, +3.6 | 55%, +28.5 | 21%, −28.7 |
-| Take profit at +50% | 29%, −24.1 | 39%, −4.3 | 46%, +25.7 | 22%, −30.4 |
-| Stop loss at −8% | 26%, −14.9 | 47%, +4.8 | 65%, +24.8 | 22%, −18.2 |
-| Stop loss at −20% | 27%, −11.6 | 49%, +6.1 | 54%, +10.3 | 22%, −14.7 |
-| Trailing stop, 15% off the high | 23%, −18.3 | 49%, +4.7 | 57%, +23.8 | 22%, −21.6 |
-| Sell in May, back in November | 17%, −16.1 | 55%, +5.5 | 76%, +34.8 | 19%, −16.4 |
-| Hold above the 10-week average |  | 54%, +0.6 | 62%, +10.1 | 33%, −12.2 |
-| Hold above the 40-week average |  | 60%, +1.5 | 73%, +10.9 | 31%, −16.1 |
-| Hold what rose in the last 13 weeks |  | 60%, +2.9 | 62%, +8.2 | 33%, −11.9 |
+| Take profit at +50% | 29%, −24.1 | 39%, −4.3 | 46%, +25.7 | 22%, −30.6 |
+| Stop loss at −8% | 26%, −14.9 | 47%, +4.8 | 65%, +24.8 | 22%, −18.1 |
+| Stop loss at −20% | 27%, −11.6 | 49%, +6.1 | 54%, +10.3 | 23%, −14.7 |
+| Trailing stop, 15% off the high | 23%, −18.3 | 49%, +4.7 | 57%, +23.8 | 22%, −21.5 |
+| Sell in May, back in November | 17%, −16.1 | 55%, +5.5 | 76%, +34.8 | 19%, −16.3 |
+| Hold above the 10-week average |  | 54%, +0.6 | 62%, +10.1 | 33%, −12.1 |
+| Hold above the 40-week average |  | 60%, +1.5 | 73%, +10.9 | 31%, −16.0 |
+| Hold what rose in the last 13 weeks |  | 60%, +2.9 | 62%, +8.2 | 34%, −11.7 |
 | **Ahead on more than half of the stocks** | 0 of 7 | 4 of 10 | 9 of 10 | 0 of 10 |
 | **Ahead on average** | 0 of 7 | 9 of 10 | 10 of 10 | 0 of 10 |
 

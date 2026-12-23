@@ -7,7 +7,7 @@
    {
     "low": null,
     "high": -0.3,
-    "cases": 972,
+    "cases": 974,
     "cash": 0.324,
     "index": 0.348,
     "worst": 0.096,
@@ -16,7 +16,7 @@
    {
     "low": -0.3,
     "high": -0.15,
-    "cases": 2277,
+    "cases": 2278,
     "cash": 0.365,
     "index": 0.375,
     "worst": 0.135,
@@ -25,25 +25,25 @@
    {
     "low": -0.15,
     "high": -0.05,
-    "cases": 3041,
+    "cases": 3046,
     "cash": 0.385,
     "index": 0.401,
-    "worst": 0.176,
+    "worst": 0.175,
     "best": 0.742
    },
    {
     "low": -0.05,
     "high": 0.05,
-    "cases": 3713,
-    "cash": 0.42,
-    "index": 0.45,
-    "worst": 0.24,
+    "cases": 3722,
+    "cash": 0.419,
+    "index": 0.449,
+    "worst": 0.242,
     "best": 0.746
    },
    {
     "low": 0.05,
     "high": 0.15,
-    "cases": 2256,
+    "cases": 2258,
     "cash": 0.452,
     "index": 0.436,
     "worst": 0.203,
@@ -52,19 +52,19 @@
    {
     "low": 0.15,
     "high": 0.3,
-    "cases": 1515,
+    "cases": 1519,
     "cash": 0.427,
-    "index": 0.395,
+    "index": 0.396,
     "worst": 0.206,
     "best": 0.742
    },
    {
     "low": 0.3,
     "high": null,
-    "cases": 1354,
+    "cases": 1356,
     "cash": 0.416,
     "index": 0.387,
-    "worst": 0.2,
+    "worst": 0.198,
     "best": 0.674
    }
   ],
@@ -101,7 +101,7 @@
    {
     "low": null,
     "high": -0.3,
-    "cases": 2308,
+    "cases": 2307,
     "cash": 0.429,
     "index": 0.378,
     "worst": 0.082,
@@ -110,34 +110,34 @@
    {
     "low": -0.3,
     "high": -0.15,
-    "cases": 5247,
+    "cases": 5244,
     "cash": 0.497,
     "index": 0.42,
-    "worst": 0.298,
+    "worst": 0.299,
     "best": 0.707
    },
    {
     "low": -0.15,
     "high": -0.05,
-    "cases": 9181,
+    "cases": 9179,
     "cash": 0.531,
     "index": 0.446,
-    "worst": 0.312,
+    "worst": 0.31,
     "best": 0.822
    },
    {
     "low": -0.05,
     "high": 0.05,
-    "cases": 16989,
-    "cash": 0.546,
-    "index": 0.412,
-    "worst": 0.302,
+    "cases": 16910,
+    "cash": 0.547,
+    "index": 0.411,
+    "worst": 0.301,
     "best": 0.806
    },
    {
     "low": 0.05,
     "high": 0.15,
-    "cases": 11305,
+    "cases": 11304,
     "cash": 0.518,
     "index": 0.398,
     "worst": 0.274,
@@ -146,7 +146,7 @@
    {
     "low": 0.15,
     "high": 0.3,
-    "cases": 7033,
+    "cases": 7032,
     "cash": 0.506,
     "index": 0.427,
     "worst": 0.252,
@@ -155,7 +155,7 @@
    {
     "low": 0.3,
     "high": null,
-    "cases": 4472,
+    "cases": 4469,
     "cash": 0.457,
     "index": 0.404,
     "worst": 0.234,

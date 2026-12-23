@@ -181,7 +181,7 @@ def test_a_stock_that_has_not_traded(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert a.moved is None and a.odds is None
     s = nothing.score([a.idea], only(t), today=t.end)
     render.score(s)
-    assert s.stale == ["X"] and "stopped trading" in capsys.readouterr().out
+    assert s.stale == ["X"] and "no new price" in capsys.readouterr().out
 
 
 def test_the_book_keeps_every_digit_and_every_line(table: PriceTable, tmp_path: Path) -> None:

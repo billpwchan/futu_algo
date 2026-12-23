@@ -42,9 +42,9 @@ add({
   ],
   'a.link': ['Copy the link', '复制链接', '複製連結'],
   'a.stale': [
-    '{name} last traded on {d}. There is no recent move to go by.',
-    '{name} 最后一次交易是 {d}，没有最近的涨跌可以参考。',
-    '{name} 最後一次交易是 {d}，沒有最近的升跌可以參考。',
+    'There has been no new price for {name} since {d}, so no recent move to go by.',
+    '{name} 从 {d}起就没有新价格，没有最近的涨跌可以参考。',
+    '{name} 從 {d}起就沒有新價格，沒有最近的升跌可以參考。',
   ],
   'a.none': [
     'No prices for {x}. US and Hong Kong stocks and funds only, by code: NVDA, BRK.B, 0700.',
@@ -195,7 +195,7 @@ add({
   'w.mismatch': ['The prices of {x} do not match the market, so the file\'s own prices are used.', '{x} 的成交价和行情对不上，改用文件里的价格。', '{x} 的成交價和行情對不上，改用檔案裡的價格。'],
   'w.after_table': ['Not counted yet: {n} trades after {d}.', '{d}之后的 {n} 笔还没有算进来。', '{d}之後的 {n} 筆還沒有算進來。'],
   'w.more': ['{x} and {n} more', '{x} 等 {m} 只', '{x} 等 {m} 隻'],
-  'w.stale': ['{x} stopped trading before {d}; the last price on record is used.', '{x} 在{d}之前已经停止交易，用的是最后的价格。', '{x} 在{d}之前已經停止交易，用的是最後的價格。'],
+  'w.stale': ['{x} had no new price in the ten days to {d}; the last one is used.', '{x} 在{d}之前的十天里没有新价格，用的是最后的价格。', '{x} 在{d}之前的十天裡沒有新價格，用的是最後的價格。'],
   'w.no_rate': ['No exchange rate for {c}; amounts in it are left out.', '没有 {c} 的汇率，这部分没有算进来。', '沒有 {c} 的匯率，這部分沒有算進來。'],
   'w.move_unpriced': [
     '{x} moved in or out on a day without a price; the statement\'s price is used.',

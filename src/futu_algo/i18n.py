@@ -620,9 +620,9 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "{names} 的公開價格和你的成交價差得太遠，用的是檔案裡最後的價格。",
     ),
     "review.w.stale": (
-        "{names} stopped trading before {end}; the last price on record is used.",
-        "{names} 在 {end} 之前已经没有交易，用的是最后的价格。",
-        "{names} 在 {end} 之前已經沒有交易，用的是最後的價格。",
+        "{names} had no new price in the ten days to {end}; the last one is used.",
+        "{names} 在 {end} 之前的十天里没有新价格，用的是最后的价格。",
+        "{names} 在 {end} 之前的十天裡沒有新價格，用的是最後的價格。",
     ),
     "review.w.dates": (
         "Dates such as {example} are read as {order}.",
@@ -908,9 +908,9 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
     ),
     "nothing.unpriced": ("No prices for {names}, so left out.", "{names} 没有价格，没算进来。", "{names} 沒有價格，沒算進來。"),
     "nothing.stale": (
-        "{names} stopped trading before {end}; the last price on record is used.",
-        "{names} 在 {end}之前已经没有交易，用的是最后的价格。",
-        "{names} 在 {end}之前已經沒有交易，用的是最後的價格。",
+        "{names} had no new price in the ten days to {end}; the last one is used.",
+        "{names} 在 {end}之前的十天里没有新价格，用的是最后的价格。",
+        "{names} 在 {end}之前的十天裡沒有新價格，用的是最後的價格。",
     ),
     "nothing.err.form": (
         "say it like: futu-algo ask sell 100 NVDA, or: futu-algo ask buy 200 0700.HK at 610",
@@ -929,9 +929,9 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "寫股數，不寫金額：futu-algo ask 買 10 NVDA",
     ),
     "nothing.err.stale": (
-        "{symbol} last traded on {day}, so there is no price of today to go by. Name one: at 12.50",
-        "{symbol} 最后一次交易是 {day}，没有现在的价格。自己写一个，比如：价 12.50",
-        "{symbol} 最後一次交易是 {day}，沒有現在的價格。自己寫一個，例如：價 12.50",
+        "there has been no new price for {symbol} since {day}. Name one: at 12.50",
+        "{symbol} 从 {day} 起就没有新价格。自己写一个，比如：价 12.50",
+        "{symbol} 從 {day} 起就沒有新價格。自己寫一個，例如：價 12.50",
     ),
     "nothing.err.nobody": (
         "nothing by {by} in {book}. The names in it: {names}",

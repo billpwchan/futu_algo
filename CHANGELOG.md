@@ -20,7 +20,7 @@ and the rest keeps score of everyone else.
 
 - Dividends of stocks and funds that pay every month or every week (O, TLT, JEPI, SGOV and others) are complete again. The tables for 2024, 2025 and most of 2026 had none of them and 2023 lacked a few, so a sale of one looked too good and a purchase too bad. The builder now refuses to write a year in which known monthly payers fall short, and leaves out a session that is still open.
 - A price table built while New York trades has the closes of the day before, which Yahoo leaves empty at that hour, and one built late keeps no Hong Kong closes of another day. Without the last session's closes nothing is written.
-- Hong Kong stocks that have been halted for weeks or years looked as if they had just traded, because Yahoo repeats their last price on the newest day. The review says again that they stopped trading.
+- Hong Kong stocks that have been halted for weeks or years looked as if they had just traded, because Yahoo repeats their last price on the newest day. The review says again that it uses an old price.
 - The review tells mainland Chinese stocks apart: 000001 is no longer taken for the Hong Kong stock 00001 on the page, a file with nothing but A-shares says that there are prices for US and Hong Kong stocks only, and the 买卖标志 column of mainland brokers is read.
 - On the page, a file whose trades all came from last year's options says so instead of "cannot be read".
 
