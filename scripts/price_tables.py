@@ -202,29 +202,33 @@ def quiet(series: dict[str, tuple[list[date], list[float]]], ends: list[date], s
 
 
 def fill(series: dict[str, tuple[list[date], list[float]]], open_days: dict[str, list[date]]) -> int:
-    """Put back the session before the newest one. Yahoo has no daily price for it until some time later,
-    but gives it as the previous close of the newest."""
-    todo = {}
+    """Put back the last two sessions. For hours after a close, and again once the next session has begun, Yahoo has
+    no daily price for many stocks; the view of the newest day has it, as its price or as its previous close."""
+    todo: dict[str, tuple[date, date, set[date]]] = {}
     for where, days in open_days.items():
         hole, newest = days[-2:]
         for s, (seen, _) in series.items():
             i = bisect_right(seen, hole)
-            if market(s) == where and i and 0 < (hole - seen[i - 1]).days <= STALE_DAYS:
-                todo[s] = (hole, newest)
+            if market(s) == where and i and (hole - seen[i - 1]).days <= STALE_DAYS and (
+                    gone := {d for d in (hole, newest) if d not in seen and over(d, where)}):
+                todo[s] = (hole, newest, gone)
     n = 0
     for s, row in (spark(list(todo), "1d") if todo else {}).items():
-        hole, newest = todo[s]
-        close, stamps = row.get("chartPreviousClose"), row.get("timestamp")
-        if stamps and day_of(stamps[-1], s) == hole:  # Not traded yet in the newest session.
-            close = (row.get("close") or [None])[-1]
-        elif stamps and day_of(stamps[-1], s) != newest:
-            close = None
-        if close and close > 0:
-            days, values = series[s]
-            i = bisect_right(days, hole)
-            days.insert(i, hole)
-            values.insert(i, float(close))
-            n += 1
+        hole, newest, gone = todo[s]
+        stamps, now, before = row.get("timestamp"), (row.get("close") or [None])[-1], row.get("chartPreviousClose")
+        seen_on = day_of(stamps[-1], s) if stamps else None
+        # A stock that has not traded in the newest session shows the one before it.
+        if seen_on is None:
+            found = {} if over(newest, market(s)) else {hole: before}
+        else:
+            found = {newest: now, hole: before} if seen_on == newest else {hole: now} if seen_on == hole else {}
+        for day in sorted(gone & set(found)):
+            if (close := found[day]) and close > 0:
+                days, values = series[s]
+                i = bisect_right(days, day)
+                days.insert(i, day)
+                values.insert(i, float(close))
+                n += 1
     return n
 
 
@@ -547,7 +551,7 @@ def main() -> int:
     if len(series) < 0.8 * len(symbols):
         raise SystemExit("too many symbols without prices; keeping the old tables")
     open_days = {where: sessions(where) for where in TZ}
-    print(f"{fill(series, open_days)} closes of the session before put back", flush=True)
+    print(f"{fill(series, open_days)} closes of the last two sessions put back", flush=True)
     # Hong Kong is done hours before New York. The table ends on a day that is over in both.
     latest = max(d for where, days in open_days.items() for d in days if over(d, where) and over(d, "US") and d <= a.until)
     ends = [min(date(y, 12, 31), latest) for y in a.years]

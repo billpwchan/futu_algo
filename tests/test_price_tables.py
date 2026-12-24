@@ -99,6 +99,7 @@ def test_yahoos_missing_day_is_put_back(tables: ModuleType, monkeypatch: pytest.
             "OLD": {"timestamp": [noon - 9 * 86400], "chartPreviousClose": 7.0},
             "QUIET": {"timestamp": [noon - 86400], "close": [2.05], "chartPreviousClose": 2.28}}
     monkeypatch.setattr(tables, "get", lambda *_: json.dumps(said).encode())
+    monkeypatch.setattr(tables, "over", lambda day, _: day < wed)
     series = {"NVDA": ([mon, wed], [141.44, 135.9]), "BRK.B": ([mon], [479.0]), "OLD": ([mon], [6.0]), "HAS": (days, [1.0, 2.0, 3.0]),
               "QUIET": ([mon], [2.28]),
               "GONE": ([date(2026, 11, 20)], [5.0])}
@@ -107,6 +108,25 @@ def test_yahoos_missing_day_is_put_back(tables: ModuleType, monkeypatch: pytest.
     assert series["QUIET"] == ([mon, tue], [2.28, 2.05])
     assert series["NVDA"] == (days, [141.44, 134.93, 135.9]) and series["BRK.B"] == ([mon, tue], [479.0, 480.0])
     assert series["OLD"][0] == [mon] and series["GONE"][0] == [date(2026, 11, 20)]
+
+
+def test_a_close_yahoo_has_not_filed_yet_is_put_back(tables: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    """For hours after the close many daily prices are empty, while the view of the day has them."""
+    mon, tue, _ = days = [date(2026, 12, d) for d in (21, 22, 23)]
+    noon = int(datetime(2026, 12, 23, 12, tzinfo=tables.TZ["US"]).timestamp())
+    said = {"KRUS": {"timestamp": [noon], "close": [20.49], "chartPreviousClose": 19.07},
+            "BOTH": {"timestamp": [noon], "close": [3.0], "chartPreviousClose": 2.0},
+            "EMPTY": {"timestamp": [noon], "close": [None], "chartPreviousClose": 4.0},
+            "SILENT": {"timestamp": None, "chartPreviousClose": 9.0},
+            "HALTED": {"timestamp": [noon - 86400], "close": [5.0], "chartPreviousClose": 5.1}}
+    monkeypatch.setattr(tables, "get", lambda *_: json.dumps(said).encode())
+    monkeypatch.setattr(tables, "over", lambda *_: True)
+    series = {"KRUS": ([mon, tue], [20.44, 19.07]), "BOTH": ([mon], [1.0]), "EMPTY": ([mon, tue], [4.1, 4.0]),
+              "SILENT": ([mon], [9.5]), "HALTED": ([mon, tue], [5.1, 5.0])}
+    assert tables.fill(series, {"US": days}) == 3
+    assert series["KRUS"] == (days, [20.44, 19.07, 20.49]) and series["BOTH"] == (days, [1.0, 2.0, 3.0])
+    # No price, or a view that does not say which day its price is from: left out.
+    assert series["EMPTY"][0] == [mon, tue] and series["SILENT"][0] == [mon] and series["HALTED"][0] == [mon, tue]
 
 
 def test_a_table_without_its_last_session_is_not_written(tables: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
