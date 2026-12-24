@@ -126,6 +126,26 @@ def snapshots(text: str) -> Values:
     return {f"2026-{MONTHS[m]:02}-{int(d):02}": float(v.replace(",", "")) for m, d, v in found}
 
 
+def broker(y: Year) -> None:
+    """LLM-Portfolio-Manager keeps one file and writes it over: its Alpaca account of US$100,000 is read from the file's history."""
+    repo, path, name = "Vishvesh-Trivedi/LLM-Portfolio-Manager", "StockScreener/portfolio.json", "LLM-Portfolio-Manager"
+    commits: dict[str, str] = {}
+    for page in range(1, 20):
+        url = f"https://api.github.com/repos/{repo}/commits?sha={READ_AT[repo]}&path={path}&per_page=100&page={page}"
+        new = {c["sha"]: c["commit"]["committer"]["date"] for c in json.loads(fetch(url, y.home / f"{name}-commits-{page}.json"))}
+        commits |= new
+        if len(new) < 100:
+            break
+    (folder := y.home / name).mkdir(exist_ok=True)
+    with ThreadPoolExecutor(8) as pool:
+        texts = list(pool.map(lambda c: fetch(f"https://raw.githubusercontent.com/{repo}/{c}/{path}", folder / f"{c}.json"), commits))
+    values: Values = {}
+    for at, text in sorted(zip(commits.values(), texts, strict=True)):
+        if worth := json.loads(text).get("broker_equity"):
+            values[datetime.fromisoformat(at).astimezone(NEW_YORK).date().isoformat()] = worth
+    y.beside(name, values, None, (0,))
+
+
 def accounts(y: Year) -> None:
     print("Accounts that publish what they are worth")
     rows = json.loads(y.read("noopdude1-coder/claude-investment-trader", "docs/equity.json"))
@@ -138,12 +158,7 @@ def accounts(y: Year) -> None:
     orders = [r for r in csv.DictReader(io.StringIO(y.read("ejmacor/Claude-Trader-Experiment-", "logs/trade_log.csv")))
               if r["skipped"] == "False"]
     print(f"    {len(orders)} orders, the last on {orders[-1]['date']}")
-    book = json.loads(y.read("Vishvesh-Trivedi/LLM-Portfolio-Manager", "StockScreener/portfolio.json"))
-    a, b = book["created"], book["last_updated"][:10]
-    first, last = (y.days[bisect_right(y.days, d) - 1] for d in (a, b))
-    print(f"  {'LLM-Portfolio-Manager':34s}{a} to {b}            account "
-          f"{100 * (book['broker_equity'] / book['starting_capital'] - 1):+6.1f}%  S&P 500 "
-          f"{100 * (y.spy[last] / y.spy[first] - 1):+6.1f}%  {len(book['closed_trades'])} trades closed")
+    broker(y)
     page = re.sub(r"<[^>]+>", " ", y.read("dandisto-TC/claude-trading-dashboard", "index.html"))
     found = re.search(r"AI portfolio \(Claude\)\s+\$([\d,]+)\s+\$([\d,]+)", page)
     assert found
@@ -245,9 +260,9 @@ def picture(nights: dict[str, list[tuple[str, bool, int]]], lang: str, theme: st
                f'<text class="s" x="{split - 12}" y="16" text-anchor="end">{words[0]}</text><text class="s" x="{split + 12}" y="16">{words[1]}</text>')
     svg = f'<svg viewBox="0 0 1032 {high}" height="{high}">{"".join(out)}</svg>'
     return PAGE.format(
-        lang=lang, ground=ground, ink=ink, ink2=ink2, ink3=ink3, svg=svg, size=68 if zh else 58, track="0" if zh else "-0.02em",
+        lang=lang, ground=ground, ink=ink, ink2=ink2, ink3=ink3, svg=svg, size=76 if zh else 64, track="0" if zh else "-0.02em",
         sans='"PingFang SC", sans-serif' if zh else '"Helvetica Neue", Arial, sans-serif',
-        title="你让 AI 交易多少，它就交易多少" if zh else "An AI trades as much as it is told to",
+        title="三个 AI，必须交易时才交易" if zh else "Three AIs traded while they had to",
         note="每一列是一晚，每个方块是一笔新选股。细横线表示那晚交了卷，但一笔都没选。" if zh else
              "A column is a night, a square is a new pick. A thin line is an answer with no pick in it.")
 

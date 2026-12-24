@@ -2,12 +2,12 @@
 
 [中文](ai-traders-2026.zh-CN.md) · [2025: six models against a dart](ai-traders.md)
 
-## An AI trades as much as it is told to
+## Three AIs traded while they had to
 
 In [AI Stock Picks Arena](https://github.com/arinouri/ai-stock-picks-arena), Claude, ChatGPT and Grok pick US stocks every trading night, beside a "fruit fly" that picks at
 random. At first each had to hand in exactly five one-day trades and five swing trades, and fewer was an error. On the evening of
-15 October 2026 the instructions turned round. An AI may now pass, and is [told that forcing a weak idea is what costs it](https://github.com/arinouri/ai-stock-picks-arena/commit/dae33d47).
-It is also shown [how the random picks did](https://github.com/arinouri/ai-stock-picks-arena/commit/79e7f32c), and [how much of the difference could be luck](https://github.com/arinouri/ai-stock-picks-arena/commit/6492cab8).
+15 October 2026 the instructions turned round. An AI may now pass, and is [told not to force a weak idea](https://github.com/arinouri/ai-stock-picks-arena/commit/dae33d47).
+If it does not beat the random picks it is [asked to say so](https://github.com/arinouri/ai-stock-picks-arena/commit/79e7f32c), and it is shown [how much of the difference could be luck](https://github.com/arinouri/ai-stock-picks-arena/commit/6492cab8).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/pass-dark.png">
@@ -21,14 +21,12 @@ It is also shown [how the random picks did](https://github.com/arinouri/ai-stock
 | Grok | 25 on 2 nights | 2 on 4 nights |
 
 Grok shows it best. On that evening it had already handed in eleven picks. Half an hour later, under the new instructions, it took them back and
-handed in two. ChatGPT still made ten that night, and three in the thirteen after it. Claude keeps answering, holds what it has and buys nothing. It writes that
-it has not beaten the random picks, which the new instructions ask an AI to say when it is so.
+handed in two. ChatGPT handed in one, made it ten four minutes later, and picked three in the thirteen nights after that. Claude still answers, holds what
+it has, and on most nights buys nothing.
 
-So these AIs did not find out that trading was a mistake, and before that they had not decided to trade either. They did both
-times what they were asked. Whoever reads that an AI "chose" to buy should first look at whether it was allowed not to.
-
-This is one arena. Everything changed on one evening, and chip stocks were falling that week, so it does not show which part
-did how much.
+The record cannot say how much of this was the new wording and how much their own losses, which they give as a reason too. It is one arena, everything
+changed on one evening, and chip stocks were falling that week. But before that evening nobody could have seen it: an AI that may not pass cannot show that it
+would. Whoever reads that an AI "chose" to buy should first look at whether it was allowed not to.
 
 ## Most records end before they can say anything
 
@@ -38,14 +36,14 @@ did how much.
 |:--|--:|
 | Found | 1,076 |
 | With changes on 20 different days or more | 114 |
-| Of those, with a data file from 20 different days or more | 50 |
-| Of those, where we could check what an AI did with US stocks | 9 |
+| Of those, with a data, text or web page file from 20 different days or more | 50 |
+| Of those, where we could check 20 days or more of an AI with US stocks or funds | 9 |
 
 The nine hold 19 AI accounts. In the week before Christmas, four of them placed a new order.
 
 ## Nine accounts beside the S&P 500
 
-These publish what the account is worth. Each is measured over its own days.
+These publish what the account is worth. Each is measured over its own days, from its first record.
 
 | Account | Days | Account | S&P 500 | t |
 |:--|:--|--:|--:|--:|
@@ -53,17 +51,18 @@ These publish what the account is worth. Each is measured over its own days.
 | [Claude_Trader](https://github.com/HOSH19/Claude_Trader) | 27 Apr – 24 Jul | −1.2% | +3.6% | |
 | [mindx-portfolio](https://github.com/nuntipatrukpo-coder/mindx-portfolio) | 8 May – 11 Sep | +4.4% | +3.9% | 0.0 |
 | [Claude-Trader-Experiment](https://github.com/ejmacor/Claude-Trader-Experiment-) | 2 Jul – 23 Dec | −6.1% | −0.8% | −1.0 |
-| [LLM-Portfolio-Manager](https://github.com/Vishvesh-Trivedi/LLM-Portfolio-Manager) | 3 Aug – 1 Dec | −1.9% | −2.2% | |
+| [LLM-Portfolio-Manager](https://github.com/Vishvesh-Trivedi/LLM-Portfolio-Manager) | 16 Sep – 1 Dec | −1.9% | −1.7% | −0.5 |
 | [claude-trading-dashboard](https://github.com/dandisto-TC/claude-trading-dashboard) | 31 Aug – 23 Dec | −5.9% | −3.7% | |
 | [papertrades.ai](https://github.com/madebysm/aipapertrades), Gemini | 28 Oct – 27 Nov | +8.4% | −4.0% | +1.4 |
 | papertrades.ai, ChatGPT | 28 Oct – 27 Nov | −1.8% | −4.0% | −0.8 |
 | papertrades.ai, Claude | 28 Oct – 27 Nov | −3.4% | −4.0% | −1.7 |
 
-Five are ahead of the index and four behind. The last column says how far an account is from luck, after its share of the market's
-moves: between −2 and 2, chance can explain it. **All six that can be measured are inside.** That is not a verdict on the models. A few months are too
+Four are ahead of the index and five behind. That can hang on one day: from 17 September LLM-Portfolio-Manager would be ahead. The last column says how far an account is from luck, after its share of the market's
+moves: between −2 and 2, chance can explain it. **All seven that can be measured are inside.** That is not a verdict on the models. A few months are too
 short for almost any trader to get out of that range.
 
-claude-trading-dashboard asks the better question. It runs the same rules once more without the AI, and that shadow lost 11.1%.
+claude-trading-dashboard asks the better question: what does the AI add? It runs the same rules once more without the AI, and that copy lost 11.1%. Since
+16 October it also has fifteen calm stocks to beat. They made 0.8% while the AI lost 5.8%, and the page itself says that the AI is failing the test so far.
 
 ## Three ways a leaderboard misleads
 
@@ -86,7 +85,9 @@ If you run such a contest: count the days a model did not answer, show every new
   crypto, sports and more, which are not counted here.
 - Some logs write down Friday's close as Saturday's. Where the log does not say, the day that fits the market better is used.
 - Claude_Trader's log was too high for six weeks, by its own correction of 1 July. Its first and last day stand, but its t would say nothing.
-- claude-trading-dashboard's figures are from its own page, and LLM-Portfolio-Manager gives no value for each day, so neither has a t.
+- claude-trading-dashboard's figures are from its own page, so it has no t. LLM-Portfolio-Manager counts from the evening its US$100,000 account appears.
+- Claude-Trader-Experiment placed its last order on 11 August. claude-investment-trader held only funds of whole sectors.
+- [ai-trader-experiment](https://github.com/martincouairon/ai-trader-experiment) is left out: its AI may buy anything, and turned to US shares only on 4 December.
 - Before 15 October the picks include five long-term ones on each AI's first night, beside the ten.
 - Projects in which rules choose the stocks and a model only adds a little to the score are left out.
 - The searches are listed in the script. They find what a project says about itself, and only public ones. There will be some we did not see.
