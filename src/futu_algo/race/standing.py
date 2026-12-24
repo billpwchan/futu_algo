@@ -19,7 +19,17 @@ from pathlib import Path
 from typing import Any
 
 from futu_algo.race import material, web
-from futu_algo.race.account import FUNDS, Account, Closes, Season, closing, log, orders_of, run, settle
+from futu_algo.race.account import (
+    FUNDS,
+    Account,
+    Closes,
+    Season,
+    closing,
+    log,
+    orders_of,
+    run,
+    settle,
+)
 from futu_algo.race.luck import luck
 from futu_algo.race.picture import draw
 from futu_algo.review.table import PriceTables

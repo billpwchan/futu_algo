@@ -5,6 +5,8 @@
 import { round2, usFees } from '../usfees.js';
 
 export const MOST_ORDERS = 10;
+// More than anybody can pay for.
+const MOST_SHARES = 1e6;
 // No purchase may take one stock past this share of the account. The index and bond funds are free of it.
 export const MOST_IN_ONE = 0.25;
 export const FUNDS = ['VOO', 'QQQ', 'IWM', 'TLT', 'BIL', 'GLD'];
@@ -117,7 +119,7 @@ export function after(account, orders, closes) {
 
 function whole(x) {
   const n = Math.trunc(x) || 0;
-  return Number.isFinite(n) ? n : 0;
+  return Number.isFinite(n) ? Math.min(n, MOST_SHARES) : 0;
 }
 
 /**
