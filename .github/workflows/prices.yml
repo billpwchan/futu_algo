@@ -20,6 +20,7 @@ concurrency:
 
 jobs:
   tables:
+    if: github.repository == 'billpwchan/futu_algo'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:

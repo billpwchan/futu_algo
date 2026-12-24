@@ -29,7 +29,7 @@ env:
 
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: github.repository == 'billpwchan/futu_algo' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -68,13 +68,19 @@ jobs:
           persist-credentials: false
           ref: race
           path: _race
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: players
+          path: _players
       - name: Build
-        run: RACE=_race PRICES=prices site/build.sh _site
+        run: RACE=_race PLAYERS=_players PRICES=prices site/build.sh _site
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site
   deploy:
+    if: github.repository == 'billpwchan/futu_algo'
     needs: build
     runs-on: ubuntu-latest
     permissions:

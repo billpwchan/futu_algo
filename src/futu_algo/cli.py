@@ -2,7 +2,7 @@
 
     futu-algo ask sell 100 NVDA            what doing nothing has to say about it; writes the idea down
     futu-algo score                        the ideas so far against doing nothing, the index and a dart
-    futu-algo race "claude -p"             enter a model into the race against doing nothing
+    futu-algo race "claude -p"             enter a model into the race against doing nothing (or: deepseek, my_rule.py)
     futu-algo score trades.csv             the same for the trades in a file, a broker's or a bot's
     futu-algo review statement.xlsx        did this year's trades beat doing nothing (file or --opend)
     futu-algo verify "<formula>" 00700     what a strategy keeps after HK costs (no account needed)
@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import logging
 import os
@@ -31,6 +32,7 @@ import signal
 import sys
 import tempfile
 import threading
+import uuid
 from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
@@ -597,26 +599,56 @@ def cmd_score(args: argparse.Namespace) -> int:
 
 def cmd_race(args: argparse.Namespace) -> int:
     from futu_algo.i18n import set_lang, t
+    from futu_algo.race import fork
+    from futu_algo.race.brain import brain_of
     from futu_algo.race.entry import Entry, enter, public
-    from futu_algo.race.render import show
+    from futu_algo.race.player import RaceError
+    from futu_algo.race.render import nobody, show, summary
     from futu_algo.review import PriceTables
 
     set_lang(args.lang)
+    # The page of the workflow run, when a fork plays there.
+    page = os.environ.get("GITHUB_STEP_SUMMARY") if args.public else None
+    entry: Entry | None = None
     try:
-        if args.player:
-            tables = PriceTables(Path(args.prices)) if args.prices else None
-            folder = Path(args.folder).expanduser() if args.folder else None
-            entry = enter(args.player, name=args.name, folder=folder, tables=tables)
-        else:
+        tables = PriceTables(Path(args.prices)) if args.prices else None
+        if args.player is None:
+            if args.public or args.again or args.words:
+                raise RaceError(t("race.no_player"))
             entry = Entry(public()["standing"])
+        elif args.public and (args.name or args.folder):
+            raise RaceError(t("race.own_only"))
+        elif brain := brain_of(args.player, args.words or ""):
+            if args.public:
+                entry = fork.enter_public(fork.find(), brain, again=args.again, tables=tables)
+            else:
+                folder = Path(args.folder).expanduser() if args.folder else None
+                entry = enter(brain, name=args.name, folder=folder, tables=tables, again=args.again)
     except FutuAlgoError as exc:
         print(f"{t('verify.error')}{exc}", file=sys.stderr)
+        if page:
+            _append(page, f"<pre>\n{html.escape(str(exc))}\n</pre>\n")
         return 2
-    if args.json:
+    if page:
+        _append(page, summary(entry))
+    # GitHub obeys lines that begin with ::, and a model may write one.
+    token = uuid.uuid4().hex if os.environ.get("GITHUB_ACTIONS") == "true" else ""
+    if token:
+        print(f"::stop-commands::{token}")
+    if entry is None:
+        nobody()
+    elif args.json:
         print(json.dumps(entry.own or entry.public, ensure_ascii=False, indent=2))
     else:
         show(entry)
+    if token:
+        print(f"::{token}::")
     return 0
+
+
+def _append(path: str, text: str) -> None:
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(text)
 
 
 def cmd_board(args: argparse.Namespace) -> int:
@@ -744,11 +776,17 @@ def build_parser() -> argparse.ArgumentParser:
     race = sub.add_parser(
         "race",
         help="AI models against doing nothing, on the same US stocks; enter your own",
-        description="Without a command, the standing of the public race and the orders for the next session. With one, "
-        "your model gets the same material and the same portfolio, and its record is kept on this computer.",
+        description="Without a player, the standing of the public race and the orders for the next session. With one, "
+        "it gets the same material and the same portfolio as the others, and its record is kept on this computer, or in your "
+        "fork on GitHub with --public.",
     )
-    race.add_argument("player", nargs="?", metavar="COMMAND", help='a command that reads a question and prints an answer, in quotes: "claude -p"')
-    race.add_argument("--name", help="what to call your player (default: from the command)")
+    race.add_argument("player", nargs="?", metavar="PLAYER", help='a command that reads a question and prints an answer, in quotes: "claude -p"; '
+                      "or a model whose key you have: deepseek, openrouter/z-ai/glm-5.3:free; or a file with a function trade(portfolio, market, news); "
+                      "or a folder like race/ in the repository")
+    race.add_argument("--words", metavar="TEXT", help="your own instructions to the model or command")
+    race.add_argument("--public", action="store_true", help="enter the race for everybody to see: the orders go to the branch player of your fork")
+    race.add_argument("--again", action="store_true", help="answer once more for a session that has its orders, as long as there is time")
+    race.add_argument("--name", help="what to call your player (default: from the command, the model or the file)")
     race.add_argument("--folder", metavar="DIR", help="where its record is kept (default: ~/.do-nothing-race)")
     race.add_argument("--json", action="store_true", help="print the answer as JSON")
     race.add_argument("--lang", help="en, zh-Hans or zh-Hant (default: system language)")

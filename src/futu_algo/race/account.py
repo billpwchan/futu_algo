@@ -13,6 +13,7 @@ import csv
 import io
 import json
 import math
+from bisect import bisect_right
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
@@ -137,6 +138,11 @@ class Closes:
                 self.months[at] = table
                 self.sessions += [d for d in table.sessions["US"] if start <= d <= until]
             at = (at[0] + at[1] // 12, at[1] % 12 + 1)
+        # What was worked out before: a season has the same few hundred stocks for every player. How many yearly
+        # tables there were is in the key, because the host adds earlier ones.
+        self._events: dict[tuple[str, int], list[tuple[date, int, float]]] = {}
+        self._prices: dict[tuple[str, date, int], float | None] = {}
+        self._gone: dict[tuple[str, date], bool] = {}
 
     def close(self, symbol: str, day: date) -> float | None:
         """The close of ``day`` itself."""
@@ -145,30 +151,45 @@ class Closes:
 
     def price(self, symbol: str, day: date) -> float | None:
         """The close of ``day``, or the last one before it, in today's shares, for a stock that did not trade."""
-        for d in reversed([d for d in self.sessions if d <= day]):
-            if close := self.close(symbol, d):
-                return close / self.turned(symbol, d, day)[0]
-        return None
+        key = (symbol, day, len(self.years))
+        if key not in self._prices:
+            last = next(((d, c) for d in reversed(self._until(day)) if (c := self.close(symbol, d))), None)
+            self._prices[key] = last[1] / self.turned(symbol, last[0], day)[0] if last else None
+        return self._prices[key]
 
     def gone(self, symbol: str, day: date) -> bool:
-        last = [d for d in self.sessions if d <= day][-GONE:]
-        return len(last) == GONE and not any(self.close(symbol, d) for d in last)
+        key = (symbol, day)
+        if key not in self._gone:
+            last = self._until(day)[-GONE:]
+            self._gone[key] = len(last) == GONE and not any(self.close(symbol, d) for d in last)
+        return self._gone[key]
 
     def turned(self, symbol: str, since: date, day: date) -> tuple[float, float]:
         """What one share held at the close of ``since`` was by the open of ``day``: how many shares, and the money paid on
         them after tax."""
-        shares, money, keep = 1.0, 0.0, 1 - WITHHOLDING["US"]
-        events: list[tuple[date, int, float]] = []
-        for table in self.years.values():
-            events += [(d, 0, r) for d, r in table.splits(symbol)] + [(d, 1, a * keep) for d, a in table.paid(symbol)]
-            events += [(d, 1, a) for d, a in table.handed(symbol)]
-        for d, kind, x in sorted(events):
+        shares, money = 1.0, 0.0
+        for d, kind, x in self._happened(symbol):
             if since < d <= day:
                 if kind:
                     money += shares * x
                 else:
                     shares *= x
         return shares, money
+
+    def _until(self, day: date) -> list[date]:
+        return self.sessions[:bisect_right(self.sessions, day)]
+
+    def _happened(self, symbol: str) -> list[tuple[date, int, float]]:
+        """Every split (0, the new shares for one old one) and payment (1, the money after tax) of the tables, in order."""
+        key = (symbol, len(self.years))
+        if key not in self._events:
+            keep = 1 - WITHHOLDING["US"]
+            events: list[tuple[date, int, float]] = []
+            for table in self.years.values():
+                events += [(d, 0, r) for d, r in table.splits(symbol)] + [(d, 1, a * keep) for d, a in table.paid(symbol)]
+                events += [(d, 1, a) for d, a in table.handed(symbol)]
+            self._events[key] = sorted(events)
+        return self._events[key]
 
     def fund(self, start: date, money: float) -> list[tuple[date, float]]:
         """The same money in the index fund, its dividends taxed like everybody's and put back in: worth by session."""

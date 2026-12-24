@@ -1,0 +1,65 @@
+name: Enter the race
+
+# For forks: answers for the next session with the model or the code of the fork's owner, and pushes the orders to the
+# branch `player`. How to set it up: race/README.md. The first run after new material asks; the others find the answer
+# there and only try again when it failed.
+on:
+  schedule:
+    - cron: "23 0 * * *"
+    - cron: "47 6 * * *"
+    - cron: "11 12 * * *"
+  workflow_dispatch:
+    inputs:
+      again:
+        description: "Answer again if there are orders for the session already"
+        type: boolean
+        default: false
+  push:
+    branches: [master]
+    paths: ["race/**", "!race/README*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: race
+  cancel-in-progress: false
+
+jobs:
+  play:
+    if: github.repository != 'billpwchan/futu_algo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: race
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      # The package comes from PyPI, so that a fork that is never updated still plays by the rules of today.
+      - name: Play
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AGAIN: ${{ github.event_name == 'push' || inputs.again }}
+          MODEL: ${{ vars.MODEL }}
+          BASE_URL: ${{ vars.BASE_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+          MOONSHOT_API_KEY: ${{ secrets.MOONSHOT_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          MINIMAX_API_KEY: ${{ secrets.MINIMAX_API_KEY }}
+          SILICONFLOW_API_KEY: ${{ secrets.SILICONFLOW_API_KEY }}
+          API_KEY: ${{ secrets.API_KEY }}
+        run: |
+          if [ "$AGAIN" = true ]; then set -- --again; fi
+          uvx --python 3.12 --with-requirements race/requirements.txt futu-algo@latest race race --public "$@"

@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   test:
+    if: github.event_name == 'pull_request' || github.repository == 'billpwchan/futu_algo'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

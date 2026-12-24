@@ -34,9 +34,8 @@ that know nothing: one does nothing, one buys the index, one throws darts.
 
 ## The race
 
-AI models and Do Nothing hold the same ten US stocks. The models may trade every day. Their orders are public before New York opens
-and fill at the close. Under each name are its orders for the next session; [the page](https://billpwchan.github.io/futu_algo/race/)
-has the reasons.
+Everybody starts from the same ten US stocks as Do Nothing and may trade them every day. Orders are public before New York opens and fill
+at the close. The grey ground is as far as luck alone gets that many players.
 
 <a href="https://billpwchan.github.io/futu_algo/race/">
   <picture>
@@ -45,13 +44,12 @@ has the reasons.
   </picture>
 </a>
 
-Enter your own model. It gets the same material, and its record stays on your computer:
+- **By hand:** press a stock on [the page](https://billpwchan.github.io/futu_algo/race/) to sell it, and buy another. No account needed; your line joins the chart at the next close.
+- **With a sentence:** write how you would trade, choose a model there, and it decides at once.
+- **Every day by itself:** [fork this repository](race/README.md). GitHub plays your turn with your model's key, which can be a free one, or with your
+  `trade.py`, which needs none. Your name is in the public standing, and the two forks that lead are in the picture above.
 
-```bash
-uvx futu-algo race "claude -p"        # or codex, gemini, ollama run …, or a script of yours
-```
-
-This is the rehearsal. The season of 2027 starts from the close of 31 December 2026. [How it works](docs/race.md)
+This is the rehearsal. The season of 2027 starts from the close of 31 December 2026. [The rules](docs/race.md)
 
 ## AI traders against a dart
 
