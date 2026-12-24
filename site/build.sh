@@ -28,5 +28,7 @@ if [ -n "${PRICES:-}" ]; then
     y="${f##*prices-}"; years+=("${y%.bin}")
   done
 fi
+# The race: RACE is a clone of the ``race`` branch, and the package has to be installed.
+if [ -n "${RACE:-}" ]; then "${PYTHON:-python}" -m futu_algo.race.standing "$RACE" --tables "$PRICES" --out "$out/race/data"; fi
 (IFS=,; echo "{\"years\":[${years[*]:-}]}") > "$out/data/years.json"
 echo "$out"

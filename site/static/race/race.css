@@ -1,0 +1,80 @@
+/* The race. The players' colours stay in the order they joined; tested apart for colour-blind readers. */
+:root { --p1: #c4573a; --p2: #0e8f74; --p3: #3f62e0; --p4: #a87400; --p5: #b8428a; --p6: #5b6b1f; }
+:root[data-theme="ink"] { --p1: #e0704f; --p2: #1fa587; --p3: #6b88f5; --p4: #c39128; --p5: #d8679f; --p6: #93a548; }
+
+.race { max-width: 1240px; margin: 0 auto; text-autospace: normal; }
+.race h1 { margin: 12px 0 0; font-size: clamp(26px, 3.4vw, 44px); line-height: 1.15; font-weight: 600; letter-spacing: -.02em; text-wrap: balance; }
+.race .lead { max-width: 46em; }
+.race h2 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.race .more { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ghost); }
+.race .more:hover { text-decoration-color: currentColor; }
+
+.hero-race { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 48px; margin-top: 32px; align-items: start; }
+.hero-race .side { grid-column: 2; grid-row: 1; }
+.hero-race .stage { grid-column: 1; grid-row: 1; min-width: 0; min-height: 200px; }
+.hero-race .when { margin: 0 0 14px; font-size: 13px; color: var(--ink3); }
+.track { display: block; overflow: visible; font-family: var(--fig); }
+.track .lab { font-family: var(--sans); }
+.field { list-style: none; margin: 0; padding: 0; }
+.field li { display: flex; align-items: center; gap: 12px; padding: 9px 0; font-size: 16px; }
+.field i { flex: none; width: 18px; border-radius: 2px; }
+.field .who { flex: 1; min-width: 0; }
+.field .fig { font-size: 24px; line-height: 1; font-weight: 700; }
+.field .nothing .who { font-weight: 600; }
+
+.tonight .block-head { flex-wrap: wrap; gap: 6px 20px; margin-bottom: 8px; }
+.tonight .block-head p { margin: 0; font-size: 14px; }
+.player { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 40px; padding: 26px 0 30px; }
+.player h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 16px; font-weight: 600; line-height: 30px; }
+.player h3 i, .gist i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.player header p { margin: 0; font-size: 13px; }
+.strip { display: flex; gap: 2px; height: 30px; }
+.strip span { min-width: 3px; overflow: hidden; background: var(--ghost); color: var(--ink); display: flex; align-items: center; justify-content: center; }
+.strip span:first-child { border-radius: 3px 0 0 3px; }
+.strip span:last-child { border-radius: 0 3px 3px 0; }
+.strip b { font-size: 12px; font-weight: 500; white-space: nowrap; }
+.strip .new { background: var(--tint); color: #fff; }
+:root[data-theme="ink"] .strip .new { color: #121212; }
+.strip .cash { background: none; box-shadow: inset 0 0 0 1px var(--ghost); color: var(--ink3); }
+.player .none { margin: 14px 0 0; color: var(--ink2); }
+.orders { list-style: none; margin: 16px 0 0; padding: 0; }
+.orders li { display: grid; grid-template-columns: 96px 230px minmax(0, 1fr); gap: 0 20px; padding: 7px 0; }
+.orders .do { white-space: nowrap; }
+.orders .do b { font-weight: 700; }
+.orders .what b { font-weight: 600; }
+.orders .why { color: var(--ink2); text-wrap: pretty; }
+.player .note { margin: 14px 0 0; max-width: 48em; font-size: 16px; line-height: 1.6; text-wrap: pretty; }
+
+.earlier { margin-top: 28px; }
+.earlier h2 { margin-bottom: 10px; font-size: 16px; }
+.earlier summary { display: flex; gap: 40px; padding: 11px 0; cursor: pointer; list-style: none; }
+.earlier summary::-webkit-details-marker { display: none; }
+.earlier .day { flex: none; width: 220px; }
+.earlier .gist { display: flex; flex-wrap: wrap; gap: 4px 28px; color: var(--ink2); font-size: 14px; }
+.earlier .gist span { display: flex; align-items: center; gap: 8px; }
+.earlier summary:hover .day { text-decoration: underline; text-underline-offset: 3px; }
+
+.race .block { margin-top: 72px; }
+.race .tonight { margin-top: 48px; }
+.join-race p, .rules p { margin: 12px 0 0; max-width: 46em; color: var(--ink2); text-wrap: pretty; }
+.join-race .cmd { margin-top: 18px; max-width: 520px; }
+.rules p.quiet { color: var(--ink3); font-size: 13px; }
+
+@media (max-width: 900px) {
+  .hero-race { grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 24px; }
+  .hero-race .side, .hero-race .stage { grid-column: 1; grid-row: auto; }
+  .field { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+  .field .fig { font-size: 19px; }
+  .player { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 20px 0 22px; }
+  .player header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
+  .orders li { grid-template-columns: 88px minmax(0, 1fr); }
+  .orders .why { grid-column: 2; }
+  .earlier summary { flex-direction: column; gap: 2px; }
+}
+@media (max-width: 640px) {
+  .race .lead { font-size: 15px; }
+  .field li { padding: 5px 0; font-size: 15px; gap: 10px; }
+  .field { display: block; }
+  .strip { height: 32px; gap: 1px; }
+  .strip b { font-size: 9.5px; letter-spacing: -.03em; }
+}

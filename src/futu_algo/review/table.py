@@ -122,6 +122,18 @@ class PriceTable:
         """Days and values per share of ``end`` of the shares in other companies handed out."""
         return self._income(self._spins, key)
 
+    def splits(self, key: str) -> list[tuple[date, float]]:
+        """Split days, and the new shares for one old one."""
+        return [x for x in self._splits.get(key, ()) if self.start < x[0] <= self.end]
+
+    def paid(self, key: str) -> list[tuple[date, float]]:
+        """Ex-dates and amounts per share of that day, before tax."""
+        return [x for x in self._dividends.get(key, ()) if self.start < x[0] <= self.end]
+
+    def handed(self, key: str) -> list[tuple[date, float]]:
+        """Days and values, per share of that day, of the shares in other companies handed out."""
+        return [x for x in self._spins.get(key, ()) if self.start < x[0] <= self.end]
+
     def _income(self, paid: dict[str, list[tuple[date, float]]], key: str) -> list[tuple[date, float]]:
         return [(d, a / self.split_factor(key, d)) for d, a in paid.get(key, ()) if self.start < d <= self.end]
 
@@ -175,9 +187,10 @@ class PriceTables:
     """Tables by year, from a folder or from the project's site through the package's cache."""
 
     def __init__(self, folder: Path | None = None, *, offline: bool = False, cache: Path | None = None,
-                 fetch: Callable[[str], bytes] | None = None) -> None:
+                 stale_after: float = STALE_AFTER, fetch: Callable[[str], bytes] | None = None) -> None:
         self.folder = folder
         self.offline = offline
+        self.stale_after = stale_after
         self.cache = cache or default_cache_dir() / "prices"
         self._fetch = fetch or (lambda url: _get(url, timeout=60.0))
 
@@ -196,7 +209,7 @@ class PriceTables:
             return PriceTable(path.read_bytes())
         path = self.cache / name
         kept = self._kept(path)
-        if kept is not None and (self.offline or kept.settled or time.time() - path.stat().st_mtime < STALE_AFTER):
+        if kept is not None and (self.offline or kept.settled or time.time() - path.stat().st_mtime < self.stale_after):
             return kept
         if self.offline:
             raise ReviewError("table_offline", year=year)

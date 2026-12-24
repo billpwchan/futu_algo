@@ -8,7 +8,7 @@ uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5)
 uvx futu-algo ask 卖 100 NVDA                              # 下单前多问一句，答案永远一样
 ```
 
-[English](README.md) · [富途模拟盘](docs/paper-trading.zh-CN.md) · [验证策略](docs/verify.zh-CN.md) · [六个 AI 炒股对飞镖](docs/ai-traders.zh-CN.md) · [复盘去年的买卖](#轮到你了) · [更新记录](CHANGELOG.md)
+[English](README.md) · [富途模拟盘](docs/paper-trading.zh-CN.md) · [AI 公开赛](docs/race.zh-CN.md) · [验证策略](docs/verify.zh-CN.md) · [六个 AI 炒股对飞镖](docs/ai-traders.zh-CN.md) · [复盘去年的买卖](#轮到你了) · [更新记录](CHANGELOG.md)
 
 ## 别动
 
@@ -29,6 +29,25 @@ def trade(portfolio, market=None, news=None):
     <img src="docs/images/ask.zh-CN.png" alt="我想卖出 NVDA。别动。2023 年以来，13 周里跌了 30% 以上的美股，接下来 13 周跑赢现金的占 43%，跑赢标普 500 的占 38%。">
   </picture>
 </a>
+
+## AI 公开赛
+
+几个 AI 模型和别动拿着同样的十只美股。模型每天可以买卖，决定在纽约开盘前公开，按收盘价成交。名字下面是它们下一场的买卖，理由在[公开赛的页面](https://billpwchan.github.io/futu_algo/race/)上。
+
+<a href="https://billpwchan.github.io/futu_algo/race/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://billpwchan.github.io/futu_algo/race/data/standing-zh-dark.svg">
+    <img src="https://billpwchan.github.io/futu_algo/race/data/standing-zh.svg" alt="每位选手到最近一个收盘比不动多赚多少。">
+  </picture>
+</a>
+
+你也可以带自己的模型来。它拿到同样的材料，成绩记在你自己的电脑上：
+
+```bash
+uvx futu-algo race "claude -p"        # 也可以是 codex、gemini、ollama run …，或者你自己的脚本
+```
+
+现在是预演，2027 赛季从 2026 年 12 月 31 日的收盘价开始。[规则和参赛方法](docs/race.zh-CN.md)
 
 ## AI 炒股对飞镖
 

@@ -1,0 +1,375 @@
+"""The race: accounts worked out from orders and closes, answers read by the rules, and a visitor's own record."""
+
+from __future__ import annotations
+
+import gzip
+import importlib.util
+import json
+import math
+import random
+import sys
+from collections.abc import Callable
+from datetime import UTC, date, datetime
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import numpy as np
+import pytest
+
+from futu_algo import nothing
+from futu_algo.data.public import DataError
+from futu_algo.i18n import set_lang
+from futu_algo.nothing.book import read_file
+from futu_algo.race import entry
+from futu_algo.race.account import Account, Closes, Order, Season, next_session, run, settle
+from futu_algo.race.material import Material, build, filings, opening, opening_portfolio, prompt
+from futu_algo.race.picture import draw
+from futu_algo.race.player import RaceError, ask, parse
+from futu_algo.race.render import show
+from futu_algo.race.standing import current, standing, write
+from futu_algo.review.ledger import ReviewError
+from futu_algo.review.table import PriceTable, PriceTables
+
+DAYS = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08"]
+D = [date.fromisoformat(x) for x in DAYS]
+ROWS: dict[str, list[float | None]] = {
+    "AAA": [100, 110, 55, 56, 57, 58],      # two for one on the 3rd
+    "BBB": [50, 50, 50, 48, 48, 49],        # pays 2.00 on the 4th
+    "CCC": [10, 11, 12, None, 13, 14],
+    "VOO": [600, 606, 600, 612, 618, 624],  # pays 6.00 on the 4th
+}
+
+
+@pytest.fixture(autouse=True)
+def english() -> None:
+    set_lang("en")
+
+
+def table(rows: dict[str, list[float | None]], days: list[str], **head: Any) -> bytes:
+    closes = np.array([[math.nan if x is None else x for x in row] for row in rows.values()], dtype="<f4")
+    top = {"v": 1, "year": int(days[-1][:4]), "complete": True, "grid": days, "symbols": " ".join(rows), "scale": 2000, "splits": {},
+           "dividends": {}, "fx": {}, "index": {}, "exact": True, "sessions": {"US": days, "HK": days}, **head}
+    return gzip.compress(json.dumps(top).encode() + b"\n" + np.frombuffer(closes.tobytes(), np.uint8).reshape(-1, 4).T.tobytes())
+
+
+@pytest.fixture
+def tables(tmp_path: Path) -> PriceTables:
+    folder = tmp_path / "tables"
+    folder.mkdir()
+    ends = {s: [r[0], r[-1]] for s, r in ROWS.items()}
+    (folder / "prices-2026.bin").write_bytes(table(ends, ["2025-12-31", "2026-12-08"], splits={"AAA": [["2026-12-03", 2.0]]},
+                                                   dividends={"BBB": [["2026-12-04", 2.0]], "VOO": [["2026-12-04", 6.0]]}))
+    (folder / "closes-2026-12.bin").write_bytes(table(ROWS, DAYS))
+    return PriceTables(folder)
+
+
+@pytest.fixture
+def closes(tables: PriceTables) -> Closes:
+    return Closes(tables.load, tables.month, D[0], D[-1])
+
+
+SEASON = Season("trial", D[0], date(2026, 12, 31), 100.0, {"AAA": 10, "BBB": 20})
+
+
+def test_left_alone_it_splits_and_pays(closes: Closes) -> None:
+    a = run(SEASON, {}, closes)
+    assert a.shares == {"AAA": 20, "BBB": 20} and not a.fills
+    # Twenty shares, US$2.00 each, 30% kept back.
+    assert a.cash == pytest.approx(100 + 20 * 2 * .7)
+    assert [round(v, 2) for _, v in a.values] == [2100, 2200, 2200, 20 * 56 + 20 * 48 + 128, 20 * 57 + 960 + 128, 20 * 58 + 980 + 128]
+
+
+def test_the_index_is_the_same_money_with_its_dividend_put_back(closes: Closes) -> None:
+    fund = closes.fund(D[0], 6000.0)
+    assert fund[0] == (D[0], 6000.0) and fund[1][1] == pytest.approx(6060)
+    assert fund[3][1] == pytest.approx(10 * 612 + 10 * 6 * .7) and fund[-1][1] == pytest.approx(10 * (1 + 4.2 / 612) * 624)
+
+
+def test_sales_first_and_purchases_as_far_as_the_cash_goes(closes: Closes) -> None:
+    a = Account(100.0, {"AAA": 20, "BBB": 20})
+    settle(a, [Order("buy", "CCC", 500), Order("sell", "BBB", 99), Order("buy", "VOO", 1)], D[4], lambda s: closes.price(s, D[4]))
+    assert [(f.side, f.symbol, f.shares) for f in a.fills] == [("sell", "BBB", 20), ("buy", "CCC", 81)]
+    assert "BBB" not in a.shares and 0 <= a.cash < 13 and all(f.fee > 0 for f in a.fills)
+
+
+def test_a_paper_account_has_the_last_word_on_price_and_amount(closes: Closes) -> None:
+    a = Account(1000.0, {"AAA": 20})
+    settle(a, [Order("sell", "AAA", 10), Order("buy", "CCC", 10)], D[4], lambda s: closes.price(s, D[4]), {"sell AAA": (4, 57.5)}, "futu")
+    assert [(f.shares, f.price, f.at) for f in a.fills] == [(4, 57.5, "futu"), (10, 13.0, "close")]
+
+
+def test_a_season_does_not_run_over_a_missing_month(tables: PriceTables) -> None:
+    ahead = Closes(tables.load, tables.month, D[0], date(2027, 1, 2))
+    assert ahead.sessions[-1] == D[-1]
+    with pytest.raises(ReviewError):
+        Closes(tables.load, tables.month, date(2026, 11, 30), D[-1])
+
+
+def test_the_next_session_is_a_trading_day() -> None:
+    assert next_session(date(2026, 12, 24)) == date(2026, 12, 28) and next_session(date(2026, 12, 31)) == date(2027, 1, 4)
+
+
+# --------------------------------------------------------------------------- the folder
+
+
+def record(root: Path, orders: dict[str, dict[str, list[tuple[str, str, int]]]], players: list[str], season: Season = SEASON) -> Path:
+    folder = root / season.name
+    folder.mkdir(parents=True)
+    (folder / "season.json").write_text(json.dumps({"name": season.name, "start": str(season.start), "end": str(season.end), "cash": season.cash,
+                                                    "shares": dict(season.shares), "players": [{"id": p, "name": p, "maker": ""} for p in players]}))
+    for day, by in orders.items():
+        (folder / day).mkdir()
+        for who, said in by.items():
+            (folder / day / f"{who}.json").write_text(json.dumps({"orders": [{"side": s, "symbol": x, "shares": n, "why": {"en": "why"}}
+                                                                             for s, x, n in said], "note": {"en": "note"}, "refused": []}))
+    return folder
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_the_standing_is_what_score_makes_of_the_same_trades(tmp_path: Path, tables: PriceTables, seed: int) -> None:
+    """Two computations that share no code but the tables and the fees."""
+    rnd = random.Random(seed)
+    orders = {day: {"m": [(rnd.choice(["buy", "sell"]), s, rnd.randint(1, 9)) for s in rnd.sample(["AAA", "BBB", "CCC"], 2)]} for day in DAYS[1:]}
+    write(record(tmp_path, orders, ["m"]), tables, tmp_path / "out")
+    d = json.loads((tmp_path / "out" / "standing.json").read_text())
+    trades = tmp_path / "out" / "m.csv"
+    mine = d["players"][0]
+    assert mine["trades"] == len(trades.read_text().splitlines()) - 1 > 0
+    total = nothing.score(read_file(trades), tables.load, daily=tables.month, today=D[-1]).total
+    assert mine["worth"] - d["nothing"]["worth"] == pytest.approx(total, abs=.02 * mine["trades"])
+    assert mine["ahead"][-1] == pytest.approx(100 * total / d["began"], abs=.01)
+
+
+def test_what_waits_for_the_close_is_shown_but_not_counted(tmp_path: Path, closes: Closes) -> None:
+    folder = record(tmp_path, {"2026-12-09": {"m": [("sell", "AAA", 20)]}, "2026-12-07": {"m": []}}, ["m"])
+    (folder / "2026-12-09" / "material.json").write_text(json.dumps({"stocks": [["AAA", "Triple A", "Tech", 58]]}))
+    d = standing(folder, closes)
+    m = d["players"][0]
+    assert d["next"] == "2026-12-09" and d["through"] == "2026-12-08" and m["ahead"][-1] == 0 and m["trades"] == 0
+    assert m["holds"] == [["BBB", "BBB", 20, 980.0]] and m["cash"] == pytest.approx(128 + 20 * 58, abs=3)
+    assert [x["session"] for x in m["days"]] == ["2026-12-09", "2026-12-07"] and "price" not in m["days"][0]["orders"][0]
+    assert current(tmp_path) == folder
+
+
+def test_the_picture(tmp_path: Path, closes: Closes) -> None:
+    from xml.etree import ElementTree
+
+    d = standing(record(tmp_path, {"2026-12-02": {"a<b": [("sell", "BBB", 20)]}}, ["a<b"]), closes)
+    for lang in ("en", "zh"):
+        for dark in (False, True):
+            words = "".join(ElementTree.fromstring(draw(d, lang, dark)).itertext())
+            assert "a<b" in words and ("Do Nothing" if lang == "en" else "别动") in words
+
+
+# --------------------------------------------------------------------------- the question and the answer
+
+
+def material(session: date = date(2026, 12, 9)) -> Material:
+    rows = [["AAA", "Triple A", "Tech", 58.0, 1.8, 1.0, None, None, None], ["BBB", "Double B", "Energy", 49.0, 2.1, -1.0, None, None, None],
+            ["CCC", "Triple C", "Tech", 14.0, 7.7, 2.0, None, None, None], ["VOO", "S&P 500", "Fund", 624.0, 1.0, .5, None, None, None]]
+    return Material("trial", session, D[-1], "2026-12-08T23:00:00Z", rows, [
+        {"symbol": "AAA", "at": "2026-12-08T17:01:00-05:00", "items": ["Other Events"], "url": "https://www.sec.gov/x", "text": "Triple A opens a plant."}])
+
+
+def test_an_answer_by_the_rules() -> None:
+    said = {"orders": [
+        {"side": "buy", "symbol": "ccc", "shares": 3, "why": {"en": " cheap\n now ", "zh": "便宜"}},
+        {"side": "sell", "symbol": "AAA", "shares": 500, "why": "all of it"},
+        {"side": "sell", "symbol": "VOO", "shares": 1}, {"side": "buy", "symbol": "TSLA", "shares": 1}, {"side": "short", "symbol": "AAA", "shares": 1},
+        {"side": "buy", "symbol": "BBB", "shares": 0.4}, {"side": "buy", "symbol": "CCC", "shares": 1}, {"side": "buy", "symbol": "BBB", "shares": 40},
+        {"side": "buy", "symbol": "VOO", "shares": 9}, "nonsense"], "note": {"en": "x" * 900}}
+    a = parse("\x1b[1mSure!\x1b[0m {\"orders\": 1}\n```json\n" + json.dumps(said) + "\n```", material(), Account(100, {"AAA": 20, "BBB": 20}))
+    assert [(o.side, o.symbol, o.shares) for o in a.orders] == [("sell", "AAA", 20), ("buy", "CCC", 3), ("buy", "VOO", 9)]
+    assert a.orders[0].why == {"en": "all of it", "zh": "all of it", "hant": "all of it"} and a.orders[1].why == {"en": "cheap now", "zh": "便宜"}
+    assert [(x["symbol"], x["rule"]) for x in a.refused] == [("VOO", "held"), ("TSLA", "symbol"), ("AAA", "side"), ("BBB", "shares"),
+                                                             ("CCC", "twice"), ("BBB", "quarter")]
+    assert len(a.note["en"]) == 400
+    for x in a.refused:
+        assert "race.rule" not in nothing.render.t(f"race.rule.{x['rule']}")
+
+
+def test_no_more_than_ten_orders() -> None:
+    m = material()
+    m.stocks.extend([[f"S{i}", "", "", 1.0, None, None, None, None, None] for i in range(12)])
+    a = parse(json.dumps({"orders": [{"side": "buy", "symbol": f"S{i}", "shares": 1} for i in range(12)]}), m, Account(5000, {}))
+    assert len(a.orders) == 10 and [x["rule"] for x in a.refused] == ["many"] * 2 and a.note == {}
+
+
+@pytest.mark.parametrize("text", ["", "I would rather not.", '{"orders": "none"}', '{"orders": ['])
+def test_an_answer_without_orders_is_no_answer(text: str) -> None:
+    with pytest.raises(RaceError):
+        parse(text, material(), Account(0, {}))
+
+
+def test_the_question_has_the_account_and_the_news() -> None:
+    m = material()
+    assert Material.read(m.to_json()) == m
+    q = prompt(m, SEASON, Account(128.0, {"AAA": 20, "BBB": 20}), [{"session": "2026-12-07", "note": "Waiting."}])
+    for piece in ("AAA | Triple A | 20 | 58.00 | 1,160 | 51.1%", "cash | | | | 128.00 | 5.6%", "2026-12-07: Waiting.",
+                  "[AAA] 12-08 17:01 Other Events: Triple A opens a plant.", "CCC | Triple C | Tech | 14.00 | +7.7 | +2.0"):
+        assert piece in q
+
+
+def test_a_command_is_asked_in_an_empty_folder(tmp_path: Path) -> None:
+    code = "import os,sys; print(len(os.listdir('.')), sys.stdin.read().upper())"
+    assert ask([sys.executable, "-c", code], "hello") == "0 HELLO\n"
+    with pytest.raises(RaceError, match="no such command"):
+        ask("surely-not-a-command -p", "")
+    with pytest.raises(RaceError, match="ended with 3: broken"):
+        ask([sys.executable, "-c", "import sys; sys.exit(print('broken', file=sys.stderr) or 3)"], "")
+    with pytest.raises(RaceError, match="did not answer"):
+        ask([sys.executable, "-c", "import time; time.sleep(9)"], "", timeout=.2)
+
+
+def test_the_material_is_the_closes(closes: Closes) -> None:
+    members = [{"Symbol": "AAA", "Security": "Triple A", "GICS Sector": "Tech"}, {"Symbol": "BBB", "Security": "B", "GICS Sector": "Energy"},
+               {"Symbol": "GONE", "Security": "Gone", "GICS Sector": "Tech"}]
+    m = build(SEASON, date(2026, 12, 9), closes, members, [])
+    assert [r[0] for r in m.stocks] == ["AAA", "BBB", "VOO"] and m.stocks[0][3:5] == [58, round(100 * (58 / 57 - 1), 1)]
+    assert opening_portfolio(["AAA", "BBB"], closes, D[0], 1000) == {"cash": 0.0, "shares": {"AAA": 5, "BBB": 10}}
+
+
+FEED = """<feed>{}</feed>"""
+ENTRY = """<entry><title>{form} - {name} ({cik:010d}) (Filer)</title><link rel="alternate" href="https://www.sec.gov/a/{n}-index.htm"/>
+<summary type="html"> &lt;b&gt;Filed:&lt;/b&gt; 2026-12-08 &lt;br&gt;Item {item}
+&lt;br&gt;Item 9.01: Financial Statements and Exhibits
+</summary><updated>{at}</updated></entry>"""
+
+
+def test_the_news_is_what_members_filed_since() -> None:
+    def one(n: int, cik: int, at: str, form: str = "8-K", item: str = "8.01: Other Events") -> str:
+        return ENTRY.format(n=n, cik=cik, at=at, form=form, item=item, name="X")
+
+    feed = FEED.format("".join([one(1, 11, "2026-12-08T17:00:00-05:00"), one(2, 99, "2026-12-08T17:00:00-05:00"),
+                                one(3, 11, "2026-12-08T16:59:00-05:00", form="8-K/A"),
+                                one(4, 22, "2026-12-08T16:00:00-05:00", item="5.07: Submission of Matters to a Vote of Security Holders"),
+                                one(5, 22, "2026-12-07T09:00:00-05:00")]))
+    filing = "<DOCUMENT><TYPE>8-K<TEXT><html>cover</html></TEXT><TYPE>EX-99.1<TEXT><p>Exhibit 99.1</p><p>Triple&nbsp;A &amp; Co <b>opens</b></p></TEXT>"
+    got = filings([{"Symbol": "AAA", "CIK": "11"}, {"Symbol": "BBB", "CIK": "22"}], datetime(2026, 12, 8, 14, tzinfo=UTC), "x",
+                  lambda url: filing if url.endswith(".txt") else feed)
+    assert [(f["symbol"], f["items"], f["text"]) for f in got] == [("AAA", ["Other Events"], "Triple A & Co opens")]
+
+
+def test_a_filing_without_a_release_begins_at_its_first_item() -> None:
+    text = opening("<TYPE>8-K<TEXT><p>UNITED STATES cover page</p><p>ITEM 1.01 Entry into an agreement.</p><p>" + "word " * 300 + "</p></TEXT>")
+    assert text.startswith("ITEM 1.01 Entry into an agreement.") and text.endswith(" …") and len(text) <= 602
+
+
+# --------------------------------------------------------------------------- a visitor
+
+
+def site(m: Material, d: dict[str, Any]) -> Callable[[str], bytes]:
+    season = {"name": "trial", "start": str(SEASON.start), "end": str(SEASON.end), "cash": SEASON.cash, "shares": SEASON.shares, "players": []}
+    files = {"material.json": m.to_json(), "season.json": json.dumps(season), "standing.json": json.dumps(d)}
+    return lambda name: files[name].encode()
+
+
+def test_a_visitor_plays(tmp_path: Path, tables: PriceTables, closes: Closes, capsys: pytest.CaptureFixture[str]) -> None:
+    d = standing(record(tmp_path, {"2026-12-02": {"m": [("sell", "BBB", 20)]}}, ["m"]), closes)
+    asked: list[str] = []
+
+    def answer(command: str, question: str) -> str:
+        asked.append(question)
+        return json.dumps({"orders": [{"side": "sell", "symbol": "AAA", "shares": 5, "why": {"en": "Up a lot.", "zh": "涨多了。"}},
+                                      {"side": "sell", "symbol": "VOO", "shares": 5}], "note": {"en": "Fine.", "zh": "还好。"}})
+
+    def go(now: datetime) -> entry.Entry:
+        return entry.enter("ollama run qwen3:30b", folder=tmp_path / "mine", tables=tables, fetch=site(material(), d), now=now, answer=answer)
+
+    late = go(datetime(2026, 12, 9, 20, 50, tzinfo=UTC))
+    assert not asked and late.own and late.own["days"] == []
+    show(late)
+    assert "about three hours after the close" in " ".join(capsys.readouterr().out.split())
+    e = go(datetime(2026, 12, 9, 12, tzinfo=UTC))
+    assert e.new and e.own and e.own["id"] == "qwen3-30b" and e.own["days"][0]["orders"][0]["shares"] == 5
+    show(e)
+    out = capsys.readouterr().out
+    for piece in ("qwen3-30b (yours)", "sell 5 AAA   Up a lot.", "Left out: sell 5 VOO (not held).", "Fine."):
+        assert piece in out
+    set_lang("zh-Hans")
+    show(go(datetime(2026, 12, 9, 13, tzinfo=UTC)))
+    out = capsys.readouterr().out
+    assert len(asked) == 1 and "卖 5 股 AAA   涨多了。" in out and "这一场已经回答过了" in out and "race." not in out
+    show(entry.Entry(d))
+    assert 'futu-algo race "claude -p"' in capsys.readouterr().out
+    # Their folder is a record like the public one.
+    assert standing(tmp_path / "mine" / "trial", closes)["players"][0]["days"]
+
+
+@pytest.mark.parametrize(("command", "name"), [
+    ("claude -p", "claude"), ("/usr/local/bin/codex exec -m gpt-x -", "gpt-x"), ("ollama run qwen3", "qwen3"), ("./my bot.py", "my")])
+def test_a_player_is_named_after_its_model(command: str, name: str) -> None:
+    assert entry.named(command) == name
+
+
+def test_what_a_visitor_is_told_when_it_cannot_be(tmp_path: Path, tables: PriceTables) -> None:
+    def down(name: str) -> bytes:
+        raise DataError("offline")
+
+    with pytest.raises(RaceError, match="could not be loaded: offline"):
+        entry.enter("claude -p", folder=tmp_path, tables=tables, fetch=down)
+    with pytest.raises(RaceError, match="Choose another"):
+        entry.enter("claude -p", name="material")
+    with pytest.raises(RaceError, match="empty"):
+        entry.enter(" ")
+
+
+# --------------------------------------------------------------------------- the host
+
+
+@pytest.fixture(scope="module")
+def host() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("race_host", Path(__file__).parents[1] / "scripts" / "race_host.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize(("utc", "day"), [("2026-12-23T21:10", "2026-12-22"), ("2026-12-23T21:20", "2026-12-23"), ("2026-12-25T23:00", "2026-12-24"),
+                                          ("2026-12-28T12:00", "2026-12-24"), ("2027-01-02T00:00", "2026-12-31")])
+def test_the_last_close(host: ModuleType, utc: str, day: str) -> None:
+    assert host.last_close(datetime.fromisoformat(utc).replace(tzinfo=UTC)) == date.fromisoformat(day)
+
+
+def test_nothing_private_is_published(host: ModuleType) -> None:
+    fine = {"note": {"en": "Treasury bills yield 4%; @SPY looks tired."}}
+    assert host.public(fine) == fine
+    for words in ("write to someone@example.com", "see /Users/someone/notes"):
+        with pytest.raises(RaceError, match="private"):
+            host.public({"note": {"en": words}})
+
+
+def test_a_day_of_the_race(host: ModuleType, tmp_path: Path, tables: PriceTables, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = record(tmp_path / "repo", {}, ["good", "silent"])
+    monkeypatch.setattr(host, "members", lambda _: [])
+    monkeypatch.setattr(host.paper, "filings", lambda *_: [])
+    monkeypatch.setattr(host.paper, "build", lambda *_: Material("trial", date(2026, 12, 9), D[-1], "2026-12-08T23:00:00Z",
+                                                                 material().stocks + [[f"S{i}", "", "", 1.0] + [None] * 5 for i in range(500)], []))
+    monkeypatch.setattr(host.time, "sleep", lambda _: None)
+    monkeypatch.setattr(host, "ask", lambda command, *_, **__: '{"orders": []}' if command == ["good"] else "no")
+
+    class Clock(datetime):
+        at = "2026-12-09T14:00"
+
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime.fromisoformat(cls.at).replace(tzinfo=UTC).astimezone(tz)
+
+    monkeypatch.setattr(host, "datetime", Clock)
+    (tmp_path / "tables").rename(tmp_path / "home")
+    home = tmp_path / "home"
+    (home / "tables").mkdir()
+    old = table({"AAA": [1.0, 1.0]}, ["2024-12-31", "2025-12-31"])
+    load = lambda y: PriceTable(old) if y == 2025 else PriceTables(home).load(y)  # noqa: E731
+    prices = type("T", (), {"load": staticmethod(load), "month": staticmethod(PriceTables(home).month)})()
+    commands = {"good": {"id": "good", "command": ["good"]}, "silent": {"id": "silent", "command": ["silent"]}}
+    go = lambda: host.day(home, tmp_path / "repo", "trial", "x", commands, prices, D[-1])  # noqa: E731
+    assert go()
+    here = folder / "2026-12-09"
+    assert json.loads((here / "good.json").read_text())["orders"] == [] and json.loads((here / "silent.json").read_text())["absent"]
+    # Asked again, only whoever was silent, and nothing new to publish when it is silent still.
+    assert not go()
+    Clock.at = "2026-12-09T14:26"
+    assert not go()

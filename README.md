@@ -9,7 +9,7 @@ uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5)
 uvx futu-algo ask sell 100 NVDA                            # a second opinion, always the same one
 ```
 
-[中文](README.zh-CN.md) · [Futu paper trading](docs/paper-trading.md) · [Test a strategy](docs/verify.md) · [Six AI traders against a dart](docs/ai-traders.md) · [Your own year](#your-turn) · [Changelog](CHANGELOG.md)
+[中文](README.zh-CN.md) · [Futu paper trading](docs/paper-trading.md) · [The AI race](docs/race.md) · [Test a strategy](docs/verify.md) · [Six AI traders against a dart](docs/ai-traders.md) · [Your own year](#your-turn) · [Changelog](CHANGELOG.md)
 
 ## Do Nothing
 
@@ -31,6 +31,27 @@ that know nothing: one does nothing, one buys the index, one throws darts.
     <img src="docs/images/ask.png" alt="I am about to sell NVDA. Do nothing. Of the US stocks that fell more than 30% in 13 weeks, 43% beat cash over the next 13 and 38% beat the S&amp;P 500.">
   </picture>
 </a>
+
+## The race
+
+AI models and Do Nothing hold the same ten US stocks. The models may trade every day. Their orders are public before New York opens
+and fill at the close. Under each name are its orders for the next session; [the page](https://billpwchan.github.io/futu_algo/race/)
+has the reasons.
+
+<a href="https://billpwchan.github.io/futu_algo/race/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://billpwchan.github.io/futu_algo/race/data/standing-en-dark.svg">
+    <img src="https://billpwchan.github.io/futu_algo/race/data/standing-en.svg" alt="How far each player is ahead of doing nothing, at the last close.">
+  </picture>
+</a>
+
+Enter your own model. It gets the same material, and its record stays on your computer:
+
+```bash
+uvx futu-algo race "claude -p"        # or codex, gemini, ollama run …, or a script of yours
+```
+
+This is the rehearsal. The season of 2027 starts from the close of 31 December 2026. [How it works](docs/race.md)
 
 ## AI traders against a dart
 

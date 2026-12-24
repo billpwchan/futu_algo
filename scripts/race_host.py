@@ -1,0 +1,239 @@
+"""Runs the race for one day: brings the closes up to date, writes the material, asks every player, and
+publishes the answers on the ``race`` branch before New York opens. Run again, it does only what is missing.
+
+    python scripts/race_host.py HOME [--dry]
+
+HOME has ``repo`` (a clone of the ``race`` branch) and ``players.json``: for every player its id, the command
+to run and the environment it needs. ``--dry`` writes the files and pushes nothing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as cf
+import csv
+import fcntl
+import io
+import json
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as clock
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from futu_algo.race import material as paper
+from futu_algo.race.account import HOLIDAYS, Closes, Season, next_session
+from futu_algo.race.player import RaceError, ask, parse
+from futu_algo.race.standing import play, standing
+from futu_algo.review.table import PriceTables
+
+REPO = "billpwchan/futu_algo"
+NEW_YORK = ZoneInfo("America/New_York")
+MEMBERS = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
+HOLDINGS = "https://www.ssga.com/us/en/intermediary/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx"
+MONEY = 100_000
+# Never published, whoever writes it.
+PRIVATE = re.compile(r"[\w.+-]+@[\w-]+\.\w|/Users/|billpwchan|Bill Chan", re.I)
+
+
+def say(*words: object) -> None:
+    print(datetime.now().strftime("%m-%d %H:%M:%S"), *words, flush=True)
+
+
+def sh(*argv: str, cwd: Path | None = None) -> str:
+    done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, check=False)
+    if done.returncode:
+        raise RuntimeError(f"{' '.join(argv[:4])}: {done.stderr.strip()[-300:]}")
+    return done.stdout.strip()
+
+
+def fetch(url: str) -> bytes:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
+        blob: bytes = r.read()
+    return blob
+
+
+def last_close(now: datetime) -> date:
+    """The newest session that is over."""
+    day = now.astimezone(NEW_YORK).date()
+    if now.astimezone(NEW_YORK).time() < clock(16, 15):
+        day -= timedelta(days=1)
+    while day.weekday() > 4 or day in HOLIDAYS:
+        day -= timedelta(days=1)
+    return day
+
+
+def tables(home: Path, close: date, wait: float = 1800) -> PriceTables:
+    """The project's own tables with the close of ``close`` in them; has them rebuilt when it is missing."""
+    folder = home / "tables"
+    folder.mkdir(exist_ok=True)
+    asked, until = False, time.time() + wait
+    while True:
+        first = close.replace(day=1)
+        months = {first, (first - timedelta(days=1)).replace(day=1)}
+        names = [f"prices-{close.year - 1}.bin", f"prices-{close.year}.bin", *(f"closes-{m:%Y-%m}.bin" for m in months)]
+        sh("gh", "release", "download", "data", "-R", REPO, "--clobber", "--dir", str(folder), *(x for n in names for x in ("--pattern", n)))
+        found = PriceTables(folder)
+        if (folder / f"closes-{first:%Y-%m}.bin").exists() and close in found.month(close.year, close.month).sessions["US"]:
+            return found
+        if not asked:
+            say("no closes of", close, "yet: rebuilding")
+            sh("gh", "workflow", "run", "prices.yml", "-R", REPO)
+            asked = True
+        if time.time() > until:
+            raise RuntimeError(f"no closes of {close}")
+        time.sleep(60)
+
+
+def members(home: Path) -> list[dict[str, str]]:
+    kept = home / "members.csv"
+    try:
+        blob = fetch(MEMBERS)
+        if len(rows := list(csv.DictReader(io.StringIO(blob.decode())))) > 490:
+            kept.write_bytes(blob)
+            return rows
+    except (OSError, ValueError) as exc:
+        say("the S&P 500 list:", exc)
+    return list(csv.DictReader(io.StringIO(kept.read_text(encoding="utf-8"))))
+
+
+def biggest(n: int = 10) -> list[str]:
+    """The largest companies of the S&P 500 by weight, one line of stock each."""
+    import openpyxl
+
+    rows = list(openpyxl.load_workbook(io.BytesIO(fetch(HOLDINGS)), read_only=True).active.iter_rows(values_only=True))
+    at = next(i for i, r in enumerate(rows) if r and r[0] == "Name")
+    head = [str(x) for x in rows[at]]
+    out, seen = [], set()
+    for r in sorted((r for r in rows[at + 1:] if r[0] and r[head.index("Weight")]), key=lambda r: -float(r[head.index("Weight")])):
+        company = str(r[0]).split(" CL ")[0].split("-CL")[0]
+        if company not in seen:
+            seen.add(company)
+            out.append(str(r[head.index("Ticker")]))
+        if len(out) == n:
+            break
+    return out
+
+
+def begin(repo: Path, name: str, start: date, end: date, closes: Closes, players: list[dict[str, str]]) -> None:
+    o = paper.opening_portfolio(biggest(), closes, start, MONEY)
+    folder = repo / name
+    folder.mkdir()
+    (folder / "season.json").write_text(json.dumps(
+        {"name": name, "start": start.isoformat(), "end": end.isoformat(), **o, "players": players}, indent=1) + "\n", encoding="utf-8")
+    say("a new season:", name, o)
+
+
+def public(d: dict[str, Any]) -> dict[str, Any]:
+    if found := PRIVATE.search(json.dumps(d, ensure_ascii=False)):
+        raise RaceError(f"the answer has something private in it ({found[0][:3]}…)")
+    return d
+
+
+def answer(player: dict[str, Any], question: str, m: paper.Material, account: Any) -> dict[str, Any]:
+    """One player's answer, or that there was none. A player who fails gets two more tries."""
+    asked = datetime.now(UTC)
+    for n in range(3):
+        try:
+            text = ask(player["command"], question, env=player.get("env"))
+            return public({"player": player["id"], "asked": f"{asked:%Y-%m-%dT%H:%M:%SZ}",
+                           "answered": f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}", **parse(text, m, account).to_dict()})
+        except RaceError as exc:
+            say(player["id"], "try", n + 1, "-", exc)
+            time.sleep(20 * (n + 1))
+    return {"player": player["id"], "asked": f"{asked:%Y-%m-%dT%H:%M:%SZ}", "absent": True, "orders": [], "note": {}}
+
+
+def day(home: Path, repo: Path, name: str, contact: str, commands: dict[str, dict[str, Any]], prices: PriceTables, close: date) -> bool:
+    """One session of one season. True when something new was written."""
+    folder = repo / name
+    season = Season.read(folder / "season.json")
+    session = next_session(close)
+    if not season.start <= close < season.end:
+        return False
+    if datetime.now(NEW_YORK) >= datetime.combine(session, clock(9, 25), NEW_YORK):
+        say(name, session, "has begun; too late")
+        return False
+    closes = Closes(prices.load, prices.month, season.start, close)
+    # For the returns over a year, and the close before the first one.
+    for y in (close.year - 1, close.year):
+        closes.years.setdefault(y, prices.load(y))
+    m = close.replace(day=1) - timedelta(days=1)
+    if (home / "tables" / f"closes-{m:%Y-%m}.bin").exists():
+        closes.months.setdefault((m.year, m.month), prices.month(m.year, m.month))
+    here = folder / session.isoformat()
+    at = here / "material.json"
+    new = False
+    if not at.exists():
+        rows = members(home)
+        before = sorted(p for p in folder.glob("20*/material.json") if p.parent.name < session.isoformat())
+        since = datetime.fromisoformat(paper.load(before[-1]).built) if before else datetime.combine(close, clock(9, 30), NEW_YORK)
+        made = paper.build(season, session, closes, rows, paper.filings(rows, since, contact))
+        if len(made.stocks) < 495:
+            raise RuntimeError(f"only {len(made.stocks)} stocks have a price")
+        here.mkdir(exist_ok=True)
+        at.write_text(made.to_json(), encoding="utf-8")
+        say(name, session, len(made.stocks), "stocks,", len(made.news), "filings")
+        new = True
+    given = paper.load(at)
+    todo = []
+    for p in season.players:
+        path = here / f"{p['id']}.json"
+        if p["id"] in commands and (not path.exists() or json.loads(path.read_text(encoding="utf-8")).get("absent")):
+            account, said = play(folder, season, closes, p["id"])
+            past = [{"session": d.isoformat(), "note": (x.get("note") or {}).get("en", "")} for d, x in sorted(said.items()) if x.get("note")]
+            todo.append((path, commands[p["id"]], paper.prompt(given, season, account, past), account))
+    with cf.ThreadPoolExecutor(4) as pool:
+        for (path, *_), d in zip(todo, pool.map(lambda t: answer(t[1], t[2], given, t[3]), todo), strict=True):
+            was = path.read_text(encoding="utf-8") if path.exists() else ""
+            if not (d.get("absent") and was):
+                path.write_text(json.dumps(d, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                new = True
+            say(name, session, d["player"], "absent" if d.get("absent") else f"{len(d['orders'])} orders, {len(d['refused'])} refused")
+    standing(folder, closes)
+    return new
+
+
+def main() -> int:
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("home", type=Path)
+    a.add_argument("--dry", action="store_true")
+    x = a.parse_args()
+    home: Path = x.home.expanduser()
+    lock = (home / "lock").open("w")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    repo = home / "repo"
+    config = json.loads((home / "players.json").read_text(encoding="utf-8"))
+    commands = {p["id"]: p for p in config["players"]}
+    public_players = [{k: p[k] for k in ("id", "name", "maker", "model") if k in p} for p in config["players"]]
+    if not x.dry:
+        sh("git", "pull", "--ff-only", "-q", cwd=repo)
+    close = last_close(datetime.now(UTC))
+    prices = tables(home, close)
+    year = close.year + 1
+    if next_session(close).year == year and not (repo / str(year)).exists():
+        begin(repo, str(year), close, date(year, 12, 31), Closes(prices.load, prices.month, close.replace(day=1), close), public_players)
+    new = False
+    for season in sorted(p.parent for p in repo.glob("*/season.json")):
+        new |= day(home, repo, season.name, config["contact"], commands, prices, close)
+    if x.dry:
+        return 0
+    if sh("git", "status", "--porcelain", cwd=repo):
+        sh("git", "add", "-A", cwd=repo)
+        sh("git", "commit", "-qm", f"{next_session(close)}: the orders for this session", cwd=repo)
+    if sh("git", "log", "--oneline", "origin/race..HEAD", cwd=repo):
+        sh("git", "push", "-q", "origin", "HEAD:race", cwd=repo)
+        say("pushed", sh("git", "rev-parse", "--short", "HEAD", cwd=repo))
+        sh("gh", "workflow", "run", "pages.yml", "-R", REPO)
+    elif not new:
+        say("nothing to do")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
