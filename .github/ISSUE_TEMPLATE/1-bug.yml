@@ -25,3 +25,19 @@ body:
       label: 版本 / Version
       description: "`futu-algo --version`、系统和 Python 版本；网页的问题写浏览器 / plus OS and Python; for a page, your browser"
       placeholder: futu-algo 3.0.0 · macOS 15 · Python 3.12
+  - type: dropdown
+    id: demo
+    attributes:
+      label: 加上 `--demo` 还会出现吗 / Does it happen with `--demo`?
+      description: 只跟交易控制台和实盘、模拟盘有关；`--demo` 不需要账户 / Only for the console, live and paper trading; `--demo` needs no account
+      options:
+        - 不相关 / Not about trading
+        - 会 / Yes
+        - 不会，只在真的 OpenD 上 / No, only with a real OpenD
+        - 没试 / Not tried
+  - type: input
+    id: opend
+    attributes:
+      label: OpenD 版本和市场 / OpenD version and market
+      description: 用到 OpenD 才填 / Only if you use OpenD
+      placeholder: OpenD 10.3 · 港股 HK · 模拟盘 paper

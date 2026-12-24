@@ -20,10 +20,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -32,7 +33,7 @@ jobs:
       - name: Data
         run: |
           mkdir -p "$FUTU_ALGO_CACHE/futu_algo/public"
-          curl -fsSL "https://github.com/${{ github.repository }}/releases/download/data/hsi-daily.tar.gz" \
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/data/hsi-daily.tar.gz" \
             | tar -xz -C "$FUTU_ALGO_CACHE/futu_algo/public"
       - name: Verify the strategies this pull request adds or changes
         env:
