@@ -94,8 +94,8 @@ class PriceTable:
 
     def closes(self, key: str) -> list[float | None]:
         """As-traded closes on the grid days, None before the first one; exact at both ends."""
-        if self._exact is not None:
-            return [float(str(x)) if np.isfinite(x) else None for x in self._exact[self._row[key]]]
+        if key not in self._closes and self._exact is not None:
+            self._closes[key] = [float(str(x)) if np.isfinite(x) else None for x in self._exact[self._row[key]]]
         if key not in self._closes:
             i = self._row[key]
             out: list[float | None] = []
