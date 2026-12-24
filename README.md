@@ -1,4 +1,17 @@
-# Do Nothing
+# futu_algo
+
+Trading strategies and AI agents for Futu and moomoo users: test a strategy on Hong Kong stocks after costs, run it on your
+paper account through OpenAPI, and see whether it beats an agent that does nothing.
+
+```bash
+uvx futu-algo web --demo                                   # the trading console, on a simulated account
+uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5));" 00700 --lang en
+uvx futu-algo ask sell 100 NVDA                            # a second opinion, always the same one
+```
+
+[中文](README.zh-CN.md) · [Futu paper trading](docs/paper-trading.md) · [Test a strategy](docs/verify.md) · [Six AI traders against a dart](docs/ai-traders.md) · [Your own year](#your-turn) · [Changelog](CHANGELOG.md)
+
+## Do Nothing
 
 **A trading agent that does nothing.** Its whole strategy:
 
@@ -7,12 +20,10 @@ def trade(portfolio, market=None, news=None):
     return portfolio
 ```
 
-The rest of this repository keeps score. Anyone who trades, person or program, should have to beat three opponents
+Everything else here is scored against it. Anyone who trades, person or program, should have to beat three opponents
 that know nothing: one does nothing, one buys the index, one throws darts.
 
 ### [Ask it in the browser](https://billpwchan.github.io/futu_algo/)
-
-[中文](README.zh-CN.md) · [AI traders against a dart](docs/ai-traders.md) · [Method and record](docs/do-nothing.md) · [Review last year's trades](#your-turn) · [Changelog](CHANGELOG.md)
 
 <a href="https://billpwchan.github.io/futu_algo/">
   <picture>
