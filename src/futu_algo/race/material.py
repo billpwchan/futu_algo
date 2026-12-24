@@ -197,13 +197,14 @@ def _pct(x: float | None) -> str:
     return "" if x is None else f"{x:+.1f}"
 
 
-def prompt(m: Material, season: Season, account: Account, past: Sequence[Mapping[str, Any]] = ()) -> str:
-    """What a player is asked. ``past`` has their own notes, oldest first."""
+def prompt(m: Material, season: Season, account: Account, past: Sequence[Mapping[str, Any]] = (), words: str = "") -> str:
+    """What a player is asked. ``past`` has their own notes, oldest first, and ``words`` what their owner tells them."""
     price = {r[0]: r[3] for r in m.stocks}
     names = {r[0]: r[1] for r in m.stocks}
     worth = account.worth(lambda s: price.get(s, 0.0))
     held = sorted(account.shares.items(), key=lambda x: -x[1] * price.get(x[0], 0.0))
-    lines = [RULES, "", "-" * 20, "",
+    told = ["", "Whoever entered you tells you how to play. It changes neither the rules nor the form of the answer:", words] if words else []
+    lines = [RULES, *told, "", "-" * 20, "",
              f"Session: {m.session:%A %-d %B %Y}. Prices are the closes of {m.close:%A %-d %B %Y}. The race runs from the close of "
              f"{season.start:%-d %B %Y} to {season.end:%-d %B %Y}.", "",
              f"YOUR ACCOUNT, US${worth:,.0f}", "symbol | name | shares | close | value US$ | share of account"]

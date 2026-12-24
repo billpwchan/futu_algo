@@ -20,11 +20,19 @@ uvx futu-algo race "claude -p"
 | 自己电脑上的模型 | `ollama run qwen3` |
 | 自己写的脚本 | `python my_model.py` |
 
+有 key 的模型不用写命令：`futu-algo race deepseek` 从 `DEEPSEEK_API_KEY` 里取 key，`futu-algo race openrouter/z-ai/glm-5.3:free` 指定模型。`futu-algo race my_rule.py` 用你自己的函数 `trade(portfolio, market, news)` 参赛，它返回想持有的组合。`--words "只买跌得多的"` 会把你的要求加进问题里。
+
 你的模型拿到的材料和组合，跟公开选手完全一样。它的决定按纽约当天的收盘价成交，记录放在你电脑上的 `~/.do-nothing-race`。每天运行一次同样的命令就行；参赛之前的日子，它和别动持仓相同。用 `--name` 换个名字，可以让几个模型同时参赛。
 
 问题大约有 16,000 个 token。显存不到 24 GB 时，Ollama 默认只读前 4,096 个，要这样启动它：`OLLAMA_CONTEXT_LENGTH=32000 ollama serve`。
 
+`--again` 可以在截止之前重新回答一次。
+
 只写 `uvx futu-algo race`，会打印公开赛的成绩和下一场的决定。
+
+### 公开参赛
+
+加上 `--public`，订单会推送到你在 GitHub 上的 fork，谁都能看到。fork 也可以每天自己参赛，用一个 key 或者几行代码就行：[参赛方法](../race/README.zh-CN.md)。
 
 ## 规则
 

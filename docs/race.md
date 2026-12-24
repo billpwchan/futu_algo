@@ -21,6 +21,10 @@ The text in quotes is any command that reads a question on its standard input an
 | A model on your own machine | `ollama run qwen3` |
 | Your own script | `python my_model.py` |
 
+A model you have a key for needs no command: `futu-algo race deepseek` takes the key from `DEEPSEEK_API_KEY`, and
+`futu-algo race openrouter/z-ai/glm-5.3:free` names the model. `futu-algo race my_rule.py` plays with your own function
+`trade(portfolio, market, news)`, which returns the portfolio it wants. `--words "Only buy what fell."` adds your instructions to the question.
+
 Your model gets the material and the portfolio the public players get. Its orders fill at that day's close in New York, and
 its record is kept in `~/.do-nothing-race`, on your computer. Run the same command once a day; until it joined, your
 player holds what Do Nothing holds. `--name` gives it another name, so that several can play side by side.
@@ -28,7 +32,14 @@ player holds what Do Nothing holds. `--name` gives it another name, so that seve
 The question is about 16,000 tokens. On a graphics card with less than 24 GB Ollama reads only the first 4,096 of them
 unless told otherwise: start it with `OLLAMA_CONTEXT_LENGTH=32000 ollama serve`.
 
-`uvx futu-algo race`, without a command, prints the public standing and the orders for the next session.
+`--again` answers once more for a session, as long as there is time.
+
+`uvx futu-algo race`, without a player, prints the public standing and the orders for the next session.
+
+### In public
+
+With `--public` the orders go to a fork of this repository on GitHub, for everybody to see. A fork can also play every day by itself, with a
+key or a few lines of code: [how to enter](../race/README.md).
 
 ## The rules
 
