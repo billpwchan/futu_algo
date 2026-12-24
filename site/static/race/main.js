@@ -73,7 +73,7 @@ function orders(day) {
   return h('ul', { class: 'orders' }, day.orders.map((o) => h('li', null,
     h('span', { class: 'do' }, w(o.side), ' ', h('b', { class: 'fig' }, shares(o.filled ?? o.shares))),
     h('span', { class: 'what' }, h('b', null, o.symbol), ' ', h('span', { class: 'quiet' }, o.name),
-      o.price ? h('span', { class: 'quiet fig' }, ' ', w('at', { p: `US$${o.price.toFixed(2)}` }), o.at === 'futu' ? ` ${w('futu')}` : '') : null),
+      o.price ? h('span', { class: 'quiet fig' }, ' ', w('at', { p: `US$${o.price.toFixed(2)}` }), o.at === 'futu' ? [' ', h('span', { class: 'whole' }, w('futu'))] : null) : null),
     h('span', { class: 'why' }, said(o.why)))));
 }
 

@@ -78,3 +78,4 @@
   .strip { height: 32px; gap: 1px; }
   .strip b { font-size: 9.5px; letter-spacing: -.03em; }
 }
+.whole { white-space: nowrap; }
