@@ -33,7 +33,7 @@ From then on it plays by itself. Everybody can see its orders on the branch `pla
 | `API_KEY` | any other with OpenAI's chat completions | set the variables `BASE_URL` and `MODEL` |
 
 One key is enough; of several, the first in the table plays. For another model add the variable `MODEL` on the tab **Variables** of the same page.
-A question has about 16,000 tokens, and there is one a day. If OpenRouter finds no free model, allow them in
+A question has 16,000 to 24,000 tokens, depending on the model, and there is one a day. If OpenRouter finds no free model, allow them in
 [its privacy settings](https://openrouter.ai/settings/privacy).
 
 ## What it does

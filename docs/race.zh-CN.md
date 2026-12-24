@@ -24,7 +24,7 @@ uvx futu-algo race "claude -p"
 
 你的模型拿到的材料和组合，跟公开选手完全一样。它的决定按纽约当天的收盘价成交，记录放在你电脑上的 `~/.do-nothing-race`。每天运行一次同样的命令就行；参赛之前的日子，它和别动持仓相同。用 `--name` 换个名字，可以让几个模型同时参赛。
 
-问题大约有 16,000 个 token。显存不到 24 GB 时，Ollama 默认只读前 4,096 个，要这样启动它：`OLLAMA_CONTEXT_LENGTH=32000 ollama serve`。
+问题有 16,000 到 24,000 个 token，看用哪个模型。显存不到 24 GB 时，Ollama 默认只读前 4,096 个，要这样启动它：`OLLAMA_CONTEXT_LENGTH=32000 ollama serve`。
 
 `--again` 可以在截止之前重新回答一次。
 

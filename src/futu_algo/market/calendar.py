@@ -96,19 +96,3 @@ class TradingCalendar:
     def phase(self, now: datetime) -> Phase:
         local = pd.Timestamp(now).tz_convert(self.market.tz)
         return session_phase(now, self.market, self.is_trading_day(local.date()))
-
-    def next_trading_day(self, day: date) -> date:
-        probe = day + timedelta(days=1)
-        for _ in range(30):
-            if self.is_trading_day(probe):
-                return probe
-            probe += timedelta(days=1)
-        return probe
-
-    def previous_trading_day(self, day: date) -> date:
-        probe = day - timedelta(days=1)
-        for _ in range(30):
-            if self.is_trading_day(probe):
-                return probe
-            probe -= timedelta(days=1)
-        return probe

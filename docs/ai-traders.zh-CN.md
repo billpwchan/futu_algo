@@ -1,6 +1,6 @@
 # AI 炒股对飞镖
 
-[English](ai-traders.md)
+[English](ai-traders.md) · [2026：不再强求交易，三个 AI 就很少出手](ai-traders-2026.zh-CN.md)
 
 赚了钱，说明不了多少。可能是行情给的，也总会有人运气好。所以这里的每份记录都要过三个什么都不懂的对手：
 

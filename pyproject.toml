@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "futu-algo"
-version = "4.3.0"
+version = "4.3.1"
 description = "Do Nothing: a trading agent that does nothing, and keeps score of everyone else. Ask it before you trade US or Hong Kong stocks, or have your AI agent ask it, and review last year's trades from Futu, moomoo, IBKR or any broker."
 dynamic = ["readme"]
 license = "Apache-2.0"

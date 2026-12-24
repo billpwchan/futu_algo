@@ -136,16 +136,6 @@ class Notifier:
             text += "\n\n" + "\n".join(f"{r['symbol']} {r.get('name', '')} {r.get('last_price', '')}" for r in rows[:50])
         return subject, text, html_body
 
-    def send_now(self, subject: str, text: str, html_body: str | None = None) -> list[str]:
-        """Send synchronously to every channel; returns errors (used by the console's test button)."""
-        errors = []
-        for ch in self.channels:
-            try:
-                ch.send(subject, text, html_body)
-            except Exception as exc:
-                errors.append(f"{ch.name}: {exc}")
-        return errors
-
     def _worker(self) -> None:
         while True:
             subject, text, html_body = self._queue.get()

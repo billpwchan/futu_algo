@@ -92,8 +92,6 @@ const WORDS = {
   tradesof: ['Trades', '买卖', '買賣'],
   code: ['own code', '自己的代码', '自己的代碼'],
   byhand: ['by hand', '自己下手', '自己下手'],
-  therecord: ['Its own record', '它自己的记录', '它自己的記錄'],
-  joined: ['since {d}', '{d}加入', '{d}加入'],
   all: ['All {n}', '全部 {n} 位', '全部 {n} 位'],
   join: ['Have your model or code play every day', '让你的模型或代码每天参赛', '讓你的模型或代碼每天參賽'],
   jointext: ['Fork the repository, and GitHub plays your turn every day with your computer off. Gemini and OpenRouter have free models. Code needs no key at all.',

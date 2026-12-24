@@ -1,4 +1,3 @@
-import json
 import os
 
 import pytest
@@ -56,7 +55,7 @@ def test_dotenv_does_not_override_existing(tmp_path, monkeypatch):
 def test_config_dump_contains_no_secret_values(tmp_path, monkeypatch):
     monkeypatch.setenv("FUTU_ALGO_SMTP_PASSWORD", "hunter2")
     cfg = parse_config({"notify": {"email": {"enabled": True, "smtp_host": "h", "sender": "a@b", "recipients": ["a@b"]}}})
-    assert "hunter2" not in json.dumps(cfg.public_dict())
+    assert "hunter2" not in cfg.model_dump_json()
 
 
 class Recorder:

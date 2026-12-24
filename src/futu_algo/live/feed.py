@@ -70,7 +70,6 @@ class _SymbolState:
     last_final: pd.Timestamp | None = None
     chunk: list[Bar] = field(default_factory=list)
     chunk_label: pd.Timestamp | None = None
-    last_emitted: pd.Timestamp | None = None
 
 
 class BarAssembler:
@@ -92,7 +91,6 @@ class BarAssembler:
         with self._lock:
             st = self._st(symbol)
             st.last_final = last_complete
-            st.last_emitted = last_complete
 
     def seed(self, symbol: str, completed_base: list[Bar]) -> None:
         """After warm-up: put completed base bars of a still-open target bar into its bucket."""
@@ -128,7 +126,6 @@ class BarAssembler:
     def _finalize_base(self, st: _SymbolState, bar: Bar) -> list[Bar]:
         st.last_final = bar.time
         if self.target == self.base:
-            st.last_emitted = bar.time
             return [bar]
         label = session_labels(pd.DatetimeIndex([bar.time]), self.target.minutes, self.market)[0]
         out: list[Bar] = []
@@ -144,7 +141,6 @@ class BarAssembler:
         bars, label = st.chunk, st.chunk_label
         assert label is not None and bars
         st.chunk, st.chunk_label = [], None
-        st.last_emitted = label
         return Bar(
             symbol=bars[0].symbol,
             time=label,
@@ -183,7 +179,6 @@ class FutuBarFeed:
         self.on_bar = on_bar
         self.assembler = BarAssembler(timeframe, market, grace_seconds)
         self.symbols: list[str] = []
-        self.last_push: datetime | None = None
         self._handler_installed = False
 
     @property
@@ -214,7 +209,6 @@ class FutuBarFeed:
         self._handler_installed = True
 
     def _on_frame(self, data: pd.DataFrame) -> None:
-        self.last_push = datetime.now().astimezone()
         try:
             for code, part in data.groupby("code"):
                 for bar in bars_from_frame(str(code), part, self.market.tz):

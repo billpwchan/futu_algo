@@ -29,7 +29,7 @@
 | `SILICONFLOW_API_KEY` | [硅基流动](https://cloud.siliconflow.cn/account/ak) | zai-org/GLM-5.3 |
 | `API_KEY` | 其他兼容 OpenAI chat completions 的服务 | 用变量 `BASE_URL` 和 `MODEL` 指定 |
 
-有一个 key 就够了；放了几个的话，用表里排在最前面的。想换模型，在同一页的 **Variables** 标签下加一个变量 `MODEL`。一次提问大约 16,000 个 token，每天一次。OpenRouter 说找不到免费模型时，到[它的隐私设置](https://openrouter.ai/settings/privacy)里允许使用免费模型。
+有一个 key 就够了；放了几个的话，用表里排在最前面的。想换模型，在同一页的 **Variables** 标签下加一个变量 `MODEL`。一次提问16,000 到 24,000 个 token，看用哪个模型，每天一次。OpenRouter 说找不到免费模型时，到[它的隐私设置](https://openrouter.ai/settings/privacy)里允许使用免费模型。
 
 ## 它怎么玩
 

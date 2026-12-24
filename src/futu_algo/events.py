@@ -34,7 +34,6 @@ ERROR = "error"
 ACCOUNT = "account"
 SCREENER = "screener"
 SUMMARY = "daily_summary"
-BACKTEST = "backtest"
 LOG = "log"
 
 _ids = itertools.count(1)

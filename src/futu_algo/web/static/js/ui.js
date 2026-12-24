@@ -40,7 +40,6 @@ const STRINGS = {
   'v.to_run': ['Run it on paper', '放到模拟盘运行', '放到模擬盤運行'],
   'v.curves': ['The account, week by week', '账户每周的变化', '賬戶每週的變化'],
   'v.years_t': ['Year by year', '逐年', '逐年'],
-  'v.partial': ['part year', '不满一年', '不滿一年'],
   'v.partial_key': ['paler: part of a year', '浅色：不满一年', '淺色：不滿一年'],
   'v.details': ['Fees, lot and checks', '收费、每手和检查', '收費、每手和檢查'],
   'v.hide': ['Hide', '收起', '收起'],

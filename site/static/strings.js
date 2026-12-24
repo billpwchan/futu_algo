@@ -34,7 +34,6 @@ const STRINGS = {
   'b.col.cost': ['Costs', '成本', '成本'],
   'b.col.net': ['After costs', '扣完成本', '扣完成本'],
   'b.col.trips': ['Trips a year', '每年来回', '每年來回'],
-  'b.by': ['by {a}', '{a}', '{a}'],
   'b.hold_mark': ['just holding {x}', '拿着不动 {x}', '拿著不動 {x}'],
   'b.scope': [
     '{trips} round trips a year per stock. Per trip: {edge} before costs, {cost} in costs.',
