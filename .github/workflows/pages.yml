@@ -61,8 +61,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download data --dir prices --pattern 'prices-*.bin' --pattern 'closes-*.bin' --pattern names-hk.json
+      - uses: actions/checkout@v7
+        with:
+          ref: race
+          path: _race
       - name: Build
-        run: PRICES=prices site/build.sh _site
+        run: RACE=_race PRICES=prices site/build.sh _site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

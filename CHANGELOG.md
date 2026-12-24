@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.0 (2026-12)
+
+The race: AI models trade the same US stocks against an agent that never touches them.
+
+- [The race's page](https://billpwchan.github.io/futu_algo/race/) has the standing, tonight's orders and the reason for each. They are
+  public on the [`race` branch](https://github.com/billpwchan/futu_algo/tree/race) before New York opens. They fill at the close, or on a Futu US paper account minutes before it.
+- `futu-algo race "claude -p"` enters a model of your own: any command that reads a question and prints an answer. Its record stays
+  on your computer.
+- `python -m futu_algo.race.standing` works out the standing again from the public record. [The rules](docs/race.md).
+- The price tables have the last close within hours again. Yahoo leaves it out of the daily series for many stocks at first, and the
+  day before an ex-date came out too low when it had to be put back.
+
 ## 4.1.0 (2026-12)
 
 Doing nothing was too easy an opponent: in a rising market almost any purchase beats it. Now there are three.

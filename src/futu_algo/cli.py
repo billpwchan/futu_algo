@@ -2,6 +2,7 @@
 
     futu-algo ask sell 100 NVDA            what doing nothing has to say about it; writes the idea down
     futu-algo score                        the ideas so far against doing nothing, the index and a dart
+    futu-algo race "claude -p"             enter a model into the race against doing nothing
     futu-algo score trades.csv             the same for the trades in a file, a broker's or a bot's
     futu-algo review statement.xlsx        did this year's trades beat doing nothing (file or --opend)
     futu-algo verify "<formula>" 00700     what a strategy keeps after HK costs (no account needed)
@@ -594,6 +595,30 @@ def cmd_score(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_race(args: argparse.Namespace) -> int:
+    from futu_algo.i18n import set_lang, t
+    from futu_algo.race.entry import Entry, enter, public
+    from futu_algo.race.render import show
+    from futu_algo.review import PriceTables
+
+    set_lang(args.lang)
+    try:
+        if args.player:
+            tables = PriceTables(Path(args.prices)) if args.prices else None
+            folder = Path(args.folder).expanduser() if args.folder else None
+            entry = enter(args.player, name=args.name, folder=folder, tables=tables)
+        else:
+            entry = Entry(public()["standing"])
+    except FutuAlgoError as exc:
+        print(f"{t('verify.error')}{exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(entry.own or entry.public, ensure_ascii=False, indent=2))
+    else:
+        show(entry)
+    return 0
+
+
 def cmd_board(args: argparse.Namespace) -> int:
     from futu_algo.data.public import PublicSource
     from futu_algo.i18n import set_lang
@@ -716,6 +741,19 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--by", metavar="NAME", help="only the ideas of this person or agent")
     s.add_argument("--base", metavar="CCY", help="currency of the result (default: the one most ideas are in)")
     s.set_defaults(func=cmd_score)
+    race = sub.add_parser(
+        "race",
+        help="AI models against doing nothing, on the same US stocks; enter your own",
+        description="Without a command, the standing of the public race and the orders for the next session. With one, "
+        "your model gets the same material and the same portfolio, and its record is kept on this computer.",
+    )
+    race.add_argument("player", nargs="?", metavar="COMMAND", help='a command that reads a question and prints an answer, in quotes: "claude -p"')
+    race.add_argument("--name", help="what to call your player (default: from the command)")
+    race.add_argument("--folder", metavar="DIR", help="where its record is kept (default: ~/.do-nothing-race)")
+    race.add_argument("--json", action="store_true", help="print the answer as JSON")
+    race.add_argument("--lang", help="en, zh-Hans or zh-Hant (default: system language)")
+    race.add_argument("--prices", metavar="DIR", help="folder with prices-YEAR.bin, instead of downloading them")
+    race.set_defaults(func=cmd_race)
     for x in (ask, s):
         x.add_argument("--book", metavar="PATH", help="the book (default: $DO_NOTHING_BOOK or ~/.do-nothing.csv)")
         x.add_argument("--json", action="store_true", help="print the answer as JSON")

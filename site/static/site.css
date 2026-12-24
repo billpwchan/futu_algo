@@ -67,6 +67,13 @@
   .langs { gap: 10px; }
   .use .cmd code { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 }
+@media (max-width: 430px) {
+  .top { gap: 12px; }
+  .top .mark, .views a { font-size: 14px; }
+  .views { gap: 12px; }
+  .prefs { gap: 10px; font-size: 12px; }
+  .langs { gap: 7px; }
+}
 @media (max-width: 370px) {
   .top .mark { display: none; }
 }

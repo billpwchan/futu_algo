@@ -1,4 +1,4 @@
-"""Futu OpenD broker: ``OpenSecTradeContext`` for HK securities.
+"""Futu OpenD broker: ``OpenSecTradeContext`` for HK securities, and for US ones on paper.
 
 Notes that shape this implementation (futu-api 10.x):
 
@@ -16,7 +16,8 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
+from functools import partial
 from typing import Any
 
 import pandas as pd
@@ -82,7 +83,7 @@ def order_from_row(row: dict[str, Any], tz: str) -> OrderInfo:
     )
 
 
-def _default_trade_factory(host: str, port: int, firm: str, encrypt: bool) -> Any:
+def _default_trade_factory(host: str, port: int, firm: str, encrypt: bool, market: str = "HK") -> Any:
     from futu import OpenSecTradeContext, TrdMarket
 
     configure_futu_runtime()
@@ -92,7 +93,7 @@ def _default_trade_factory(host: str, port: int, firm: str, encrypt: bool) -> An
         raise BrokerError(str(exc)) from None
 
     return OpenSecTradeContext(
-        filter_trdmarket=TrdMarket.HK,
+        filter_trdmarket=getattr(TrdMarket, market),
         host=host,
         port=port,
         is_encrypt=encrypt or None,
@@ -125,7 +126,7 @@ class FutuBroker:
         self.acc_id = acc_id
         self.encrypt = encrypt
         self.market = MARKETS[market]
-        self._factory = context_factory or _default_trade_factory
+        self._factory = context_factory or partial(_default_trade_factory, market=market)
         self._ctx: Any = None
         self._lock = threading.RLock()
         self._listener: Callable[[], None] | None = None
@@ -241,7 +242,7 @@ class FutuBroker:
             if str(r.get("acc_status", "ACTIVE")).upper() not in ("ACTIVE", "N/A"):
                 continue
             auth = r.get("trdmarket_auth") or []
-            if auth and "HK" not in [str(a) for a in auth]:
+            if auth and self.market.code not in [str(a) for a in auth]:
                 continue
             sim_type = str(r.get("sim_acc_type", "N/A")).upper()
             if self.env == "SIMULATE" and sim_type not in ("STOCK", "N/A", "STOCK_AND_OPTION"):
@@ -249,7 +250,7 @@ class FutuBroker:
             candidates.append(int(r["acc_id"]))
         if not candidates:
             raise BrokerError(
-                f"No active {self.env} HK securities account found. Check OpenD login and "
+                f"No active {self.env} {self.market.code} securities account found. Check OpenD login and "
                 "trading.acc_id in the config."
             )
         return candidates[0]
@@ -319,6 +320,14 @@ class FutuBroker:
             "order_list_query",
             lambda ctx: ctx.order_list_query(refresh_cache=refresh, **self._kw),
             limited=refresh,
+        )
+        return [order_from_row(r, self.market.tz) for r in data.to_dict("records")]
+
+    def orders_on(self, day: date) -> list[OrderInfo]:
+        """The orders of a day that is over, from Futu's history."""
+        data = self._call(
+            "history_order_list_query",
+            lambda ctx: ctx.history_order_list_query(start=f"{day} 00:00:00", end=f"{day} 23:59:59", **self._kw),
         )
         return [order_from_row(r, self.market.tz) for r in data.to_dict("records")]
 
