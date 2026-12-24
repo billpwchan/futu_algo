@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- [AI traders in public, 2026](docs/ai-traders-2026.md): of 1,076 projects, nine let us check what an AI did with US stocks. In one of them three
+  AIs picked ten stocks a night while they had to, and next to none once they were told to pass when in doubt. `scripts/ai_year.py` works out the figures from the records.
+
 ## 4.3.0 (2026-12)
 
 The race is open: anybody can play, by hand, with a sentence, or from a fork that plays every day.
