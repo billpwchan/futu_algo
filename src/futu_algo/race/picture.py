@@ -98,7 +98,7 @@ def draw(d: dict[str, Any], lang: str = "en", dark: bool = False) -> str:
     through = f"{days[-1].month} 月 {days[-1].day} 日" if lang == "zh" else f"{days[-1].day} {days[-1]:%b}"
     out.append(f'<text x="{left}" y="24" font-size="13" fill="{c["ink2"]}">{ahead.format(through)}</text>')
     gists = {p["name"]: _gist(p, d["next"], quiet, 28) for p in d["players"]} | {nothing: quiet} | {
-        p["name"]: _gist({"days": [{"session": d["next"], "orders": p["orders"]}]}, d["next"], quiet, 28) for p in entered[:LEADERS] if p.get("orders") is not None}
+        p["name"]: _gist({"days": [{"session": p["last"], "orders": p["orders"]}]}, d["next"], quiet, 28) for p in entered[:LEADERS] if p.get("orders") is not None}
     field = sorted([(nothing, c["ink"], 4.0, [0.0]), *lines], key=lambda r: -r[3][-1])
     for i, (name, color, wide, values) in enumerate(field):
         at = 58 + i * ROW

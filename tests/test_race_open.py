@@ -6,8 +6,10 @@ import base64
 import importlib.util
 import json
 import re
+import urllib.error
 from collections.abc import Mapping
 from datetime import date, datetime
+from email.message import Message
 from itertools import pairwise
 from pathlib import Path
 from types import ModuleType
@@ -45,6 +47,8 @@ class GitHub:
     def __init__(self) -> None:
         self.forks: dict[str, dict[str, Any]] = {}
         self.asked: list[str] = []
+        # Whose forks it gives no answer about.
+        self.down: set[str] = set()
 
     def push(self, login: str, at: str, files: Mapping[str, Any], *, kind: str = "push", ident: int | None = None) -> None:
         f = self.forks.setdefault(login, {"id": ident or 100 + len(self.forks), "log": []})
@@ -52,8 +56,13 @@ class GitHub:
         text = {k: v if isinstance(v, str) else json.dumps(v) for k, v in files.items()}
         f["log"].append({"sha": sha, "at": at, "files": text, "kind": kind})
 
+    def rename(self, login: str, to: str) -> None:
+        self.forks[to] = self.forks.pop(login)
+
     def __call__(self, path: str, body: Mapping[str, Any] | None = None) -> Any:
         self.asked.append(path)
+        if any(f"/{login}/" in path for login in self.down):
+            raise urllib.error.HTTPError(path, 403, "Repository access blocked", Message(), None)
         if path == "/graphql":
             assert body
             file = body["variables"]["file"].split(":", 1)[1]
@@ -68,8 +77,10 @@ class GitHub:
             at = int(body["variables"]["after"] or 0)
             page = {"hasNextPage": at + 2 < len(nodes), "endCursor": str(at + 2)}
             return {"data": {"repository": {"forks": {"pageInfo": page, "nodes": nodes[at:at + 2]}}}}
-        if m := re.fullmatch(r"/repos/([\w-]+)/futu_algo/activity\?ref=refs/heads/player&per_page=100", path):
-            return [{"id": 1, "after": x["sha"], "timestamp": x["at"], "activity_type": x["kind"]} for x in reversed(self.forks[m[1]]["log"])]
+        if m := re.fullmatch(r"(/repos/([\w-]+)/futu_algo/activity\?ref=refs/heads/player&per_page=100)(?:&after=(\d+))?", path):
+            log, at = self.forks[m[2]]["log"][::-1], int(m[3] or 0)
+            rows = [{"id": 1, "after": x["sha"], "timestamp": x["at"], "activity_type": x["kind"]} for x in log[at:at + 100]]
+            return rp.Page(rows, f"{m[1]}&after={at + 100}" if at + 100 < len(log) else None)
         m = re.fullmatch(r"/repos/([\w-]+)/futu_algo/contents/(\S+)\?ref=(\S+)", path)
         assert m, path
         found = next((x["files"].get(m[2]) for x in self.forks[m[1]]["log"] if x["sha"] == m[3]), None)
@@ -158,6 +169,95 @@ def test_what_was_taken_back_after_the_open_still_counts(world: Any) -> None:
     assert world.saw(3)["players"]["ada"]["orders"] == [{"side": "buy", "symbol": "CCC", "shares": 2}]
 
 
+BUY, SELL = ("buy", "CCC", 5), ("sell", "AAA", 10)
+OPEN = "2026-12-02T09:37"
+
+
+def ordered(world: Any, name: str = "ada") -> list[tuple[str, str, int]]:
+    return [(o["side"], o["symbol"], o["shares"]) for o in world.saw(1)["players"][name]["orders"]]
+
+
+@pytest.mark.parametrize("after", ["deleted", "renamed", "emptied", "a hundred pushes", "nothing"])
+def test_nothing_done_after_the_open_changes_what_counts(world: Any, after: str) -> None:
+    """Seen with one set of orders two hours before the open, replaced ten minutes before it, and regretted a minute after it."""
+    git = world.github
+    git.push("ada", "2026-12-02T10:00:00Z", {FILE[1]: orders(SELL)})
+    world.collect(1, "2026-12-02T07:37")
+    git.push("ada", "2026-12-02T14:20:00Z", {FILE[1]: orders(BUY)})
+    if after == "deleted":
+        git.push("ada", "2026-12-02T14:31:00Z", {}, kind="branch_deletion")
+    elif after == "renamed":
+        git.rename("ada", "ada2")
+    elif after == "emptied":
+        git.push("ada", "2026-12-02T14:31:00Z", {})
+    elif after == "a hundred pushes":
+        for _ in range(230):
+            git.push("ada", "2026-12-02T14:31:00Z", {FILE[1]: orders()})
+    world.collect(1, OPEN)
+    assert world.saw(1)["final"] and [*world.saw(1)["players"]] == ["ada"] and ordered(world) == [BUY]
+
+
+def test_a_fork_made_again_after_the_open_does_not_erase_what_was_seen(world: Any) -> None:
+    world.github.push("ada", "2026-12-02T10:00:00Z", {FILE[1]: orders(BUY)}, ident=7)
+    world.collect(1, "2026-12-02T07:37")
+    del world.github.forks["ada"]
+    world.github.push("ada", "2026-12-02T14:31:00Z", {FILE[1]: orders()}, kind="branch_creation", ident=7)
+    world.collect(1, OPEN)
+    assert world.saw(1)["final"] and ordered(world) == [BUY]
+
+
+def test_whoever_leaves_before_the_open_orders_nothing(world: Any) -> None:
+    world.github.push("ada", "2026-12-02T10:00:00Z", {FILE[1]: orders(BUY)})
+    world.github.push("bob", "2026-12-02T10:00:00Z", {FILE[1]: orders(BUY)})
+    world.collect(1, "2026-12-02T07:37")
+    world.github.push("ada", "2026-12-02T14:00:00Z", {}, kind="branch_deletion")
+    assert not world.collect(1, "2026-12-02T09:31")  # GitHub's log may not be complete yet
+    world.collect(1, OPEN)
+    assert [*world.saw(1)["players"]] == ["bob"]
+
+
+def test_a_new_player_cannot_wait_for_the_open_to_decide(world: Any) -> None:
+    world.github.push("new", "2026-12-02T14:00:00Z", {FILE[1]: orders(BUY)})
+    world.github.push("new", "2026-12-02T14:31:00Z", {})
+    world.collect(1, OPEN)
+    assert ordered(world, "new") == [BUY]
+
+
+def test_nobody_gets_the_name_of_somebody_who_was_there_before(world: Any) -> None:
+    git = world.github
+    git.push("bob", "2026-12-02T10:00:00Z", {FILE[1]: orders(BUY)}, ident=7)
+    world.collect(1, OPEN)
+    git.rename("bob", "robert")
+    git.push("robert", "2026-12-03T10:00:00Z", {FILE[2]: orders(("sell", "CCC", 3))})
+    git.push("Bob", "2026-12-03T10:00:00Z", {FILE[2]: orders(("sell", "AAA", 1), words="I am bob now")}, ident=99)
+    world.collect(2, "2026-12-03T09:37")
+    got = world.saw(2)["players"]
+    assert {n: p["repo"] for n, p in got.items()} == {"bob": "robert/futu_algo", "Bob-99": "Bob/futu_algo"}
+    assert got["bob"]["orders"] == [{"side": "sell", "symbol": "CCC", "shares": 3}]
+
+
+def test_one_fork_that_cannot_be_read_stops_nobody_else(world: Any) -> None:
+    for who in ("ada", "bad", "new"):
+        world.github.push(who, "2026-12-02T10:00:00Z", {FILE[1]: orders(BUY)})
+        if who == "bad":
+            world.collect(1, "2026-12-02T07:37")
+    world.github.down = {"bad", "new"}
+    world.collect(1, OPEN)
+    assert "final" not in world.saw(1) and [*world.saw(1)["players"]] == ["ada", "bad"]
+    # It is asked again, and the session is settled when it answers or a day later without it.
+    world.github.down = {"new"}
+    world.collect(1, "2026-12-02T11:37")
+    assert "final" not in world.saw(1)
+    world.collect(1, "2026-12-03T09:37")
+    assert world.saw(1)["final"] and [*world.saw(1)["players"]] == ["ada", "bad"]
+
+
+def test_a_file_of_nothing_but_orders_stays_small(world: Any) -> None:
+    world.github.push("ada", "2026-12-02T10:00:00Z", {FILE[1]: '{"orders":[' + "{}," * 19_000 + "{}]}"})
+    world.collect(1, OPEN)
+    assert len(json.dumps(world.saw(1))) < 2500
+
+
 def test_the_rules_are_checked_on_the_account_worked_out_here(world: Any) -> None:
     world.github.push("ada", "2026-12-02T10:00:00Z", {FILE[1]: orders(("sell", "CCC", 5), ("sell", "AAA", 99), ("buy", "ZZZ", 1), ("buy", "CCC", 60))})
     world.collect(1, "2026-12-02T16:00")
@@ -181,7 +281,8 @@ def test_a_file_that_cannot_be_read_is_no_answer(world: Any, text: str) -> None:
 @pytest.mark.parametrize(("words", "shown"), [
     ("只买跌得最惨的", "只买跌得最惨的"), ("Buy  low,\n sell\u202e high", "Buy low, sell high"), ("加微信 abc 带你赚", ""), ("see https://x.y", ""),
     ("call 138001380", ""), ("me@x", ""), (None, ""), ({"a": 1}, "{'a': 1}"), ("x" * 900, "x" * 280),
-    ("Sell what rose 30% in 13 weeks", "Sell what rose 30% in 13 weeks")])
+    *((x, x) for x in ("Sell what rose 30% in 13 weeks", "Put everything into QQQ", "Sell when volume > 100000", "sell @ +10%", "跌了就加VOO", "老师教的：只买指数")),
+    *((x, "") for x in ("加QQ 12345", "qq123456", "Follow @guru99", "bit.ly/abc", "加V领代码", "跟着王老师", "evil.dev/x")), ("a" + "\u0301" * 200, "a\u0301\u0301")])
 def test_strangers_words(words: Any, shown: str) -> None:
     assert rp.clean(words, 280) == shown
 
@@ -190,6 +291,12 @@ def test_a_model_and_a_kind_that_are_not_one(world: Any) -> None:
     world.github.push("odd", "2026-12-02T10:00:00Z", {FILE[1]: orders(kind="<b>", model="<script>alert(1)</script>")})
     world.collect(1, "2026-12-02T16:00")
     assert world.saw(1)["players"]["odd"]["kind"] == "command" and world.saw(1)["players"]["odd"]["model"] == ""
+
+
+@pytest.mark.parametrize(("model", "shown"), [("claude-haiku-4-5-20251001", True), ("z-ai/glm-5.3:free", True), ("Qwen4 Max", True), ("trade.py", True),
+                                              ("加微信abc", False), ("www.evil.com", False), ("evil.com", False), ("x" * 61, False), (None, False), (["a"], False)])
+def test_a_model_has_its_date_and_no_address(model: Any, shown: bool) -> None:
+    assert rp.named(model) == (model if shown else "")
 
 
 def test_a_player_who_changes_their_name_stays_one_player(world: Any) -> None:

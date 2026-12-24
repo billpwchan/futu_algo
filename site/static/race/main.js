@@ -39,7 +39,7 @@ function hero() {
   const lines = [
     { id: 'index', name: w('index'), color: 'var(--taken)', width: 2, values: data.index.ahead },
     ...data.players.map((p) => ({ id: p.id, name: p.name, color: color(p), width: 2.5, values: p.ahead })),
-    ...entered.slice(0, LEADERS).map((p, i) => ({ id: p.name, name: p.name, color: COLORS[(n + i) % COLORS.length], width: 2, values: p.ahead })),
+    ...entered.slice(0, LEADERS).map((p, i) => ({ id: `fork ${p.name}`, name: p.name, color: COLORS[(n + i) % COLORS.length], width: 2, values: p.ahead })),
     ...(own?.ahead ? [{ id: 'you', name: w('you'), color: 'var(--you)', width: 3, values: own.ahead }] : []),
   ];
   const order = [{ id: 'nothing', name: w('nothing'), color: 'var(--ink)', width: 4, values: data.sessions.map(() => 0) }, ...lines]
@@ -242,7 +242,11 @@ if (data?.next) guide = join({ season: data.season, session: data.next, ordersOf
 draw();
 if (data) {
   // The visitor's own row needs more files, and the page does not wait for them.
-  sitDown().catch((e) => console.warn(e)).then(() => {
+  sitDown().catch((e) => {
+    console.warn(e);
+    // Back from OpenRouter with nobody to take the code.
+    if (location.search) history.replaceState(null, '', location.pathname);
+  }).then(() => {
     waiting = false;
     draw();
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
