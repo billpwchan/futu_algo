@@ -7,6 +7,7 @@ import importlib.util
 import json
 import math
 import random
+import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import replace
@@ -23,11 +24,19 @@ from futu_algo.data.public import DataError
 from futu_algo.errors import BrokerError
 from futu_algo.i18n import set_lang
 from futu_algo.live.futu_broker import FutuBroker
-from futu_algo.live.models import OrderInfo, OrderRequest, OrderState
+from futu_algo.live.models import OrderInfo, OrderRequest, OrderState, PositionInfo
 from futu_algo.nothing.book import read_file
 from futu_algo.race import entry
 from futu_algo.race.account import Account, Closes, Order, Season, next_session, run, settle
-from futu_algo.race.material import Material, build, filings, opening, opening_portfolio, prompt
+from futu_algo.race.material import (
+    Material,
+    build,
+    filings,
+    opening,
+    opening_portfolio,
+    prompt,
+    with_held,
+)
 from futu_algo.race.paper import paper_account, trade
 from futu_algo.race.picture import draw
 from futu_algo.race.player import RaceError, ask, parse
@@ -109,6 +118,35 @@ def test_a_season_does_not_run_over_a_missing_month(tables: PriceTables) -> None
     assert ahead.sessions[-1] == D[-1]
     with pytest.raises(ReviewError):
         Closes(tables.load, tables.month, date(2026, 11, 30), D[-1])
+
+
+def made(tmp_path: Path, rows: dict[str, list[float | None]], **head: Any) -> Closes:
+    folder = tmp_path / "other"
+    folder.mkdir()
+    (folder / "prices-2026.bin").write_bytes(table({s: [1.0, 1.0] for s in rows}, ["2025-12-31", "2026-12-08"], **head))
+    (folder / "closes-2026-12.bin").write_bytes(table(rows, DAYS))
+    found = PriceTables(folder)
+    return Closes(found.load, found.month, D[0], D[-1])
+
+
+def test_an_order_given_before_a_split_is_in_the_shares_of_that_day(closes: Closes) -> None:
+    a = run(SEASON, {D[2]: [Order("sell", "AAA", 10)]}, closes)
+    assert [(f.shares, f.price) for f in a.fills] == [(20, 55.0)] and "AAA" not in a.shares
+
+
+def test_no_close_no_trade(closes: Closes, tmp_path: Path) -> None:
+    a = run(SEASON, {D[3]: [Order("buy", "CCC", 5)], D[4]: [Order("buy", "CCC", 5)]}, closes)
+    assert [(f.day, f.price) for f in a.fills] == [(D[4], 13.0)]
+    # Ten for one on a day without a close: what it is worth does not jump.
+    halted = made(tmp_path, {"HHH": [1000, 1000, None, 101, 102, 103]}, splits={"HHH": [["2026-12-03", 10.0]]})
+    b = run(replace(SEASON, cash=0.0, shares={"HHH": 6}), {}, halted)
+    assert [v for _, v in b.values] == [6000, 6000, 6000, 6060, 6120, 6180]
+
+
+def test_a_stock_that_left_the_market_is_paid_out(tmp_path: Path) -> None:
+    closes = made(tmp_path, {"GGG": [20, None, None, None, None, None]})
+    a = run(replace(SEASON, cash=1.0, shares={"GGG": 5}), {}, closes)
+    assert a.shares == {} and a.cash == 101 and {v for _, v in a.values} == {101}
 
 
 def test_the_next_session_is_a_trading_day() -> None:
@@ -194,6 +232,12 @@ def test_an_answer_by_the_rules() -> None:
         assert "race.rule" not in nothing.render.t(f"race.rule.{x['rule']}")
 
 
+def test_a_quarter_is_a_quarter() -> None:
+    m = replace(material(), stocks=[["AAA", "", "", 100.0] + [None] * 5])
+    ask_for = lambda n: parse(json.dumps({"orders": [{"side": "buy", "symbol": "AAA", "shares": n}]}), m, Account(100_000.0, {}))  # noqa: E731
+    assert ask_for(250).orders and ask_for(251).refused[0]["rule"] == "quarter"
+
+
 def test_no_more_than_ten_orders() -> None:
     m = material()
     m.stocks.extend([[f"S{i}", "", "", 1.0, None, None, None, None, None] for i in range(12)])
@@ -240,6 +284,18 @@ ENTRY = """<entry><title>{form} - {name} ({cik:010d}) (Filer)</title><link rel="
 <summary type="html"> &lt;b&gt;Filed:&lt;/b&gt; 2026-12-08 &lt;br&gt;Item {item}
 &lt;br&gt;Item 9.01: Financial Statements and Exhibits
 </summary><updated>{at}</updated></entry>"""
+
+
+def test_what_left_the_index_can_still_be_sold(closes: Closes) -> None:
+    index = replace(material(), stocks=[r for r in material().stocks if r[0] != "CCC"])
+    m = with_held(index, ["AAA", "CCC", "ZZZ"], closes, {"CCC": "Third"})
+    assert [r[:4] for r in m.stocks[len(index.stocks):]] == [["CCC", "Third", "left the index", 14.0]]
+    assert parse('{"orders": [{"side": "sell", "symbol": "CCC", "shares": 3}]}', m, Account(0.0, {"CCC": 3})).orders
+
+
+def test_a_day_without_the_sec_says_so() -> None:
+    m = Material.read(replace(material(), news=None).to_json())
+    assert m.news is None and "could not be reached" in prompt(m, SEASON, Account(100.0, {"AAA": 1}))
 
 
 def test_the_news_is_what_members_filed_since() -> None:
@@ -289,6 +345,9 @@ class Paper:
         self.list.append(OrderInfo(str(len(self.list)), r.symbol, r.side, r.quantity, 0.0, OrderState.FILLED if done else OrderState.SUBMITTED,
                                    "MARKET", done, 10.0 if done else 0.0, remark=r.remark))
 
+    def positions(self) -> dict[str, PositionInfo]:
+        return {s: PositionInfo(s, 50, 50, 1.0, 1.0, 50.0, 0.0) for s in ("US.AAA", "US.BRK.B", "US.TSLA")}
+
     def cancel(self, order_id: str) -> None:
         self.list[int(order_id)] = replace(self.list[int(order_id)], state=OrderState.CANCELLED)
 
@@ -302,6 +361,12 @@ def test_each_player_gets_its_own_fills_once() -> None:
     assert [x.side for x in p.list[1:]] == ["SELL", "SELL", "BUY", "BUY"] and p.list[-1].state == OrderState.CANCELLED
     n = len(p.list)
     assert trade(p, {"a": orders["a"][:2]}, "race x", wait=0) == {"a": got["a"]} and len(p.list) == n  # type: ignore[arg-type]
+
+
+def test_it_never_sells_more_than_the_account_has() -> None:
+    p = Paper()
+    got = trade(p, {"a": [Order("sell", "AAA", 40), Order("sell", "GONE", 5)], "b": [Order("sell", "AAA", 40)]}, "x", wait=0)  # type: ignore[arg-type]
+    assert got == {"a": {"sell AAA": (40, 10.0)}, "b": {"sell AAA": (10, 10.0)}}
 
 
 def test_only_on_paper() -> None:
@@ -458,3 +523,47 @@ def test_the_basket_is_levelled_and_the_fills_count(host: ModuleType, tmp_path: 
     assert json.loads((folder / "2026-12-09" / "fills.json").read_text()) == {"a": {"sell AAA": [5, 10.0], "buy CCC": [7, 10.0]}}
     assert json.loads((tmp_path / "paper.json").read_text()) == {"day": "2026-12-08", "held": {"AAA": 35, "BBB": 40, "CCC": 7}}
     assert not go("2026-12-09T20:46", p) and len(p.list) == 4
+
+
+def git(*argv: str, cwd: Path) -> None:
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *argv], cwd=cwd, check=True, capture_output=True)
+
+
+def test_what_was_not_public_before_the_open_is_void(host: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / "far").mkdir()
+    git("init", "-q", "--bare", cwd=tmp_path / "far")
+    repo = tmp_path / "repo"
+    folder = record(repo, {"2026-12-08": {"a": [("buy", "CCC", 1)]}}, ["a", "b"])
+    git("init", "-q", "-b", "race", cwd=repo)
+    git("remote", "add", "origin", str(tmp_path / "far"), cwd=repo)
+    git("add", "-A", cwd=repo)
+    git("commit", "-qm", "one", cwd=repo)
+    git("push", "-q", "origin", "HEAD:race", cwd=repo)
+    (folder / "2026-12-09").mkdir()
+    for who in "ab":
+        (folder / "2026-12-09" / f"{who}.json").write_text(json.dumps({"player": who, "asked": "x", "orders": [{"side": "buy"}], "note": {"en": "n"}}))
+        if who == "a":  # One was committed and not pushed, the other not even that.
+            git("add", "-A", cwd=repo)
+            git("commit", "-qm", "two", cwd=repo)
+    read = lambda day, who: json.loads((folder / day / f"{who}.json").read_text())  # noqa: E731
+    host.void(repo, datetime(2026, 12, 9, 14, 29, tzinfo=UTC))
+    assert read("2026-12-09", "a")["orders"] and read("2026-12-09", "b")["orders"]
+    host.void(repo, datetime(2026, 12, 9, 14, 30, tzinfo=UTC))
+    for who in "ab":
+        assert read("2026-12-09", who) == {"player": who, "asked": "x", "absent": True, "late": True, "orders": [], "note": {}}
+    assert read("2026-12-08", "a")["orders"]
+
+
+def test_a_season_can_begin_late(host: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / "prices-2026.bin").write_bytes(table({"AAA": [1.0, 40.0], "BBB": [1.0, 20.0]}, ["2025-12-31", "2026-12-31"]))
+    (tmp_path / "closes-2026-12.bin").write_bytes(table({"AAA": [30.0, 40.0], "BBB": [30.0, 20.0]}, ["2026-12-30", "2026-12-31"]))
+    host.begin(tmp_path, 2027, PriceTables(tmp_path), ["AAA", "BBB"], [{"id": "a", "name": "A"}])
+    season = Season.read(tmp_path / "2027" / "season.json")
+    assert (season.start, season.end, season.cash, season.shares) == (date(2026, 12, 31), date(2027, 12, 31), 0.0, {"AAA": 1250, "BBB": 2500})
+
+
+def test_the_ten_are_kept_for_a_day_the_list_is_down(host: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(host, "biggest", lambda: ["AAA"])
+    assert host.largest(tmp_path, date(2026, 12, 30)) == ["AAA"]
+    monkeypatch.setattr(host, "biggest", lambda: (_ for _ in ()).throw(OSError("down")))
+    assert host.largest(tmp_path, date(2026, 12, 31)) == ["AAA"] == host.largest(tmp_path, date(2027, 1, 5))

@@ -14,7 +14,7 @@ import io
 import json
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -34,6 +34,8 @@ FUNDS = {
     "BIL": "US Treasury bills, like cash with interest", "GLD": "gold",
 }
 INDEX = "VOO"
+# A stock without a close for this many sessions in a row has left the market.
+GONE = 5
 # Sessions that end at 13:00.
 EARLY = {date(2026, 12, 24), date(2027, 11, 26)}
 # Full-day closings of the New York Stock Exchange.
@@ -44,6 +46,10 @@ HOLIDAYS = {date.fromisoformat(d) for d in (
 
 def closing(day: date) -> datetime:
     return datetime.combine(day, time(13 if day in EARLY else 16), NEW_YORK)
+
+
+def opening(day: date) -> datetime:
+    return datetime.combine(day, time(9, 30), NEW_YORK)
 
 
 def next_session(day: date) -> date:
@@ -132,13 +138,21 @@ class Closes:
                 self.sessions += [d for d in table.sessions["US"] if start <= d <= until]
             at = (at[0] + at[1] // 12, at[1] % 12 + 1)
 
+    def close(self, symbol: str, day: date) -> float | None:
+        """The close of ``day`` itself."""
+        table = self.months[day.year, day.month]
+        return (table.closes(symbol)[table.grid.index(day)] or None) if symbol in table else None
+
     def price(self, symbol: str, day: date) -> float | None:
-        """The close of ``day``, or the last one before it for a stock that did not trade."""
+        """The close of ``day``, or the last one before it, in today's shares, for a stock that did not trade."""
         for d in reversed([d for d in self.sessions if d <= day]):
-            table = self.months[d.year, d.month]
-            if symbol in table and (close := table.closes(symbol)[table.grid.index(d)]):
-                return close
+            if close := self.close(symbol, d):
+                return close / self.turned(symbol, d, day)[0]
         return None
+
+    def gone(self, symbol: str, day: date) -> bool:
+        last = [d for d in self.sessions if d <= day][-GONE:]
+        return len(last) == GONE and not any(self.close(symbol, d) for d in last)
 
     def turned(self, symbol: str, since: date, day: date) -> tuple[float, float]:
         """What one share held at the close of ``since`` was by the open of ``day``: how many shares, and the money paid on
@@ -221,8 +235,13 @@ def run(season: Season, orders: Mapping[date, Sequence[Order]], closes: Closes,
                 # A broker sells the fraction a split leaves.
                 account.cash += (n * turned - whole) * (closes.price(s, day) or 0.0)
                 account.shares[s] = whole
+            if closes.gone(s, day):
+                # Bought by another company, or renamed: its owner has the money.
+                account.cash += account.shares.pop(s) * (closes.price(s, day) or 0.0)
         if day > season.start and orders.get(day):
-            settle(account, orders[day], day, lambda s, d=day: closes.price(s, d), (got or {}).get(day), broker)  # type: ignore[misc]
+            # The orders were given in the shares of the close before.
+            today = [replace(o, shares=math.floor(o.shares * closes.turned(o.symbol, before, day)[0] + 1e-9)) for o in orders[day]]
+            settle(account, today, day, lambda s, d=day: closes.close(s, d), (got or {}).get(day), broker)  # type: ignore[misc]
         account.values.append((day, account.worth(lambda s, d=day: closes.price(s, d) or 0.0)))  # type: ignore[misc]
         before = day
     return account

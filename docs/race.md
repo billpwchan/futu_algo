@@ -34,20 +34,23 @@ unless told otherwise: start it with `OLLAMA_CONTEXT_LENGTH=32000 ollama serve`.
 
 - Everybody is handed the same US$100,000 on the first day: the ten largest US companies, the same money in each. A season
   is a calendar year. The season of 2027 begins with the close of 31 December 2026; until then there is a rehearsal.
-- After each close the players get one file: the closes and returns of the S&P 500 stocks and six funds, and what the companies
-  filed with the SEC since the file before, with the first words of each release. The public players have no web and no tools.
+- After each close the players get one file: the closes and returns of the S&P 500 stocks and six funds, and the 8-K
+  reports the companies filed with the SEC since the file before, with the first words of each release. The public players have no web and no tools.
 - Orders are for whole shares, without borrowing, at most ten a day. No purchase may take one stock past a quarter of the
-  account; the funds are free of that. An order that breaks a rule is left out, and the others stand.
-- Sales fill first, then purchases in the order given, as far as the cash goes, all at the close of the session. Fees are those
-  of a Futu account for US stocks. Dividends arrive less 30% tax, and the S&P 500 fund they are compared with is taxed the same.
+  account at the prices it was shown; the funds are free of that. An order that breaks a rule is left out, and the others stand.
+- Sales fill first, then purchases in the order given, as far as the cash goes, at the close of the session. Where the record has a
+  `fills.json`, the orders went to a Futu US paper account minutes before the close, and count at the price they got there; one that the
+  account did not take counts at the close.
+- Fees are those of a Futu account for US stocks. Dividends arrive less 30% tax, and the S&P 500 fund they are compared with is
+  taxed the same. A stock without a close on the day is not traded. After five sessions without one it is paid out at its last close.
 - Every player is asked once a session, and the first answer that can be read counts. Asked twice, a model does not always say the
   same. A player that does not answer before New York opens changes nothing that day. Answers are never corrected by hand.
 
 ## The record
 
 The [`race` branch](https://github.com/billpwchan/futu_algo/tree/race) has everything: what the players were given, what they
-answered, and when. GitHub keeps [the time of every push](https://github.com/billpwchan/futu_algo/activity?ref=race), and each
-came before the market opened. The standing is not stored there. It is worked out from the orders and the public closes, and
+answered, and when. GitHub keeps [the time of every push](https://github.com/billpwchan/futu_algo/activity?ref=race), and the orders for a session
+have to be there before New York opens: what is later counts as no answer. The standing is not stored there. It is worked out from the orders and the public closes, and
 you can do that yourself:
 
 ```bash

@@ -17,8 +17,10 @@ import fcntl
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from collections import Counter
@@ -36,6 +38,7 @@ from futu_algo.race.account import (
     Season,
     closing,
     next_session,
+    opening,
     orders_of,
 )
 from futu_algo.race.paper import paper_account, trade
@@ -47,6 +50,7 @@ REPO = "billpwchan/futu_algo"
 MEMBERS = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 HOLDINGS = "https://www.ssga.com/us/en/intermediary/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx"
 MONEY = 100_000
+FIRST = 2027
 # Never published, whoever writes it.
 PRIVATE = re.compile(r"[\w.+-]+@[\w-]+\.\w|/Users/|billpwchan|Bill Chan", re.I)
 
@@ -85,7 +89,7 @@ def tables(home: Path, close: date, wait: float = 1800) -> PriceTables:
     asked, until = False, time.time() + wait
     while True:
         first = close.replace(day=1)
-        months = {first, (first - timedelta(days=1)).replace(day=1)}
+        months = [date(close.year - 1, 12, 1), *(date(close.year, m, 1) for m in range(1, close.month + 1))]
         names = [f"prices-{close.year - 1}.bin", f"prices-{close.year}.bin", *(f"closes-{m:%Y-%m}.bin" for m in months)]
         sh("gh", "release", "download", "data", "-R", REPO, "--clobber", "--dir", str(folder), *(x for n in names for x in ("--pattern", n)))
         found = PriceTables(folder)
@@ -130,8 +134,24 @@ def biggest(n: int = 10) -> list[str]:
     return out
 
 
-def begin(repo: Path, name: str, start: date, end: date, closes: Closes, players: list[dict[str, str]]) -> None:
-    o = paper.opening_portfolio(biggest(), closes, start, MONEY)
+def largest(home: Path, close: date) -> list[str]:
+    """The ten a season begins with. The list is kept every day of December, so that a season can begin later than its day."""
+    kept = home / "largest.json"
+    if close.month == 12 or not kept.exists():
+        try:
+            kept.write_text(json.dumps(biggest()), encoding="utf-8")
+        except (OSError, ValueError, StopIteration) as exc:
+            say("the largest companies:", exc)
+    found: list[str] = json.loads(kept.read_text(encoding="utf-8"))
+    return found
+
+
+def begin(repo: Path, year: int, prices: PriceTables, ten: list[str], players: list[dict[str, str]]) -> None:
+    """The season of ``year``, from the last close of the year before, whatever day it is now."""
+    name, start, end = str(year), date(year - 1, 12, 31), date(year, 12, 31)
+    while start.weekday() > 4 or start in HOLIDAYS:
+        start -= timedelta(days=1)
+    o = paper.opening_portfolio(ten, Closes(prices.load, prices.month, start, start), start, MONEY)
     folder = repo / name
     folder.mkdir()
     (folder / "season.json").write_text(json.dumps(
@@ -166,7 +186,8 @@ def day(home: Path, repo: Path, name: str, contact: str, commands: dict[str, dic
     session = next_session(close)
     if not season.start <= close < season.end:
         return False
-    if datetime.now(NEW_YORK) >= datetime.combine(session, clock(9, 25), NEW_YORK):
+    left = opening(session) - datetime.now(NEW_YORK)
+    if left < timedelta(minutes=5):
         say(name, session, "has begun; too late")
         return False
     closes = Closes(prices.load, prices.month, season.start, close)
@@ -181,14 +202,23 @@ def day(home: Path, repo: Path, name: str, contact: str, commands: dict[str, dic
     new = False
     if not at.exists():
         rows = members(home)
-        before = sorted(p for p in folder.glob("20*/material.json") if p.parent.name < session.isoformat())
-        since = datetime.fromisoformat(paper.load(before[-1]).built) if before else datetime.combine(close, clock(9, 30), NEW_YORK)
-        made = paper.build(season, session, closes, rows, paper.filings(rows, since, contact))
+        before = [paper.load(p) for p in sorted(folder.glob("20*/material.json")) if p.parent.name < session.isoformat()]
+        since = next((datetime.fromisoformat(b.built) for b in reversed(before) if b.news is not None), opening(close))
+        news = None
+        try:
+            news = paper.filings(rows, since, contact)
+        except (OSError, ValueError, TypeError) as exc:
+            say("the SEC:", exc)
+            if left > timedelta(hours=6):
+                raise  # A later run today tries again.
+        made = paper.build(season, session, closes, rows, news)
         if len(made.stocks) < 495:
             raise RuntimeError(f"only {len(made.stocks)} stocks have a price")
+        held = {s for p in season.players for s in play(folder, season, closes, p["id"])[0].shares}
+        made = paper.with_held(made, held, closes, {r[0]: r[1] for b in before for r in b.stocks})
         here.mkdir(exist_ok=True)
         at.write_text(made.to_json(), encoding="utf-8")
-        say(name, session, len(made.stocks), "stocks,", len(made.news), "filings")
+        say(name, session, len(made.stocks), "stocks,", "no filings read" if made.news is None else f"{len(made.news)} filings")
         new = True
     given = paper.load(at)
     todo = []
@@ -252,7 +282,22 @@ def on_paper(home: Path, repo: Path, prices: PriceTables, now: datetime, broker:
     return True
 
 
+def void(repo: Path, now: datetime) -> None:
+    """What was not public when its session opened does not count: such a player was absent."""
+    new = sh("git", "diff", "--name-only", "origin/race", cwd=repo) + "\n" + sh("git", "ls-files", "--others", "--exclude-standard", cwd=repo)
+    for name in sorted({*new.split()}):
+        found = re.fullmatch(r"[\w-]+/(20\d\d-\d\d-\d\d)/([\w.-]+)\.json", name)
+        if not found or found[2] in ("material", "fills") or not (repo / name).exists() or now < opening(date.fromisoformat(found[1])):
+            continue
+        d = json.loads((repo / name).read_text(encoding="utf-8"))
+        if not d.get("absent"):
+            say(name, "was not public before the open: void")
+            (repo / name).write_text(json.dumps({"player": d["player"], "asked": d.get("asked"), "absent": True, "late": True, "orders": [], "note": {}},
+                                                indent=1) + "\n", encoding="utf-8")
+
+
 def push(repo: Path, words: str) -> bool:
+    void(repo, datetime.now(UTC) + timedelta(minutes=1))
     if sh("git", "status", "--porcelain", cwd=repo):
         sh("git", "add", "-A", cwd=repo)
         sh("git", "commit", "-qm", words, cwd=repo)
@@ -269,6 +314,8 @@ def main() -> int:
     a.add_argument("--dry", action="store_true")
     a.add_argument("--paper", action="store_true")
     x = a.parse_args()
+    if x.dry and x.paper:
+        a.error("--paper has no dry run: it sends orders to the paper account")
     home: Path = x.home.expanduser()
     lock = (home / "lock").open("w")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -276,18 +323,23 @@ def main() -> int:
     config = json.loads((home / "players.json").read_text(encoding="utf-8"))
     commands = {p["id"]: p for p in config["players"]}
     public_players = [{k: p[k] for k in ("id", "name", "maker", "model") if k in p} for p in config["players"]]
-    if not x.dry:
+    if x.dry:
+        repo = Path(shutil.copytree(repo, Path(tempfile.mkdtemp(prefix="race-")) / "repo", ignore=shutil.ignore_patterns(".git")))
+        say("a dry run in", repo)
+    else:
         sh("git", "pull", "--ff-only", "-q", cwd=repo)
+        void(repo, datetime.now(UTC))
     if x.paper:
         now = datetime.now(UTC)
-        if on_paper(home, repo, PriceTables(home / "tables"), now) and not x.dry:
+        if on_paper(home, repo, PriceTables(home / "tables"), now):
             push(repo, f"{now.astimezone(NEW_YORK).date()}: what the orders got on the paper account")
         return 0
     close = last_close(datetime.now(UTC))
     prices = tables(home, close)
-    year = close.year + 1
-    if next_session(close).year == year and not (repo / str(year)).exists():
-        begin(repo, str(year), close, date(year, 12, 31), Closes(prices.load, prices.month, close.replace(day=1), close), public_players)
+    ten = largest(home, close)
+    year = next_session(close).year
+    if year >= FIRST and not (repo / str(year)).exists():
+        begin(repo, year, prices, ten, public_players)
     new = False
     for season in sorted(p.parent for p in repo.glob("*/season.json")):
         new |= day(home, repo, season.name, config["contact"], commands, prices, close)

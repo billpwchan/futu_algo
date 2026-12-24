@@ -73,7 +73,7 @@ function orders(day) {
   return h('ul', { class: 'orders' }, day.orders.map((o) => h('li', null,
     h('span', { class: 'do' }, w(o.side), ' ', h('b', { class: 'fig' }, shares(o.filled ?? o.shares))),
     h('span', { class: 'what' }, h('b', null, o.symbol), ' ', h('span', { class: 'quiet' }, o.name),
-      o.price ? h('span', { class: 'quiet fig' }, ' ', w('at', { p: `US$${o.price.toFixed(2)}` })) : null),
+      o.price ? h('span', { class: 'quiet fig' }, ' ', w('at', { p: `US$${o.price.toFixed(2)}` }), o.at === 'futu' ? ` ${w('futu')}` : '') : null),
     h('span', { class: 'why' }, said(o.why)))));
 }
 
@@ -129,10 +129,11 @@ function draw() {
     main.replaceChildren(...top, h('p', { class: 'none' }, w('down'), ' ', link(`${GITHUB}/tree/race`, 'GitHub')));
     return;
   }
+  const onFutu = data.players.some((p) => p.days.some((d) => d.orders.some((o) => o.at === 'futu')));
   const money = Math.round(data.began).toLocaleString('en-US');
   main.replaceChildren(...[...top, hero(), decisions(),
     h('section', { class: 'block join-race' }, h('h2', null, w('join')), h('p', null, w('jointext')), command('uvx futu-algo race "claude -p"')),
-    h('section', { class: 'block rules' }, h('h2', null, w('rules')), ['r1', 'r2', 'r3'].map((k) => h('p', null, w(k, { m: money, d: date(data.start) }))),
+    h('section', { class: 'block rules' }, h('h2', null, w('rules')), ['r1', 'r2', 'r3', ...(onFutu ? ['paper'] : [])].map((k) => h('p', null, w(k, { m: money, d: date(data.start) }))),
       h('p', null, w('r4'), ' ', link(`${GITHUB}/tree/race`, w('record'))), h('p', { class: 'quiet' }, w('advice')))].filter(Boolean));
 }
 

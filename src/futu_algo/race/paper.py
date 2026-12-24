@@ -36,11 +36,19 @@ def trade(broker: FutuBroker, orders: Mapping[str, Sequence[Order]], tag: str, *
         raise BrokerError("the race only trades on paper")
     broker.force_refresh()
     there = _ours(broker, tag, orders)
+    # A paper account would sell short.
+    left = {s: p.can_sell for s, p in broker.positions().items()}
     for who, o in sorted(((w, o) for w, os in orders.items() for o in os), key=lambda x: x[1].side != "sell"):
         if (who, o.side, o.symbol) in there:
             continue
+        code, shares = f"US.{o.symbol}", o.shares
+        if o.side == "sell":
+            shares = min(shares, left.get(code, 0))
+            left[code] = left.get(code, 0) - shares
+        if not shares:
+            continue
         try:
-            broker.place(OrderRequest(f"US.{o.symbol}", "SELL" if o.side == "sell" else "BUY", o.shares, None, remark=remark(tag, who)))
+            broker.place(OrderRequest(code, "SELL" if o.side == "sell" else "BUY", shares, None, remark=remark(tag, who)))
         except BrokerError as exc:
             # It fills at the close like any order the broker did not take.
             log.warning("%s %s %d %s: %s", who, o.side, o.shares, o.symbol, exc)

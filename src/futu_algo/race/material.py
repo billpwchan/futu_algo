@@ -13,7 +13,7 @@ import re
 import time
 import urllib.request
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -22,8 +22,10 @@ from futu_algo.race.account import FUNDS, INDEX, MOST_IN_ONE, MOST_ORDERS, Accou
 
 # Sessions back: a day, a week, four, thirteen and fifty-two weeks.
 SPANS = (1, 7, 28, 91, 364)
+# Letters of each release; fewer when so many companies file that all of them together would pass NEWS.
 EXCERPT = 600
-MOST_NEWS = 80
+NEWS = 48_000
+MOST_NEWS = 240
 SEC = "https://www.sec.gov"
 _DULL = {"Financial Statements and Exhibits", "Submission of Matters to a Vote of Security Holders"}
 
@@ -37,7 +39,8 @@ class Material:
     built: str
     # Symbol, name, sector, last close, and its total return in percent over each of SPANS.
     stocks: list[list[Any]]
-    news: list[dict[str, Any]]
+    # None when the SEC could not be reached.
+    news: list[dict[str, Any]] | None
 
     def to_json(self) -> str:
         d = {**vars(self), "session": self.session.isoformat(), "close": self.close.isoformat()}
@@ -79,7 +82,7 @@ def returns(closes: Closes, symbol: str) -> list[float | None]:
     return out
 
 
-def build(season: Season, session: date, closes: Closes, members: Iterable[Mapping[str, str]], news: list[dict[str, Any]]) -> Material:
+def build(season: Season, session: date, closes: Closes, members: Iterable[Mapping[str, str]], news: list[dict[str, Any]] | None) -> Material:
     """``members`` are the rows of the S&P 500 list: Symbol, Security, GICS Sector."""
     end = closes.sessions[-1]
     rows = []
@@ -89,6 +92,13 @@ def build(season: Season, session: date, closes: Closes, members: Iterable[Mappi
         if last:
             rows.append([symbol, name, sector, last, *returns(closes, symbol)])
     return Material(season.name, session, end, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), rows, news)
+
+
+def with_held(m: Material, held: Iterable[str], closes: Closes, names: Mapping[str, str] | None = None) -> Material:
+    """The material with a line for every stock somebody still holds after it left the index: it has a price and can be sold."""
+    missing = sorted(set(held) - {r[0] for r in m.stocks})
+    rows = [[s, (names or {}).get(s, s), "left the index", p, *returns(closes, s)] for s in missing if (p := closes.price(s, closes.sessions[-1]))]
+    return replace(m, stocks=m.stocks + rows)
 
 
 # --------------------------------------------------------------------------- news
@@ -119,11 +129,11 @@ def filings(members: Iterable[Mapping[str, str]], since: datetime, contact: str,
             break
     out = sorted(found.values(), key=lambda x: str(x["at"]), reverse=True)[:MOST_NEWS]
     for f in out:
-        f["text"] = opening(get(re.sub(r"-index\.html?$", ".txt", f["url"])))
+        f["text"] = opening(get(re.sub(r"-index\.html?$", ".txt", f["url"])), min(EXCERPT, NEWS // len(out)))
     return out
 
 
-def opening(submission: str) -> str:
+def opening(submission: str, longest: int = EXCERPT) -> str:
     """How the release attached to a filing begins; the filing itself when it has none."""
     parts = re.findall(r"<TYPE>(\S+).*?<TEXT>(.*?)</TEXT>", submission, re.S)
     body = next((b for t, b in parts if t.startswith("EX-99")), None) or next((b for t, b in parts if t.startswith("8-K")), "")
@@ -134,7 +144,7 @@ def opening(submission: str) -> str:
         found = re.search(r"Item\s*\d\.\d\d\.?", text, re.I)
         text = text[found.start():] if found else text
     text = re.sub(r"^(Document|EX-99\S*|Exhibit\s*99\S*|\s)+", "", text, flags=re.I)
-    return text if len(text) <= EXCERPT else text[:EXCERPT].rsplit(" ", 1)[0] + " …"
+    return text if len(text) <= longest else text[:longest].rsplit(" ", 1)[0] + " …"
 
 
 def _getter(contact: str) -> Callable[[str], str]:
@@ -165,9 +175,10 @@ them, called Do Nothing, never trades it. You are measured against that one and 
 
 How it works
 - You are asked once a session, after the close, and answer for the next one. Your orders are made public before the market opens and
-  fill at the close of that session, not at the prices below.
+  fill at the close of that session or minutes before it, not at the prices below.
 - Whole shares, long only, no borrowing. Sales are filled first, then purchases in the order you give them, as far as the cash goes.
-- At most {MOST_ORDERS} orders a session. A purchase may not take one stock past {MOST_IN_ONE:.0%} of the account; the funds are free of that.
+- At most {MOST_ORDERS} orders a session. A purchase may not take one stock past {MOST_IN_ONE:.0%} of the account at the
+  prices below; the funds are free of that.
 - Broker fees are charged as at Futu, about a dollar or two an order. Dividends arrive as cash, less 30% tax. Idle cash earns nothing.
 - Only the symbols in the table can be traded. No orders is a valid answer.
 
@@ -207,6 +218,8 @@ def prompt(m: Material, season: Season, account: Account, past: Sequence[Mapping
         lines += ["WHAT COMPANIES FILED SINCE THE LAST PAPER (New York time)"]
         lines += [f"[{n['symbol']}] {n['at'][5:16].replace('T', ' ')} {'; '.join(n['items'])}: {n['text']}" for n in m.news]
         lines += [""]
+    if m.news is None:
+        lines += ["WHAT COMPANIES FILED: the SEC could not be reached today.", ""]
     lines += ["PRICES. Total return in percent over 1 session, 1 week, 4, 13 and 52 weeks",
               "symbol | name | sector | close | 1d | 1w | 4w | 13w | 52w"]
     lines += [" | ".join([r[0], r[1], r[2], f"{r[3]:.2f}", *map(_pct, r[4:])]) for r in m.stocks]
@@ -229,4 +242,4 @@ def load(path: Path) -> Material:
     return Material.read(path.read_text(encoding="utf-8"))
 
 
-__all__ = ["FUNDS", "INDEX", "Material", "build", "filings", "load", "opening_portfolio", "prompt"]
+__all__ = ["FUNDS", "INDEX", "Material", "build", "filings", "load", "opening_portfolio", "prompt", "with_held"]

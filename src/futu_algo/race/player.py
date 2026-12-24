@@ -106,7 +106,7 @@ def parse(text: str, m: Material, account: Account) -> Answer:
             rule = "twice"
         elif len(kept) == MOST_ORDERS:
             rule = "many"
-        elif side == "buy" and symbol not in FUNDS and (have + shares) * prices[symbol] > MOST_IN_ONE * worth * 1.005:
+        elif side == "buy" and symbol not in FUNDS and (have + shares) * prices[symbol] > MOST_IN_ONE * worth:
             rule = "quarter"
         else:
             shares = min(shares, have) if side == "sell" else shares
