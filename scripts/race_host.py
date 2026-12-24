@@ -2,6 +2,7 @@
 publishes the answers on the ``race`` branch before New York opens. Run again, it does only what is missing.
 
     python scripts/race_host.py HOME [--dry]
+    python scripts/race_host.py HOME --paper     shortly before the close: the day's orders on a Futu US paper account
 
 HOME has ``repo`` (a clone of the ``race`` branch) and ``players.json``: for every player its id, the command
 to run and the environment it needs. ``--dry`` writes the files and pushes nothing.
@@ -20,20 +21,29 @@ import subprocess
 import sys
 import time
 import urllib.request
+from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as clock
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from futu_algo.race import material as paper
-from futu_algo.race.account import HOLIDAYS, Closes, Season, next_session
+from futu_algo.race.account import (
+    HOLIDAYS,
+    NEW_YORK,
+    Closes,
+    Order,
+    Season,
+    closing,
+    next_session,
+    orders_of,
+)
+from futu_algo.race.paper import paper_account, trade
 from futu_algo.race.player import RaceError, ask, parse
-from futu_algo.race.standing import play, standing
+from futu_algo.race.standing import current, play, standing
 from futu_algo.review.table import PriceTables
 
 REPO = "billpwchan/futu_algo"
-NEW_YORK = ZoneInfo("America/New_York")
 MEMBERS = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 HOLDINGS = "https://www.ssga.com/us/en/intermediary/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx"
 MONEY = 100_000
@@ -199,10 +209,65 @@ def day(home: Path, repo: Path, name: str, contact: str, commands: dict[str, dic
     return new
 
 
+def on_paper(home: Path, repo: Path, prices: PriceTables, now: datetime, broker: Any = None) -> bool:
+    """Trade today's orders on the paper account. What they got is written beside them, and counts instead of the close.
+
+    ``paper.json`` has what the race holds there for all players together, by its own fills. Whatever else is in the
+    account is not the race's and is left alone.
+    """
+    today = now.astimezone(NEW_YORK).date()
+    left = (closing(today) - now).total_seconds() / 60
+    folder = current(repo)
+    here = folder / today.isoformat()
+    season = Season.read(folder / "season.json")
+    if not 6 <= left <= 25 or not here.exists() or (here / "fills.json").exists():
+        return False
+    before = last_close(now)
+    closes = Closes(prices.load, prices.month, season.start, before)
+    orders, want = {}, Counter[str]()
+    for p in season.players:
+        account, said = play(folder, season, closes, p["id"])
+        want.update(account.shares)
+        orders[p["id"]] = orders_of(said.get(today, {}))
+    kept = home / "paper.json"
+    state: dict[str, Any] = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {"day": before.isoformat(), "held": {}}
+    since = date.fromisoformat(state["day"])
+    held = Counter({s: round(n * closes.turned(s, since, before)[0]) for s, n in state["held"].items()})
+    level = [Order("buy" if want[s] > held[s] else "sell", s, abs(want[s] - held[s])) for s in sorted({*want, *held}) if want[s] != held[s]]
+    broker = broker or paper_account()
+    broker.connect()
+    try:
+        tag = f"race {today}"
+        put = trade(broker, {"basket": level}, tag) if level else {}
+        got = trade(broker, orders, tag)
+    finally:
+        broker.close()
+    for by in (*put.values(), *got.values()):
+        for what, (n, _) in by.items():
+            side, symbol = what.split(" ")
+            held[symbol] += n if side == "buy" else -n
+    kept.write_text(json.dumps({"day": before.isoformat(), "held": {s: n for s, n in sorted(held.items()) if n}}, indent=1), encoding="utf-8")
+    say("on paper:", sum(map(len, got.values())), "of", sum(map(len, orders.values())), "orders filled;", len(level), "to level the basket")
+    (here / "fills.json").write_text(json.dumps(got, indent=1) + "\n", encoding="utf-8")
+    return True
+
+
+def push(repo: Path, words: str) -> bool:
+    if sh("git", "status", "--porcelain", cwd=repo):
+        sh("git", "add", "-A", cwd=repo)
+        sh("git", "commit", "-qm", words, cwd=repo)
+    if not sh("git", "log", "--oneline", "origin/race..HEAD", cwd=repo):
+        return False
+    sh("git", "push", "-q", "origin", "HEAD:race", cwd=repo)
+    say("pushed", sh("git", "rev-parse", "--short", "HEAD", cwd=repo))
+    return True
+
+
 def main() -> int:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("home", type=Path)
     a.add_argument("--dry", action="store_true")
+    a.add_argument("--paper", action="store_true")
     x = a.parse_args()
     home: Path = x.home.expanduser()
     lock = (home / "lock").open("w")
@@ -213,6 +278,11 @@ def main() -> int:
     public_players = [{k: p[k] for k in ("id", "name", "maker", "model") if k in p} for p in config["players"]]
     if not x.dry:
         sh("git", "pull", "--ff-only", "-q", cwd=repo)
+    if x.paper:
+        now = datetime.now(UTC)
+        if on_paper(home, repo, PriceTables(home / "tables"), now) and not x.dry:
+            push(repo, f"{now.astimezone(NEW_YORK).date()}: what the orders got on the paper account")
+        return 0
     close = last_close(datetime.now(UTC))
     prices = tables(home, close)
     year = close.year + 1
@@ -223,12 +293,7 @@ def main() -> int:
         new |= day(home, repo, season.name, config["contact"], commands, prices, close)
     if x.dry:
         return 0
-    if sh("git", "status", "--porcelain", cwd=repo):
-        sh("git", "add", "-A", cwd=repo)
-        sh("git", "commit", "-qm", f"{next_session(close)}: the orders for this session", cwd=repo)
-    if sh("git", "log", "--oneline", "origin/race..HEAD", cwd=repo):
-        sh("git", "push", "-q", "origin", "HEAD:race", cwd=repo)
-        say("pushed", sh("git", "rev-parse", "--short", "HEAD", cwd=repo))
+    if push(repo, f"{next_session(close)}: the orders for this session"):
         sh("gh", "workflow", "run", "pages.yml", "-R", REPO)
     elif not new:
         say("nothing to do")

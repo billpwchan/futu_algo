@@ -9,6 +9,7 @@ import math
 import random
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from types import ModuleType
@@ -19,11 +20,15 @@ import pytest
 
 from futu_algo import nothing
 from futu_algo.data.public import DataError
+from futu_algo.errors import BrokerError
 from futu_algo.i18n import set_lang
+from futu_algo.live.futu_broker import FutuBroker
+from futu_algo.live.models import OrderInfo, OrderRequest, OrderState
 from futu_algo.nothing.book import read_file
 from futu_algo.race import entry
 from futu_algo.race.account import Account, Closes, Order, Season, next_session, run, settle
 from futu_algo.race.material import Material, build, filings, opening, opening_portfolio, prompt
+from futu_algo.race.paper import paper_account, trade
 from futu_algo.race.picture import draw
 from futu_algo.race.player import RaceError, ask, parse
 from futu_algo.race.render import show
@@ -256,6 +261,69 @@ def test_a_filing_without_a_release_begins_at_its_first_item() -> None:
     assert text.startswith("ITEM 1.01 Entry into an agreement.") and text.endswith(" …") and len(text) <= 602
 
 
+# --------------------------------------------------------------------------- the paper account
+
+
+class Paper:
+    """A paper account that fills at 10.00, except what it is told to refuse or to leave waiting."""
+
+    env = "SIMULATE"
+
+    def __init__(self, refuse: str = "", stuck: str = "") -> None:
+        self.refuse, self.stuck, self.list, self.closed = refuse, stuck, [], False
+
+    def connect(self) -> None: ...
+
+    def force_refresh(self) -> None: ...
+
+    def close(self) -> None:
+        self.closed = True
+
+    def orders(self) -> list[OrderInfo]:
+        return self.list
+
+    def place(self, r: OrderRequest) -> None:
+        if self.refuse and r.symbol.endswith(self.refuse):
+            raise BrokerError("no")
+        done = 0 if self.stuck and r.symbol.endswith(self.stuck) else r.quantity
+        self.list.append(OrderInfo(str(len(self.list)), r.symbol, r.side, r.quantity, 0.0, OrderState.FILLED if done else OrderState.SUBMITTED,
+                                   "MARKET", done, 10.0 if done else 0.0, remark=r.remark))
+
+    def cancel(self, order_id: str) -> None:
+        self.list[int(order_id)] = replace(self.list[int(order_id)], state=OrderState.CANCELLED)
+
+
+def test_each_player_gets_its_own_fills_once() -> None:
+    orders = {"a": [Order("buy", "VOO", 3), Order("sell", "BRK.B", 2), Order("buy", "NO", 1)], "b": [Order("sell", "AAA", 1), Order("buy", "WAIT", 5)]}
+    p = Paper(refuse="NO", stuck="WAIT")
+    p.list.append(OrderInfo("0", "US.TSLA", "BUY", 986, 0.0, OrderState.FILLED, "MARKET", 986, 337.4, remark=""))
+    got = trade(p, orders, "race x", wait=0)  # type: ignore[arg-type]
+    assert got == {"a": {"sell BRK.B": (2, 10.0), "buy VOO": (3, 10.0)}, "b": {"sell AAA": (1, 10.0)}}
+    assert [x.side for x in p.list[1:]] == ["SELL", "SELL", "BUY", "BUY"] and p.list[-1].state == OrderState.CANCELLED
+    n = len(p.list)
+    assert trade(p, {"a": orders["a"][:2]}, "race x", wait=0) == {"a": got["a"]} and len(p.list) == n  # type: ignore[arg-type]
+
+
+def test_only_on_paper() -> None:
+    assert paper_account().env == "SIMULATE" and paper_account().market.code == "US"
+    p = Paper()
+    p.env = "REAL"
+    with pytest.raises(BrokerError, match="paper"):
+        trade(p, {}, "x")  # type: ignore[arg-type]
+
+
+def test_the_broker_finds_the_us_paper_account() -> None:
+    class Context:
+        def get_acc_list(self) -> tuple[int, list[dict[str, Any]]]:
+            return 0, [{"acc_id": 1, "trd_env": "REAL", "trdmarket_auth": ["HK", "US"], "acc_status": "ACTIVE", "sim_acc_type": "N/A"},
+                       {"acc_id": 2, "trd_env": "SIMULATE", "trdmarket_auth": ["HK"], "acc_status": "ACTIVE", "sim_acc_type": "STOCK"},
+                       {"acc_id": 3, "trd_env": "SIMULATE", "trdmarket_auth": ["US"], "acc_status": "ACTIVE", "sim_acc_type": "STOCK_AND_OPTION"}]
+
+    b = FutuBroker(host="h", port=1, market="US", context_factory=lambda *_: Context())
+    b.connect()
+    assert b.acc_id == 3
+
+
 # --------------------------------------------------------------------------- a visitor
 
 
@@ -373,3 +441,20 @@ def test_a_day_of_the_race(host: ModuleType, tmp_path: Path, tables: PriceTables
     assert not go()
     Clock.at = "2026-12-09T14:26"
     assert not go()
+
+
+def test_the_basket_is_levelled_and_the_fills_count(host: ModuleType, tmp_path: Path, tables: PriceTables) -> None:
+    season = Season("trial", D[0], date(2026, 12, 31), 5000.0, {"AAA": 10, "BBB": 20})
+    folder = record(tmp_path / "repo", {"2026-12-09": {"a": [("sell", "AAA", 5), ("buy", "CCC", 7)], "b": []}}, ["a", "b"], season)
+    (folder / "2026-12-09" / "material.json").write_text(material().to_json())
+    go = lambda utc, p: host.on_paper(tmp_path, tmp_path / "repo", tables, datetime.fromisoformat(utc).replace(tzinfo=UTC), p)  # noqa: E731
+    p = Paper()
+    assert not go("2026-12-09T20:20", p) and not go("2026-12-09T20:58", p) and not go("2026-12-10T20:45", p) and not p.list
+    assert go("2026-12-09T20:45", p) and p.closed
+    # Two players with twenty of each after the split, bought first; then what player a decided.
+    assert [(x.side, x.symbol, x.quantity, x.remark) for x in p.list] == [
+        ("BUY", "US.AAA", 40, "race 2026-12-09 basket"), ("BUY", "US.BBB", 40, "race 2026-12-09 basket"),
+        ("SELL", "US.AAA", 5, "race 2026-12-09 a"), ("BUY", "US.CCC", 7, "race 2026-12-09 a")]
+    assert json.loads((folder / "2026-12-09" / "fills.json").read_text()) == {"a": {"sell AAA": [5, 10.0], "buy CCC": [7, 10.0]}}
+    assert json.loads((tmp_path / "paper.json").read_text()) == {"day": "2026-12-08", "held": {"AAA": 35, "BBB": 40, "CCC": 7}}
+    assert not go("2026-12-09T20:46", p) and len(p.list) == 4

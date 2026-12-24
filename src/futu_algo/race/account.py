@@ -15,15 +15,17 @@ import json
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from futu_algo.review.engine import WITHHOLDING
 from futu_algo.review.fees import us_fee
 from futu_algo.review.ledger import ReviewError
 from futu_algo.review.table import PriceTable
 
+NEW_YORK = ZoneInfo("America/New_York")
 MOST_ORDERS = 10
 # No purchase may take one stock past this share of the account. The index and bond funds are free of it.
 MOST_IN_ONE = 0.25
@@ -32,10 +34,16 @@ FUNDS = {
     "BIL": "US Treasury bills, like cash with interest", "GLD": "gold",
 }
 INDEX = "VOO"
+# Sessions that end at 13:00.
+EARLY = {date(2026, 12, 24), date(2027, 11, 26)}
 # Full-day closings of the New York Stock Exchange.
 HOLIDAYS = {date.fromisoformat(d) for d in (
     "2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18",
     "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24")}
+
+
+def closing(day: date) -> datetime:
+    return datetime.combine(day, time(13 if day in EARLY else 16), NEW_YORK)
 
 
 def next_session(day: date) -> date:
@@ -177,7 +185,7 @@ def settle(account: Account, orders: Sequence[Order], day: date, price: Callable
         n = min(o.shares, have) if o.side == "sell" else o.shares
         if done:
             n = min(n, done[0])
-        elif o.side == "buy":
+        if o.side == "buy":
             n = min(n, affordable(account.cash, p, o.symbol, day))
         if n <= 0:
             continue
