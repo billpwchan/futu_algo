@@ -20,6 +20,8 @@ src/futu_algo/
 ├── nothing/           Do Nothing: the agent, the odds after a move, the book of ideas and its score
 ├── review/            a year of someone's own trades against doing nothing: file readers, price
 │                      tables, engine, terminal statement, read-only OpenD source
+├── race/              the race against Do Nothing: the question, who answers it (a model with a key,
+│                      code, a command), accounts, the standing, luck, entering from a fork
 ├── backtest/          simulator, metrics, runner and JSON/CSV reports
 ├── live/              engine, executor, brokers (Futu, local sim), bar feed, risk, SQLite state
 ├── screener/          Futu server-side screening + optional strategy confirmation

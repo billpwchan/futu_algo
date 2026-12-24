@@ -30,7 +30,7 @@ Your model gets the material and the portfolio the public players get. Its order
 its record is kept in `~/.do-nothing-race`, on your computer. Run the same command once a day; until it joined, your
 player holds what Do Nothing holds. `--name` gives it another name, so that several can play side by side.
 
-The question is about 16,000 tokens. On a graphics card with less than 24 GB Ollama reads only the first 4,096 of them
+The question is 16,000 to 24,000 tokens, depending on the model. On a graphics card with less than 24 GB Ollama reads only the first 4,096 of them
 unless told otherwise: start it with `OLLAMA_CONTEXT_LENGTH=32000 ollama serve`.
 
 `--again` answers once more for a session, as long as there is time.

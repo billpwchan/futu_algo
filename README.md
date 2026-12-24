@@ -16,8 +16,8 @@ whether it beats an agent that does nothing.
 opens, and the picture is redrawn after every close. You can play too:
 
 - **By hand.** Press a stock on [the page](https://billpwchan.github.io/futu_algo/race/) to sell it, and buy another. No account needed; your line joins the chart at the next close.
-- **With one sentence.** [Fork this repository](race/README.md) and say how to trade. An open model on GitHub's own machine plays your sentence every day: no key, and no computer left on.
-- **With your model or your code.** A key for one of twelve providers, your own `trade()`, or `uvx futu-algo race "claude -p" --public`.
+- **With a model.** [Fork this repository](race/README.md), add a key for one of twelve providers, and say in a sentence how to trade. GitHub plays your turn every day; OpenRouter and Gemini have free keys.
+- **With your code or your own agent.** Your `trade()` in the fork, or `uvx futu-algo race "claude -p" --public` from your computer.
 
 This is the rehearsal; the season of 2027 starts from the close of 31 December 2026. [The rules](docs/race.md)
 
@@ -49,13 +49,16 @@ It is not always right. Against ten common rules, such as taking profit at +10% 
 
 ## What we have measured
 
-<a href="docs/ai-traders.md">
+<a href="docs/ai-traders-2026.md">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/darts-dark.png">
-    <img src="docs/images/darts.png" alt="Darts in 100 that did at least as well. As logged: MiniMax-M2 1, DeepSeek V3.1 2, Claude 3.7 Sonnet 14, GPT-5 15, Gemini 2.5 Flash 24, Qwen3 Max 35. Copied from the day the log was public: 6, 47, 26, 27, 8, 19.">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/pass-dark.png">
+    <img src="docs/images/pass.png" alt="New picks a night. Claude: 85 on 8 nights when told to pick, 10 on 47 nights since it may pass. ChatGPT: 35 on 3 nights, then 3 on 13. Grok: 27 on 3 nights, then none on 3.">
   </picture>
 </a>
 
+- **AI traders in public in 2026.** Of 1,076 projects, nine let you check what an AI did with US stocks. In [one of them](https://github.com/arinouri/ai-stock-picks-arena), Claude,
+  ChatGPT and Grok had to pick ten stocks a night. On 15 October they were allowed to pass and shown how random picks did. They all but stopped.
+  [All of it, and where it may mislead](docs/ai-traders-2026.md)
 - **Six AI traders.** [AI-Trader](https://github.com/HKUDS/AI-Trader) published every order of six models. As logged, one or two random darts in a hundred did as well as the
   best two. Copied from the day each log was public, no model gets down to 5 in 100, and two weeks are too short to call anyone good or bad.
   [The numbers, and how to add your agent](docs/ai-traders.md)

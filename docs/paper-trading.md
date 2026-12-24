@@ -42,6 +42,12 @@ Paper trading (`SIMULATE`) is the supported environment. `REAL` is implemented b
 Everything is configured in one YAML file ([example](../src/futu_algo/example_config.yaml)); secrets are
 read from environment variables only. Any setting can be overridden with `--set trading.timeframe=5M`.
 
+## On a server
+
+[`deploy/systemd`](../deploy/systemd) has a service for the console with its engine and one for OpenD, and the
+[`Dockerfile`](../Dockerfile) builds the console alone, with OpenD running beside it. Each file says at the top what to fill in.
+The console listens on this computer only; before opening it to others set a token and the names it may be reached by.
+
 ## Strategies in Python
 
 A strategy returns indicator columns and a signal for each bar: `1` hold, `0` flat, `NaN` no change. The

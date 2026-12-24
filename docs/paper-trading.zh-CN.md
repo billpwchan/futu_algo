@@ -49,6 +49,11 @@ futu-algo web -c config.yaml         # 控制台，在「运行」视图开始
 配置都在一个 YAML 文件里（[示例](../src/futu_algo/example_config.yaml)），密钥只通过环境变量读取。
 任何配置项都可以在命令行用 `--set trading.timeframe=5M` 覆盖。
 
+## 放在服务器上
+
+[`deploy/systemd`](../deploy/systemd) 里有两个服务，一个是控制台和引擎，一个是 OpenD；[`Dockerfile`](../Dockerfile) 只打包控制台，OpenD 在旁边另外运行。
+要填什么，写在每个文件的开头。控制台默认只有本机能访问，要让别的机器也能打开，先设好 token 和允许访问的主机名。
+
 ## 用 Python 写策略
 
 策略返回指标列和每根 K 线的信号：`1` 持有，`0` 空仓，`NaN` 不变。通达信函数保持通达信的语义，公式可以

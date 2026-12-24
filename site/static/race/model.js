@@ -73,12 +73,12 @@ export function ask({ question, words, account, row }) {
   const price = (s) => row.get(s)?.[3] ?? 0;
   const whole = worth(account, price);
   const held = Object.entries(account.shares).sort((a, b) => b[1] * price(b[0]) - a[1] * price(a[0]));
-  return [question.rules, ...(words ? ['', question.words, words] : []), '', question.session, '',
+  return [question.rules, '', question.session, '', question.market,
     `YOUR ACCOUNT, US$${money(whole)}`, 'symbol | name | shares | close | value US$ | share of account',
     ...held.map(([s, n]) => `${s} | ${row.get(s)?.[1] ?? s} | ${n} | ${price(s).toFixed(2)} | ${money(n * price(s))} | ${pct((n * price(s)) / whole)}`),
     `cash | | | | ${money(account.cash, 2)} | ${pct(account.cash / whole)}`, '',
     ...(account.fills.length ? ['YOUR LAST TRADES', ...account.fills.slice(-20).map((f) => `${f.day} ${f.side} ${f.shares} ${f.symbol} at ${f.price.toFixed(2)}`), ''] : []),
-    question.market].join('\n');
+    question.line, '', ...(words ? [question.words, words, ''] : []), question.end].join('\n');
 }
 
 /** The last JSON object in the text that has orders. */

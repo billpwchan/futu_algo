@@ -14,8 +14,8 @@
 **大家从同样的十只美股开始，Claude 和 GPT 每天买卖，别动从头到尾不动。** 每个决定都在纽约开盘前公开，图在每天收盘后重画。你也可以上场：
 
 - **自己下手**：在[公开赛的页面](https://billpwchan.github.io/futu_algo/race/)点一只股票就卖掉，再买别的。不用注册，下一次收盘后图上就有你的线。
-- **写一句话**：[fork 这个仓库](race/README.zh-CN.md)，说说你想怎么交易。GitHub 的机器上有一个开源模型，每天照你这句话买卖，不用 key，也不用开着电脑。
-- **用你的模型或代码**：十二家模型的 key 任选一个，或者自己写 `trade()`，或者 `uvx futu-algo race "claude -p" --public`。
+- **派一个模型**：[fork 这个仓库](race/README.zh-CN.md)，放一个 key（十二家任选，OpenRouter 和 Gemini 有免费的），再写一句话说你想怎么交易。GitHub 每天替你走一步，不用开着电脑。
+- **用你的代码或 agent**：在 fork 里写 `trade()`，或者在自己电脑上运行 `uvx futu-algo race "claude -p" --public`。
 
 现在是预演，2027 赛季从 2026 年 12 月 31 日的收盘价开始。[规则](docs/race.zh-CN.md)
 
@@ -45,13 +45,14 @@ def trade(portfolio, market=None, news=None):
 
 ## 我们量过的
 
-<a href="docs/ai-traders.zh-CN.md">
+<a href="docs/ai-traders-2026.zh-CN.md">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/darts-dark.zh-CN.png">
-    <img src="docs/images/darts.zh-CN.png" alt="100 支飞镖里成绩不输给模型的有几支。按日志算：MiniMax-M2 1，DeepSeek V3.1 2，Claude 3.7 Sonnet 14，GPT-5 15，Gemini 2.5 Flash 24，Qwen3 Max 35。从日志公开那天起跟单：6，47，26，27，8，19。">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/pass-dark.zh-CN.png">
+    <img src="docs/images/pass.zh-CN.png" alt="每晚的新选股。Claude：必须交十笔时 8 晚 85 笔，可以不出手以后 47 晚 10 笔。ChatGPT：3 晚 35 笔，之后 13 晚 3 笔。Grok：3 晚 27 笔，之后 3 晚一笔没有。">
   </picture>
 </a>
 
+- **2026 年公开炒股的 AI。** 1,076 个项目里，能核对 AI 怎么买卖美股的只有 9 个。[其中一个](https://github.com/arinouri/ai-stock-picks-arena)原来要求 Claude、ChatGPT 和 Grok 每晚必须选十只。10 月 15 日起可以不出手，还能看到随机选股的成绩，它们就几乎都停了。[全部数字，以及哪里可能误导人](docs/ai-traders-2026.zh-CN.md)
 - **六个 AI 炒股。** [AI-Trader](https://github.com/HKUDS/AI-Trader) 公开了六个大模型的每一笔买卖。按日志算，100 支随机的飞镖里只有一两支不输给最好的两个。从日志公开那天起照着跟单，没有一个能到 5 支以下。两个星期太短，谁好谁坏都还说不准。[全部数字，以及怎么把你的 agent 加进来](docs/ai-traders.zh-CN.md)
 - **16 个策略**，放到 2016–2025 年的恒指成分股上，名单按当时的算，退市的也在里面。扣完成本，[只有 1 个](https://billpwchan.github.io/futu_algo/board/)跑赢拿着不动。加一个 YAML 文件、开一个 PR，就能把你的策略放上去。
 
