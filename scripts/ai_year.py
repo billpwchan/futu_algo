@@ -40,12 +40,22 @@ READ_AT = {
     "nuntipatrukpo-coder/mindx-portfolio": "e08e4a4602fb2384e65285c181878d71a567ef39",
     "ejmacor/Claude-Trader-Experiment-": "9667d4569f827f58d527c4a2cac686826558062d",
     "Vishvesh-Trivedi/LLM-Portfolio-Manager": "42b335c5d4d3e88e17276ab8be1723281c174497",
-    "joesaiagent/claude-portfolio": "d3e0a7095dccbeddaecbbba2f0f11dc11ce38f93",
+    "dandisto-TC/claude-trading-dashboard": "d35f21180e874f500e490b27dd32d30876844061",
     "madebysm/aipapertrades": "53bbeaabe5d665549aac1aa035042c6b61f94d37",
 }
 MONTHS = {m: i for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
-# The night ai-stock-picks-arena let its AIs pass, and began to show them their picks beside random ones.
-CHANGED = "2026-10-15"
+# When ai-stock-picks-arena told its AIs to pass when in doubt. Some had answered that evening, some had not.
+EVENING, CHANGED = "2026-10-15", "2026-10-16T01:43"
+# What was asked of GitHub's search on 24 December 2026, for repositories pushed to since January or later.
+SEARCHES = (
+    "ai trader", "llm trading", "chatgpt portfolio", "claude portfolio", "ai portfolio paper", "claude trading", "gpt trading live", "llm portfolio",
+    "ai hedge fund live", "trading arena", "ai stock picks", "agent trading alpaca", "ai 炒股", "大模型 交易", "micro cap chatgpt", "claude paper trading",
+    "gpt paper trading", "llm paper trading", "ai paper trading stocks", "claude alpaca", "llm alpaca", "autonomous trader stocks",
+    "ai portfolio challenge", "ai trading journal", "ai trading bot public log", "claude stock", "gemini trading", "deepseek trading", "llm investing",
+    "ai investing experiment", "ai fund public", "chatgpt trading", "chatgpt stocks", "gpt stock picks", "claude invest", "claude trader", "gemini stock",
+    "grok trading", "ai trader experiment", "llm trader", "llm stock", "ai stock portfolio", "ai fund manager", "autonomous portfolio", "ai investor",
+    "trading agent live", "ai vs s&p 500", "ai beat the market", "AI 选股", "AI 交易 实盘", "llm benchmark trading live",
+)
 Values = dict[str, float]
 
 
@@ -116,32 +126,8 @@ def snapshots(text: str) -> Values:
     return {f"2026-{MONTHS[m]:02}-{int(d):02}": float(v.replace(",", "")) for m, d, v in found}
 
 
-def small(y: Year) -> None:
-    """The account of US$300 says what it is worth in one file, written over a few times a day: read from its history."""
-    repo, path, name = "joesaiagent/claude-portfolio", "docs/status.json", "claude-portfolio"
-    commits: list[str] = []
-    for page in range(1, 20):
-        url = f"https://api.github.com/repos/{repo}/commits?sha={READ_AT[repo]}&path={path}&per_page=100&page={page}"
-        commits += (new := [c["sha"] for c in json.loads(fetch(url, y.home / f"{name}-commits-{page}.json"))])
-        if len(new) < 100:
-            break
-    (folder := y.home / name).mkdir(exist_ok=True)
-    with ThreadPoolExecutor(8) as pool:
-        texts = list(pool.map(lambda c: fetch(f"https://raw.githubusercontent.com/{repo}/{c}/{path}", folder / f"{c}.json"), commits))
-    values: Values = {}
-    held: list[tuple[str, set[str]]] = []
-    for d in sorted((json.loads(t) for t in texts), key=lambda d: str(d["timestamp"])):
-        at = datetime.fromisoformat(d["timestamp"]).astimezone(NEW_YORK)
-        values[at.date().isoformat()] = d["total_portfolio_value"]
-        stocks = {p["ticker"] for p in d["positions"]}
-        if not held or held[-1][1] != stocks:
-            held.append((at.date().isoformat(), stocks))
-    y.beside(name, values, None, (0,))
-    print(f"    {len(commits)} records, other stocks held on {len(held) - 1} occasions, the last on {held[-1][0]}")
-
-
 def accounts(y: Year) -> None:
-    print("Accounts that kept to their own rules")
+    print("Accounts that publish what they are worth")
     rows = json.loads(y.read("noopdude1-coder/claude-investment-trader", "docs/equity.json"))
     y.beside("claude-investment-trader", {r["date"]: r["equity"] for r in rows})
     y.beside("Claude_Trader", snapshots(y.read("HOSH19/Claude_Trader", "memory/TRADE-LOG.md")))
@@ -158,7 +144,12 @@ def accounts(y: Year) -> None:
     print(f"  {'LLM-Portfolio-Manager':34s}{a} to {b}            account "
           f"{100 * (book['broker_equity'] / book['starting_capital'] - 1):+6.1f}%  S&P 500 "
           f"{100 * (y.spy[last] / y.spy[first] - 1):+6.1f}%  {len(book['closed_trades'])} trades closed")
-    small(y)
+    page = re.sub(r"<[^>]+>", " ", y.read("dandisto-TC/claude-trading-dashboard", "index.html"))
+    found = re.search(r"AI portfolio \(Claude\)\s+\$([\d,]+)\s+\$([\d,]+)", page)
+    assert found
+    a, b = (float(v.replace(",", "")) for v in found.groups())
+    print(f"  {'claude-trading-dashboard':34s}2026-08-31 to 2026-12-23            account {100 * (b / a - 1):+6.1f}%  S&P 500 "
+          f"{100 * (y.spy['2026-12-23'] / y.spy['2026-08-31'] - 1):+6.1f}%  from its own page")
     # These accounts are in Canadian dollars, and so is the index beside them.
     cad = y.closes("CAD=X")
     index = {d: v * cad[max(k for k in cad if k <= d)] for d, v in y.spy.items()}
@@ -200,21 +191,26 @@ def picks(y: Year) -> None:
               f"give or take {1.96 * stdev(each) / sqrt(len(each)):.2f}  last pick {max(r['entry_date'] for r in mine)}")
 
 
-def passing(y: Year) -> dict[str, list[tuple[str, int]]]:
-    """How many new picks each AI handed in, night by night. Until 15 October 2026 fewer than ten was an error."""
+def passing(y: Year) -> dict[str, list[tuple[str, bool, int]]]:
+    """How many new picks each AI handed in, night by night, and whether the rule had changed by then."""
     repo = "arinouri/ai-stock-picks-arena"
     tree = json.loads(fetch(f"https://api.github.com/repos/{repo}/git/trees/{READ_AT[repo]}?recursive=1", y.home / "picks-tree.json"))
     paths = [f["path"] for f in tree["tree"] if re.fullmatch(r"inbox/(claude|chatgpt|grok)/2026-\d\d-\d\d\.json", f["path"])]
     with ThreadPoolExecutor(8) as pool:
         texts = list(pool.map(lambda p: y.read(repo, p), paths))
-    out: dict[str, list[tuple[str, int]]] = defaultdict(list)
+    evening = {}
+    for who in ("claude", "chatgpt", "grok"):
+        url = f"https://api.github.com/repos/{repo}/commits?path=inbox/{who}/{EVENING}.json"
+        evening[who] = json.loads(fetch(url, y.home / f"picks-{who}-{EVENING}.json"))[0]["commit"]["committer"]["date"] > CHANGED
+    out: dict[str, list[tuple[str, bool, int]]] = defaultdict(list)
     for path, text in sorted(zip(paths, texts, strict=True)):
-        d = json.loads(text)
-        out[path.split("/")[1]].append((path[-15:-5], sum(len(d.get(k) or []) for k in ("moonshot", "catalyst", "compounder"))))
-    print("New picks an AI handed in: told to make ten a night until 15 October, free to pass since")
+        d, who, day = json.loads(text), path.split("/")[1], path[-15:-5]
+        picked = sum(len(d.get(k) or []) for k in ("moonshot", "catalyst", "compounder"))
+        out[who].append((day, day > EVENING or (day == EVENING and evening[who]), picked))
+    print("New picks an AI handed in, while fewer than ten was an error, and since it is told to pass when in doubt")
     for who, nights in out.items():
-        for word, some in (("told to", [n for d, n in nights if d <= CHANGED]), ("may pass", [n for d, n in nights if d > CHANGED])):
-            print(f"  {who:9s}{word:10s}{sum(some):3d} picks on {len(some):2d} nights, {sum(some) / len(some):4.1f} a night")
+        for word, some in (("before", [n for _, late, n in nights if not late]), ("since", [n for _, late, n in nights if late])):
+            print(f"  {who:9s}{word:8s}{sum(some):3d} picks on {len(some):2d} nights, {sum(some) / len(some):4.1f} a night")
     return out
 
 
@@ -229,29 +225,29 @@ svg {{ display: block; width: 1032px; }} text {{ fill: {ink}; font-size: 22px; f
 NAMES = {"claude": "Claude", "chatgpt": "ChatGPT", "grok": "Grok"}
 
 
-def picture(nights: dict[str, list[tuple[str, int]]], lang: str, theme: str) -> str:
+def picture(nights: dict[str, list[tuple[str, bool, int]]], lang: str, theme: str) -> str:
     """A square for every new pick, a column for every night, and the night the rule changed."""
     zh, (ground, ink, ink2, ink3) = lang != "en", INKS[theme]
-    dates = sorted({d for rows in nights.values() for d, _ in rows})
-    step, side, left, low = 15.4, 11, 118, 176
-    x = {d: left + i * step + (26 if d > CHANGED else 0) for i, d in enumerate(dates)}
-    split, out = left + sum(d <= CHANGED for d in dates) * step + 11, []
+    dates = sorted({(late, d) for rows in nights.values() for d, late, _ in rows})
+    step, side, left, low = 15.2, 11, 118, 176
+    x = {k: left + i * step + (26 if k[0] else 0) for i, k in enumerate(dates)}
+    split, out = left + sum(not late for late, _ in dates) * step + 11, []
     for row, who in enumerate(NAMES):
         base = 40 + low + row * (low + 34)
         out.append(f'<text x="0" y="{base}">{NAMES[who]}</text>')
-        for d, n in nights[who]:
-            out += [f'<rect x="{x[d]:.1f}" y="{base - side - k * (side + 1.4):.1f}" width="{side}" height="{side}" fill="{ink}"/>' for k in range(n)]
+        for d, late, n in nights[who]:
+            out += [f'<rect x="{x[late, d]:.1f}" y="{base - side - k * (side + 1.4):.1f}" width="{side}" height="{side}" fill="{ink}"/>' for k in range(n)]
             if not n:
-                out.append(f'<rect x="{x[d]:.1f}" y="{base - 2}" width="{side}" height="2" fill="{ink3}"/>')
+                out.append(f'<rect x="{x[late, d]:.1f}" y="{base - 2}" width="{side}" height="2" fill="{ink3}"/>')
     high = 40 + 3 * low + 2 * 34 + 8
-    words = ("必须交十笔", "可以不出手") if zh else ("Told to pick ten", "Free to pass")
+    words = ("少于十笔算错", "没把握就放弃") if zh else ("Told to pick ten", "Told to pass when in doubt")
     out.append(f'<line class="r" x1="{split}" x2="{split}" y1="0" y2="{high}"/>'
                f'<text class="s" x="{split - 12}" y="16" text-anchor="end">{words[0]}</text><text class="s" x="{split + 12}" y="16">{words[1]}</text>')
     svg = f'<svg viewBox="0 0 1032 {high}" height="{high}">{"".join(out)}</svg>'
     return PAGE.format(
-        lang=lang, ground=ground, ink=ink, ink2=ink2, ink3=ink3, svg=svg, size=76 if zh else 60, track="0" if zh else "-0.02em",
+        lang=lang, ground=ground, ink=ink, ink2=ink2, ink3=ink3, svg=svg, size=68 if zh else 58, track="0" if zh else "-0.02em",
         sans='"PingFang SC", sans-serif' if zh else '"Helvetica Neue", Arial, sans-serif',
-        title="允许不出手，AI 就不出手了" if zh else "Let an AI pass, and it stops trading",
+        title="你让 AI 交易多少，它就交易多少" if zh else "An AI trades as much as it is told to",
         note="每一列是一晚，每个方块是一笔新选股。细横线表示那晚交了卷，但一笔都没选。" if zh else
              "A column is a night, a square is a new pick. A thin line is an answer with no pick in it.")
 
