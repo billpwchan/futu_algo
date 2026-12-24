@@ -269,8 +269,12 @@ def on_paper(home: Path, repo: Path, prices: PriceTables, now: datetime, broker:
             had = len(account.fills)
             settle(account, orders_of(said.get(today, {})), today, lambda s: closes.price(s, before))
             orders[p["id"]] = [Order(f.side, f.symbol, f.shares) for f in account.fills[had:]]
+        # A price this far from the last close is a split: the shares here are still those of yesterday, so the close counts.
+        split = {s.removeprefix("US.") for s, p in broker.positions().items()
+                 if p.last_price and (c := closes.price(s.removeprefix("US."), before)) and not .6 < p.last_price / c < 1.6}
+        orders = {who: [o for o in given if o.symbol not in split] for who, given in orders.items()}
         held = book.held
-        level = [Order("buy" if want[s] > held[s] else "sell", s, abs(want[s] - held[s])) for s in sorted({*want, *held}) if want[s] != held[s]]
+        level = [Order("buy" if want[s] > held[s] else "sell", s, abs(want[s] - held[s])) for s in sorted({*want, *held} - split) if want[s] != held[s]]
         put = trade(broker, {BASKET: level}, book, held) if level else {}
         have = Counter(held)
         have.update(net(put))

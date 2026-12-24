@@ -120,6 +120,9 @@ def trade(broker: FutuBroker, orders: Mapping[str, Sequence[Order]], book: Book,
         shares = o.shares if o.side == "buy" else min(o.shares, max(0, left[o.symbol]))
         if (who, o.side, o.symbol) in done or [who, o.side, o.symbol] in book.sent.values() or not shares:
             continue
+        if o.side == "sell":
+            # Also when the answer is an error: Futu may have the order all the same.
+            left[o.symbol] -= shares
         try:
             x = broker.place(OrderRequest(f"US.{o.symbol}", "SELL" if o.side == "sell" else "BUY", shares, None, remark=f"{today} {who}"[:60]))
         except BrokerError as exc:
@@ -128,8 +131,6 @@ def trade(broker: FutuBroker, orders: Mapping[str, Sequence[Order]], book: Book,
             continue
         book.sent[x.order_id] = [who, o.side, o.symbol]
         book.save()
-        if o.side == "sell":
-            left[o.symbol] -= shares
     until = time.monotonic() + wait
     done = there()
     while _open(done) and time.monotonic() < until:

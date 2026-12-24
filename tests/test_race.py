@@ -25,7 +25,7 @@ from futu_algo.data.public import DataError
 from futu_algo.errors import BrokerError
 from futu_algo.i18n import set_lang
 from futu_algo.live.futu_broker import FutuBroker
-from futu_algo.live.models import OrderInfo, OrderRequest, OrderState
+from futu_algo.live.models import OrderInfo, OrderRequest, OrderState, PositionInfo
 from futu_algo.nothing.book import read_file
 from futu_algo.race import entry
 from futu_algo.race.account import Account, Closes, Order, Season, next_session, run, settle
@@ -326,6 +326,7 @@ class Paper:
         self.list: list[OrderInfo] = []
         self.old: list[OrderInfo] = []
         self.shares = Counter({"US.TSLA": 986})
+        self.last: dict[str, float] = {}
         self.closed = False
 
     def connect(self) -> None: ...
@@ -339,6 +340,9 @@ class Paper:
         if len(self.list) >= self.breaks:
             raise BrokerError("the line dropped")
         return list(self.list)
+
+    def positions(self) -> dict[str, PositionInfo]:
+        return {s: PositionInfo(s, n, n, 1.0, self.last.get(s, 0.0), 0.0, 0.0) for s, n in self.shares.items()}
 
     def orders_on(self, day: date) -> list[OrderInfo]:
         return self.old
@@ -394,6 +398,29 @@ def test_the_owners_shares_are_never_sold(book: Book) -> None:
     assert trade(p, {BASKET: [Order("buy", "TSLA", 25)]}, book, {}, wait=0, every=0) == {}  # type: ignore[arg-type]
     p.refuse = "-"
     assert trade(p, {"a": [Order("sell", "TSLA", 25)]}, book, {}, wait=0, every=0) == {} and p.shares["US.TSLA"] == 986  # type: ignore[arg-type]
+
+
+def test_a_sale_that_only_seems_refused_is_counted(book: Book) -> None:
+    class Late(Paper):
+        def place(self, r: OrderRequest) -> OrderInfo:
+            x = super().place(r)
+            if r.remark.endswith(" a"):
+                raise BrokerError("timed out")
+            return x
+
+    p = Late()
+    p.shares["US.TSLA"] += 25
+    got = trade(p, {"a": [Order("sell", "TSLA", 25)], "b": [Order("sell", "TSLA", 25)]}, book, {"TSLA": 25}, wait=0, every=0)  # type: ignore[arg-type]
+    assert got == {"a": {"sell TSLA": (25, 10.0)}} and p.shares["US.TSLA"] == 986
+
+
+def test_a_purchase_past_the_cash_keeps_the_price_it_got() -> None:
+    a = Account(1900.0, {})
+    settle(a, [Order("buy", "VOO", 10)], D[4], lambda _: 620.0, {"buy VOO": (3, 600.0)}, "futu")
+    assert [(f.shares, f.price, f.at) for f in a.fills] == [(3, 600.0, "futu")]
+    b = Account(2600.0, {})
+    settle(b, [Order("buy", "VOO", 10)], D[4], lambda _: 620.0, {"buy VOO": (3, 600.0)}, "futu")
+    assert [(f.shares, f.price) for f in b.fills] == [(4, 605.0)] and b.cash > 0
 
 
 def test_a_part_filled_counts_and_the_rest_fills_at_the_close(closes: Closes) -> None:
@@ -590,6 +617,18 @@ def test_a_day_that_cannot_be_looked_up_stops_the_next(host: ModuleType, tmp_pat
     p.old = []
     with pytest.raises(BrokerError, match="not in Futu"):
         Book(tmp_path / "paper.json").close_last(p, ["a", "b"], closes, D[-1])  # type: ignore[arg-type]
+
+
+def test_a_stock_that_splits_today_is_left_to_the_close(host: ModuleType, tmp_path: Path, tables: PriceTables) -> None:
+    folder, go = paper_day(host, tmp_path, tables, {"a": [("sell", "AAA", 5), ("sell", "BBB", 5)]})
+    p = Paper()
+    p.shares.update({"US.AAA": 4, "US.BBB": 40})
+    p.last = {"US.AAA": 580.0, "US.BBB": 45.0}
+    b = Book(tmp_path / "paper.json")
+    b.day, b.held = "2026-12-08", Counter({"AAA": 40, "BBB": 40})
+    b.save()
+    assert go("2026-12-09T20:45", p) and [(x.side, x.symbol, x.quantity) for x in p.list] == [("SELL", "US.BBB", 5)]
+    assert json.loads((folder / "2026-12-09" / "fills.json").read_text()) == {"a": {"sell BBB": [5, 10.0]}}
 
 
 def test_what_the_race_holds_there_splits_too(tmp_path: Path, closes: Closes) -> None:

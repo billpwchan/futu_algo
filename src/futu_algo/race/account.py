@@ -195,15 +195,15 @@ def settle(account: Account, orders: Sequence[Order], day: date, price: Callable
         n = min(o.shares, have) if o.side == "sell" else o.shares
         done, paid = (got or {}).get(f"{o.side} {o.symbol}", (0, 0.0))
         done, close = min(done, n), price(o.symbol)
-        if not close:
-            n = done
-        if n <= 0:
-            continue
-        p, at = (done * paid + (n - done) * (close or 0.0)) / n, broker if done else "close"
+        rest = n - done if close else 0
         if o.side == "buy":
-            n = min(n, affordable(account.cash, p, o.symbol, day))
+            done = min(done, affordable(account.cash, paid, o.symbol, day)) if done else 0
+            left = account.cash - done * paid - (us_fee(1, done, done * paid, day, o.symbol) if done else 0.0)
+            rest = min(rest, affordable(left, close, o.symbol, day)) if close else 0
+        n = done + rest
         if n <= 0:
             continue
+        p, at = (done * paid + rest * (close or 0.0)) / n, broker if done else "close"
         sign = 1 if o.side == "buy" else -1
         fee = round(us_fee(sign, n, n * p, day, o.symbol), 2)
         account.cash -= sign * n * p + fee
