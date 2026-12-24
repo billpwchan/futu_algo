@@ -4,7 +4,7 @@ The race: https://billpwchan.github.io/futu_algo/race/ · How to enter: https://
 
 `<season>/<session>.json` has the orders that count for one session in New York. For every player it names the fork, the commit they were
 read from and when GitHub logged the push. While `final` is false they can still change; after New York has opened they cannot.
-`players.json` has the number GitHub gives each fork, so that a player keeps their name and their record when the account is renamed.
+`players.json` has the number of each account at GitHub, so that a player keeps their name here and their record when the account is renamed.
 
 A workflow writes this branch every two hours. The orders themselves are made by their owners: nobody here chooses or corrects them, and none of
 it is investment advice.
