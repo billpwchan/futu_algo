@@ -40,7 +40,8 @@ unless told otherwise: start it with `OLLAMA_CONTEXT_LENGTH=32000 ollama serve`.
   account; the funds are free of that. An order that breaks a rule is left out, and the others stand.
 - Sales fill first, then purchases in the order given, as far as the cash goes, all at the close of the session. Fees are those
   of a Futu account for US stocks. Dividends arrive less 30% tax, and the S&P 500 fund they are compared with is taxed the same.
-- A player that does not answer before New York opens changes nothing that day. Answers are never corrected by hand.
+- Every player is asked once a session, and the first answer that can be read counts. Asked twice, a model does not always say the
+  same. A player that does not answer before New York opens changes nothing that day. Answers are never corrected by hand.
 
 ## The record
 
