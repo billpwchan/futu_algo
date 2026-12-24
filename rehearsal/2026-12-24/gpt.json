@@ -1,0 +1,73 @@
+{
+ "player": "gpt",
+ "asked": "2026-12-24T04:41:31Z",
+ "answered": "2026-12-24T04:41:56Z",
+ "orders": [
+  {
+   "side": "sell",
+   "symbol": "MSFT",
+   "shares": 21,
+   "why": {
+    "en": "Microsoft fell 6.6% in four weeks while the Nasdaq-100 gained 4.2%, and I expect that relative weakness to persist.",
+    "zh": "微软过去 4 周下跌 6.6%，同期纳斯达克 100 指数上涨 4.2%，预计微软短期内仍会跑输。",
+    "hant": "微軟過去 4 星期下跌 6.6%，同期納斯達克 100 指數上升 4.2%，預計微軟短期內仍會跑輸。"
+   }
+  },
+  {
+   "side": "sell",
+   "symbol": "TSLA",
+   "shares": 25,
+   "why": {
+    "en": "Tesla gained just 0.2% this week and lost 1.5% over four weeks, leaving little evidence of sustained buying.",
+    "zh": "特斯拉过去一周仅上涨 0.2%，过去 4 周下跌 1.5%，持续买盘仍显不足。",
+    "hant": "Tesla 過去一星期僅升 0.2%，過去 4 星期跌 1.5%，持續買盤仍然不足。"
+   }
+  },
+  {
+   "side": "sell",
+   "symbol": "NVDA",
+   "shares": 35,
+   "why": {
+    "en": "Nvidia's 4.4% rebound leaves it down 37.4% over 13 weeks, so I am halving the position while retaining recovery potential.",
+    "zh": "英伟达单日反弹 4.4%，但过去 13 周仍下跌 37.4%，因此减仓约一半，保留部分仓位参与反弹。",
+    "hant": "英偉達單日反彈 4.4%，但過去 13 星期仍跌 37.4%，因此減持約一半，保留部分持倉參與反彈。"
+   }
+  },
+  {
+   "side": "buy",
+   "symbol": "FTNT",
+   "shares": 44,
+   "why": {
+    "en": "Fortinet gained 5.1% this week after a strong month, and similar gains across cybersecurity stocks support continued momentum.",
+    "zh": "Fortinet 过去一周上涨 5.1%，延续过去一个月的强势，网络安全板块多只股票同步上涨，预计涨势有望持续。",
+    "hant": "Fortinet 過去一星期升 5.1%，延續過去一個月的強勢，網絡安全板塊多隻股份同步上升，預計升勢有望持續。"
+   }
+  },
+  {
+   "side": "buy",
+   "symbol": "GE",
+   "shares": 24,
+   "why": {
+    "en": "GE Aerospace gained 4.9% this week and 9.9% over four weeks, offering strong momentum outside technology.",
+    "zh": "GE 航空航天过去一周上涨 4.9%，过去 4 周上涨 9.9%，有望在科技股之外贡献收益。",
+    "hant": "GE 航空航天過去一星期升 4.9%，過去 4 星期升 9.9%，有望在科技股以外帶來回報。"
+   }
+  },
+  {
+   "side": "buy",
+   "symbol": "VST",
+   "shares": 59,
+   "why": {
+    "en": "Vistra gained 5.9% this week and 20.7% over four weeks, with gains at rival power producers supporting the trend.",
+    "zh": "Vistra 过去一周上涨 5.9%，过去 4 周上涨 20.7%，其他发电企业股价也走强，预计涨势有望延续。",
+    "hant": "Vistra 過去一星期升 5.9%，過去 4 星期升 20.7%，其他發電企業股價亦走強，預計升勢有望延續。"
+   }
+  }
+ ],
+ "note": {
+  "en": "With only four trading sessions remaining after today's close, I favor recent leaders in cybersecurity, aerospace and power generation. Broadcom remains a core holding after gaining 28.1% in four weeks, while Nvidia's rebound warrants watching.",
+  "zh": "今天收盘后比赛只剩 4 个交易日，我看好近期领涨的网络安全、航空航天和发电板块。博通过去 4 周上涨 28.1%，继续作为核心持仓，同时关注英伟达的反弹能否持续。",
+  "hant": "今日收市後比賽只餘 4 個交易日，我看好近期領漲的網絡安全、航空航天及發電板塊。博通過去 4 星期升 28.1%，繼續作為核心持倉，同時留意英偉達的反彈能否持續。"
+ },
+ "refused": []
+}
