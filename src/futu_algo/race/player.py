@@ -9,6 +9,7 @@ import re
 import shlex
 import subprocess
 import tempfile
+import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -38,6 +39,13 @@ class Answer:
                 "note": self.note, "refused": self.refused}
 
 
+def clean(text: Any, longest: int = LONGEST) -> str:
+    """One line without control characters or invisible ones: nobody's words move the cursor or hide others."""
+    text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", str(text))
+    kept = (" " if c in "\t\n\r" else "" if unicodedata.category(c)[0] == "C" else c for c in text)
+    return " ".join("".join(kept).split())[:longest]
+
+
 def ask(command: str | Sequence[str], question: str, *, timeout: float = 900, env: Mapping[str, str] | None = None) -> str:
     """Run the command in an empty folder, so that it finds nobody's files or instructions there."""
     argv = shlex.split(command) if isinstance(command, str) else list(command)
@@ -51,7 +59,7 @@ def ask(command: str | Sequence[str], question: str, *, timeout: float = 900, en
             raise RaceError(f"{argv[0]} did not answer within {timeout / 60:.0f} minutes") from exc
     if done.returncode:
         last = (done.stderr.strip() or done.stdout.strip()).splitlines()[-1:] or ["no message"]
-        raise RaceError(f"{argv[0]} ended with {done.returncode}: {last[0][:300]}")
+        raise RaceError(f"{argv[0]} ended with {done.returncode}: {clean(last[0], 300)}")
     return done.stdout
 
 
@@ -63,7 +71,7 @@ def _object(text: str) -> dict[str, Any]:
     for m in re.finditer(r"\{", text):
         try:
             d, _ = decoder.raw_decode(text, m.start())
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(d, dict) and isinstance(d.get("orders"), list):
             found = d
@@ -77,7 +85,7 @@ def _words(x: Any) -> dict[str, str]:
         x = dict.fromkeys(LANGS, x)
     if not isinstance(x, dict):
         return {}
-    return {k: " ".join(str(x[k]).split())[:LONGEST] for k in LANGS if x.get(k)}
+    return {k: said for k in LANGS if x.get(k) and (said := clean(x[k]))}
 
 
 def parse(text: str, m: Material, account: Account) -> Answer:
@@ -115,5 +123,5 @@ def parse(text: str, m: Material, account: Account) -> Answer:
             held[symbol] = have + (shares if side == "buy" else -shares)
             kept.append(Order(side, symbol, shares, _words(raw.get("why"))))
             continue
-        refused.append({"side": side[:8], "symbol": symbol[:12], "shares": shares, "rule": rule})
+        refused.append({"side": clean(side, 8), "symbol": clean(symbol, 12), "shares": shares, "rule": rule})
     return Answer(kept, _words(d.get("note")), refused)

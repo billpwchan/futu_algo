@@ -1,0 +1,1 @@
+# Packages that trade.py needs, one on a line. numpy and pandas are there already.

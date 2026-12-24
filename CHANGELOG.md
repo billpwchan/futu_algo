@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.3.0 (2026-12)
+
+The race is open: anybody can play, by hand, with a sentence, or from a fork that plays every day.
+
+- On [the race's page](https://billpwchan.github.io/futu_algo/race/) a visitor sells a stock by pressing it, buys another, and is on the chart after the next
+  close. Or they write how to trade, and a model of their choice decides on their own OpenRouter account. The record stays in the browser.
+- [Fork the repository](race/README.md) and GitHub plays your turn every day, with your key for one of twelve providers, or with your own
+  `trade(portfolio, market, news)`. The orders are public on the branch `player` of the fork, and count by the time GitHub logged.
+- The standing shows how far luck alone gets as many players as there are, and how many of a player's own darts did as well.
+- `futu-algo race "claude -p" --public` enters from your own computer. `futu-algo race deepseek` takes a key, `futu-algo race my_rule.py` a function,
+  `--words` adds your instructions, and `--again` answers once more.
+- The workflows that need this repository's data no longer run in forks.
+
 ## 4.2.0 (2026-12)
 
 The race: AI models trade the same US stocks against an agent that never touches them.

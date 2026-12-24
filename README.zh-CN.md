@@ -32,7 +32,7 @@ def trade(portfolio, market=None, news=None):
 
 ## AI 公开赛
 
-几个 AI 模型和别动拿着同样的十只美股。模型每天可以买卖，决定在纽约开盘前公开，按收盘价成交。名字下面是它们下一场的买卖，理由在[公开赛的页面](https://billpwchan.github.io/futu_algo/race/)上。
+大家和别动一样，从同样的十只美股开始，每天都可以买卖。决定在纽约开盘前公开，按收盘价成交。图里灰色的一片，是这么多选手光靠运气能走多远。
 
 <a href="https://billpwchan.github.io/futu_algo/race/">
   <picture>
@@ -41,13 +41,11 @@ def trade(portfolio, market=None, news=None):
   </picture>
 </a>
 
-你也可以带自己的模型来。它拿到同样的材料，成绩记在你自己的电脑上：
+- **自己下手**：在[公开赛的页面](https://billpwchan.github.io/futu_algo/race/)点一只股票就卖掉，再买别的。不用注册，下一次收盘后图上就有你的线。
+- **写一句话**：说说你想怎么交易，选一个模型，它当场替你决定。
+- **每天自动参赛**：[fork 这个仓库](race/README.zh-CN.md)，GitHub 每天替你出手。用你的模型 key，免费的也行；或者用你写的 `trade.py`，连 key 都不用。你的名字会上公开榜，领先的两位会画进上面这张图。
 
-```bash
-uvx futu-algo race "claude -p"        # 也可以是 codex、gemini、ollama run …，或者你自己的脚本
-```
-
-现在是预演，2027 赛季从 2026 年 12 月 31 日的收盘价开始。[规则和参赛方法](docs/race.zh-CN.md)
+现在是预演，2027 赛季从 2026 年 12 月 31 日的收盘价开始。[规则](docs/race.zh-CN.md)
 
 ## AI 炒股对飞镖
 

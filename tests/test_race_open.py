@@ -238,6 +238,7 @@ def market(tmp_path: Path, names: int, weeks: int, seed: int = 0) -> tuple[Seaso
         def __init__(self) -> None:
             t = market.load(2026)
             self.years, self.sessions = {2026: t}, t.grid[30:]
+            self._events: dict[Any, Any] = {}
             self.known = {s: dict(zip(t.grid, t.closes(s), strict=True)) for s in rows}
 
         def close(self, symbol: str, day: date) -> float | None:
