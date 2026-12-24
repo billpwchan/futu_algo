@@ -34,7 +34,7 @@ const WORDS = {
   holds: ['Holdings of {who}', '{who}的持仓', '{who}的持倉'],
   you: ['You', '你', '你'],
   sitdown: ['Play', '上场', '上場'],
-  luckline: ['Grey is luck: if all {n} players picked their stocks blindfolded, nineteen times out of twenty nobody would leave it.',
+  luckline: ['Grey is luck: had the {n} players all picked their stocks blindfolded, nineteen times out of twenty nobody would have left it.',
     '灰色是运气：场上 {n} 位要是都闭着眼睛挑股票，二十次里有十九次，谁也走不出这一片。',
     '灰色是運氣：場上 {n} 位要是都閉著眼睛揀股票，二十次裡有十九次，誰也走不出這一片。'],
   lucky: ['luck, at best', '运气最好', '運氣最好'],

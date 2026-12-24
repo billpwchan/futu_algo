@@ -71,7 +71,7 @@ key or a few lines of code: [how to enter](../race/README.md).
 The more people trade, the better the best of them looks. So the page draws how far they would have come without knowing anything.
 
 A dart makes the same moves as the player it stands for, on the same days: the same part of a position sold, the same part of the cash spent. Only the
-stocks are others, drawn from the sixty that swung about as much over the 26 weeks before. Everybody's darts are thrown a few thousand times, and the
+stocks are others, drawn from the sixty that swung about as much over the 26 weeks before. Everybody's darts are thrown up to a thousand times, and the
 grey ground holds the best and the worst of the whole field nineteen times out of twenty. A player outside it has done something luck seldom does.
 We tried the ground on players who picked at random in 2025 and 2026: it held 96 times in 100. When many players bet on the same few wild stocks it
 holds less often.
