@@ -1,6 +1,6 @@
 # AI traders against a dart
 
-[中文](ai-traders.zh-CN.md) · [2026: an AI trades as much as it is told to](ai-traders-2026.md)
+[中文](ai-traders.zh-CN.md) · [2026: three AIs traded while they had to](ai-traders-2026.md)
 
 A profit says little about a trader. The market may have made it, and somebody has to be lucky. So every log here meets
 three opponents that know nothing:
