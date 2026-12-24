@@ -2,7 +2,7 @@
 
 [English](ai-traders-2026.md) · [2025：六个模型对飞镖](ai-traders.zh-CN.md)
 
-## 三个 AI，必须交易时才交易
+## 不再强求交易，三个 AI 就很少出手
 
 在 [AI Stock Picks Arena](https://github.com/arinouri/ai-stock-picks-arena) 里，Claude、ChatGPT 和 Grok 每个交易日晚上选美股，旁边有一只随机选股的「果蝇」。
 一开始，每个 AI 每晚必须交正好五笔一日短线和五笔波段，少交算错。2026 年 10 月 15 日晚上，要求反了过来：
@@ -59,7 +59,7 @@ Claude 一直照常交卷，拿着原来的几只，大多数晚上什么都不�
 这不是在给模型下结论。几个月的时间，几乎没有哪个交易员走得出这个范围。
 
 claude-trading-dashboard 问得更好：AI 到底加了什么？它把同一套规则去掉 AI 再跑一份，那一份亏了 11.1%。
-从 10 月 16 日起，它还要跟十五只走势平稳的股票比：那边赚 0.8%，AI 亏 5.8%。它自己的页面写着，AI 到目前为止没有达标。
+12 月 2 日它又加了一个对手：十五只走势平稳的股票，成绩倒推到 10 月 16 日。那边赚 0.8%，AI 亏 5.8%。它自己的页面写着，AI 到目前为止没有达标。
 
 ## 排行榜会骗人的三种情况
 
@@ -80,7 +80,8 @@ claude-trading-dashboard 问得更好：AI 到底加了什么？它把同一套�
 - Claude_Trader 的净值有六个星期记高了，7 月 1 日它自己做了更正。头尾两天的数字可用，t 就没有意义了。
 - claude-trading-dashboard 的数字来自它自己的页面，所以没有 t。LLM-Portfolio-Manager 从十万美元账户出现的那晚算起。
 - Claude-Trader-Experiment 最后一次下单是 8 月 11 日。claude-investment-trader 只买整个行业的基金。
-- [ai-trader-experiment](https://github.com/martincouairon/ai-trader-experiment) 没有收进来：它的 AI 什么都能买，12 月 4 日才转到美股。
+- [ai-trader-experiment](https://github.com/martincouairon/ai-trader-experiment) 没有收进来：它的 AI 原来拿着一只全球指数基金，后来规则不许买基金，
+  12 月 4 日起才主要持有美股。AI 一次配好、之后很少变动的组合也没有收。
 - 10 月 15 日之前的选股里，每个 AI 第一晚除了十笔，还有五笔长线。
 - 由规则选股、模型只微调分数的项目，不算在内。
 - 搜索用的词列在脚本里。只能搜到项目自己写的介绍，也只有公开项目，肯定有没看到的。
