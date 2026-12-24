@@ -180,11 +180,6 @@ class QuoteGateway:
         self.max_retries = max_retries
         merged = {**DEFAULT_LIMITS, **(limits or {})}
         self.limiters = {k: RateLimiter(n, w, sleep=sleep) for k, (n, w) in merged.items()}
-        self.requests = 0
-
-    @property
-    def connected(self) -> bool:
-        return self._ctx is not None
 
     def context(self) -> Any:
         with self._lock:
@@ -228,7 +223,6 @@ class QuoteGateway:
         attempt = 0
         while True:
             limiter.acquire()
-            self.requests += 1
             result = fn(ctx)
             ret, data = result[0], result[1]
             if ret == RET_OK:

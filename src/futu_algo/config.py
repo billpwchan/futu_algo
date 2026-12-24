@@ -392,11 +392,6 @@ class AppConfig(_Model):
         q = Path(p).expanduser()
         return q if q.is_absolute() else (self.base_dir / q).resolve()
 
-    def public_dict(self) -> dict[str, Any]:
-        """Config as plain data for display. Secrets are env var names, so nothing to mask."""
-        return self.model_dump(mode="json", exclude={"base_dir", "source_path"})
-
-
 # --------------------------------------------------------------------------- loading
 
 
@@ -463,16 +458,6 @@ def load_config(path: str | Path | None = None, *, dotenv: bool = True) -> AppCo
     cfg = parse_config(data, p.parent)
     cfg.source_path = p
     return cfg
-
-
-def validate_yaml_text(text: str, base_dir: Path) -> AppConfig:
-    try:
-        data = yaml.safe_load(text) or {}
-    except yaml.YAMLError as exc:
-        raise ConfigError(f"Invalid YAML: {exc}") from exc
-    if not isinstance(data, dict):
-        raise ConfigError("Top level must be a mapping")
-    return parse_config(data, base_dir)
 
 
 def _coerce_scalar(text: str) -> Any:

@@ -333,5 +333,3 @@ export function costSteps(costs, L) {
     { key: 'slippage', label: L.slippage, value: costs.slippage || 0 },
   ];
 }
-
-export const holdNote = () => s('v.partial');

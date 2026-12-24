@@ -24,7 +24,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pandas as pd
@@ -530,14 +530,6 @@ class LiveEngine:
 
     # ================================================================ runtime
 
-    def replay_step(self, bar: Bar, now: datetime | None = None) -> Decision | None:
-        """Deterministic step for replays and tests: sync, decide, send orders."""
-        now = now or self.clock()
-        self.sync(now)
-        decision = self.on_bar(bar)
-        self.executor.sync(now)
-        return decision
-
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             return
@@ -679,7 +671,3 @@ def _decision_dict(d: Decision | None) -> dict[str, Any] | None:
     if d is None:
         return None
     return {"bar_time": d.bar_time.isoformat(), "signal": None if d.signal != d.signal else d.signal, "action": d.action, "detail": d.detail}
-
-
-def today_local(market_tz: str) -> date:
-    return pd.Timestamp.now(tz=market_tz).date()

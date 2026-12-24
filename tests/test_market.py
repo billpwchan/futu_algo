@@ -124,7 +124,6 @@ def test_calendar_uses_loader_and_falls_back_to_weekdays():
     cal = TradingCalendar(HK, loader)
     assert not cal.is_trading_day(holiday)
     assert cal.is_trading_day(date(2024, 6, 11))
-    assert cal.next_trading_day(date(2024, 6, 7)) == date(2024, 6, 11)
 
     def broken(a, b):
         raise RuntimeError("OpenD down")

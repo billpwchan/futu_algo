@@ -11,8 +11,6 @@ import re
 from dataclasses import dataclass, field
 from datetime import time
 
-import pandas as pd
-
 from futu_algo.errors import ConfigError
 
 
@@ -35,10 +33,6 @@ class MarketSpec:
     @property
     def close_time(self) -> time:
         return self.sessions[-1][1]
-
-    @property
-    def session_minutes(self) -> int:
-        return sum(_m(end) - _m(start) for start, end in self.sessions)
 
     def bars_per_day(self, minutes: int) -> int:
         """Number of end-labelled intraday bars per day, counting truncated session tails."""
@@ -125,10 +119,3 @@ class Instrument:
     @property
     def tz(self) -> str:
         return self.market.tz
-
-    @property
-    def is_index(self) -> bool:
-        return self.security_type.upper() in {"IDX", "INDEX"}
-
-    def to_local(self, ts: pd.Timestamp) -> pd.Timestamp:
-        return ts.tz_convert(self.tz) if ts.tzinfo else ts.tz_localize(self.tz)

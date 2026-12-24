@@ -184,12 +184,17 @@ function render() {
 
 chrome('board', { relabel: render, repaint: render });
 render();
-try {
-  const res = await fetch('../data/board.json', { cache: 'no-cache' });
-  if (!res.ok) throw new Error(String(res.status));
-  data = await res.json();
-} catch {
-  failed = true;
+for (const wait of [1000, 3000, 0]) {
+  try {
+    const res = await fetch('../data/board.json', { cache: 'no-cache' });
+    if (!res.ok) throw new Error(String(res.status));
+    data = await res.json();
+    break;
+  } catch {
+    // One lost connection is no reason for an empty page.
+    if (wait) await new Promise((go) => { setTimeout(go, wait); });
+    else failed = true;
+  }
 }
 render();
 if (opened) document.getElementById(opened)?.scrollIntoView({ block: 'start' });
