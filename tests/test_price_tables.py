@@ -104,7 +104,7 @@ def test_yahoos_missing_day_is_put_back(tables: ModuleType, monkeypatch: pytest.
               "QUIET": ([mon], [2.28]),
               "GONE": ([date(2026, 11, 20)], [5.0])}
     assert tables.missing(series, {"US": days}, tue) == ["US 2026-12-22: 1 of 5"]
-    assert tables.fill(series, {"US": days}) == 3
+    assert tables.fill(series, {"US": days}) == (3, {"NVDA": (tue, wed), "BRK.B": (tue, wed)})
     assert series["QUIET"] == ([mon, tue], [2.28, 2.05])
     assert series["NVDA"] == (days, [141.44, 134.93, 135.9]) and series["BRK.B"] == ([mon, tue], [479.0, 480.0])
     assert series["OLD"][0] == [mon] and series["GONE"][0] == [date(2026, 11, 20)]
@@ -112,7 +112,7 @@ def test_yahoos_missing_day_is_put_back(tables: ModuleType, monkeypatch: pytest.
 
 def test_a_close_yahoo_has_not_filed_yet_is_put_back(tables: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     """For hours after the close many daily prices are empty, while the view of the day has them."""
-    mon, tue, _ = days = [date(2026, 12, d) for d in (21, 22, 23)]
+    mon, tue, wed = days = [date(2026, 12, d) for d in (21, 22, 23)]
     noon = int(datetime(2026, 12, 23, 12, tzinfo=tables.TZ["US"]).timestamp())
     said = {"KRUS": {"timestamp": [noon], "close": [20.49], "chartPreviousClose": 19.07},
             "BOTH": {"timestamp": [noon], "close": [3.0], "chartPreviousClose": 2.0},
@@ -123,10 +123,19 @@ def test_a_close_yahoo_has_not_filed_yet_is_put_back(tables: ModuleType, monkeyp
     monkeypatch.setattr(tables, "over", lambda *_: True)
     series = {"KRUS": ([mon, tue], [20.44, 19.07]), "BOTH": ([mon], [1.0]), "EMPTY": ([mon, tue], [4.1, 4.0]),
               "SILENT": ([mon], [9.5]), "HALTED": ([mon, tue], [5.1, 5.0])}
-    assert tables.fill(series, {"US": days}) == 3
+    assert tables.fill(series, {"US": days}) == (3, {"BOTH": (tue, wed)})
     assert series["KRUS"] == (days, [20.44, 19.07, 20.49]) and series["BOTH"] == (days, [1.0, 2.0, 3.0])
     # No price, or a view that does not say which day its price is from: left out.
     assert series["EMPTY"][0] == [mon, tue] and series["SILENT"][0] == [mon] and series["HALTED"][0] == [mon, tue]
+
+
+def test_a_previous_close_gets_its_dividend_back(tables: ModuleType) -> None:
+    """STK paid 13.23 on 23 December 2026. It closed at 51.32 the day before, and Yahoo said 38.09."""
+    tue, wed = date(2026, 12, 22), date(2026, 12, 23)
+    series = {"STK": ([tue, wed], [38.09, 39.09]), "NVDA": ([tue, wed], [134.93, 140.81])}
+    ev = {"STK": ([], [(date(2026, 11, 3), 0.5), (wed, 13.23)]), "NVDA": ([], [(date(2026, 12, 3), 0.01)])}
+    assert tables.whole(series, dict.fromkeys(series, (tue, wed)), ev) == 1
+    assert series["STK"][1] == pytest.approx([51.32, 39.09]) and series["NVDA"][1] == [134.93, 140.81]
 
 
 def test_a_table_without_its_last_session_is_not_written(tables: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

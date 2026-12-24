@@ -201,9 +201,10 @@ def quiet(series: dict[str, tuple[list[date], list[float]]], ends: list[date], s
     return n
 
 
-def fill(series: dict[str, tuple[list[date], list[float]]], open_days: dict[str, list[date]]) -> int:
+def fill(series: dict[str, tuple[list[date], list[float]]], open_days: dict[str, list[date]]) -> tuple[int, dict[str, tuple[date, date]]]:
     """Put back the last two sessions. For hours after a close, and again once the next session has begun, Yahoo has
-    no daily price for many stocks; the view of the newest day has it, as its price or as its previous close."""
+    no daily price for many stocks; the view of the newest day has it, as its price or as its previous close.
+    Gives how many, and the days of those taken from a previous close: see ``whole``."""
     todo: dict[str, tuple[date, date, set[date]]] = {}
     for where, days in open_days.items():
         hole, newest = days[-2:]
@@ -213,6 +214,7 @@ def fill(series: dict[str, tuple[list[date], list[float]]], open_days: dict[str,
                     gone := {d for d in (hole, newest) if d not in seen and over(d, where)}):
                 todo[s] = (hole, newest, gone)
     n = 0
+    less: dict[str, tuple[date, date]] = {}
     for s, row in (spark(list(todo), "1d") if todo else {}).items():
         hole, newest, gone = todo[s]
         stamps, now, before = row.get("timestamp"), (row.get("close") or [None])[-1], row.get("chartPreviousClose")
@@ -229,6 +231,19 @@ def fill(series: dict[str, tuple[list[date], list[float]]], open_days: dict[str,
                 days.insert(i, day)
                 values.insert(i, float(close))
                 n += 1
+                if day == hole and seen_on != hole:
+                    less[s] = (hole, newest)
+    return n, less
+
+
+def whole(series: dict[str, tuple[list[date], list[float]]], less: dict[str, tuple[date, date]], ev: dict[str, Any]) -> int:
+    """Yahoo takes the dividend of an ex-date off the previous close. Add it back."""
+    n = 0
+    for s, (hole, newest) in less.items():
+        if paid := sum(a for d, a in ev.get(s, ([], []))[1] if d == newest):
+            days, values = series[s]
+            values[days.index(hole)] += paid
+            n += 1
     return n
 
 
@@ -551,7 +566,8 @@ def main() -> int:
     if len(series) < 0.8 * len(symbols):
         raise SystemExit("too many symbols without prices; keeping the old tables")
     open_days = {where: sessions(where) for where in TZ}
-    print(f"{fill(series, open_days)} closes of the last two sessions put back", flush=True)
+    put, less = fill(series, open_days)
+    print(f"{put} closes of the last two sessions put back", flush=True)
     # Hong Kong is done hours before New York. The table ends on a day that is over in both.
     latest = max(d for where, days in open_days.items() for d in days if over(d, where) and over(d, "US") and d <= a.until)
     ends = [min(date(y, 12, 31), latest) for y in a.years]
@@ -559,7 +575,7 @@ def main() -> int:
     if not a.only and (gone := missing(series, open_days, latest)):
         raise SystemExit(f"the last session is missing ({'; '.join(gone)}); keeping the old tables")
     ev = events(list(series), span)
-    print(f"splits and dividends, {time.time() - t:.0f}s", flush=True)
+    print(f"splits and dividends, {time.time() - t:.0f}s; {whole(series, less, ev)} previous closes made whole", flush=True)
     rates = fx(span)
     hk_closes: dict[str, dict[str, Any]] = json.loads(kept.read_text()) if kept.exists() else {}
     now = hk_last(list(series))
