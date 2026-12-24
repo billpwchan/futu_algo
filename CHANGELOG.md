@@ -4,7 +4,7 @@
 
 - [AI traders in public, 2026](docs/ai-traders-2026.md): of 1,076 projects, nine let us check what an AI did with US stocks. In one of them three
   AIs picked ten stocks a night while they had to, and next to none once they were told to pass when in doubt. `scripts/ai_year.py` works out the figures from the records.
-- In the race a player's own sentence now comes last, after the market data. A company filing can no longer look like one: it is always a single line.
+- In the race a player's own sentence now comes last, after the market data. Filings and company names can no longer look like one: each is always a single line.
 - The README is less than half as long. What it said in detail is in the documents, which also say how to keep the paper account running on a server.
 - The board tries again when a connection drops. Code and texts that nothing used are gone.
 

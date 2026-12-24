@@ -83,14 +83,15 @@ def returns(closes: Closes, symbol: str) -> list[float | None]:
 
 
 def build(season: Season, session: date, closes: Closes, members: Iterable[Mapping[str, str]], news: list[dict[str, Any]] | None) -> Material:
-    """``members`` are the rows of the S&P 500 list: Symbol, Security, GICS Sector."""
+    """``members`` are the rows of the S&P 500 list: Symbol, Security, GICS Sector. The list is somebody else's file: a name with
+    a line break in it could draw the line where the data ends."""
     end = closes.sessions[-1]
     rows = []
     for symbol, name, sector in [(m["Symbol"], m["Security"], m["GICS Sector"]) for m in members] + [
             (s, n, "Fund") for s, n in FUNDS.items()]:
         last = closes.price(symbol, end)
         if last:
-            rows.append([symbol, name, sector, last, *returns(closes, symbol)])
+            rows.append([symbol, " ".join(name.split()), " ".join(sector.split()), last, *returns(closes, symbol)])
     return Material(season.name, session, end, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), rows, news)
 
 
