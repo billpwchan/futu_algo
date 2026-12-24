@@ -48,11 +48,11 @@ def trade(portfolio, market=None, news=None):
 <a href="docs/ai-traders-2026.zh-CN.md">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/pass-dark.zh-CN.png">
-    <img src="docs/images/pass.zh-CN.png" alt="每晚的新选股。Claude：必须交十笔时 8 晚 85 笔，可以不出手以后 47 晚 10 笔。ChatGPT：3 晚 35 笔，之后 13 晚 3 笔。Grok：3 晚 27 笔，之后 3 晚一笔没有。">
+    <img src="docs/images/pass.zh-CN.png" alt="每晚的新选股。少于十笔算错的时候：Claude 8 晚 85 笔，ChatGPT 2 晚 25 笔，Grok 2 晚 25 笔。要求没把握就放弃以后：47 晚 10 笔，14 晚 13 笔，4 晚 2 笔。">
   </picture>
 </a>
 
-- **2026 年公开炒股的 AI。** 1,076 个项目里，能核对 AI 怎么买卖美股的只有 9 个。[其中一个](https://github.com/arinouri/ai-stock-picks-arena)原来要求 Claude、ChatGPT 和 Grok 每晚必须选十只。10 月 15 日起可以不出手，还能看到随机选股的成绩，它们就几乎都停了。[全部数字，以及哪里可能误导人](docs/ai-traders-2026.zh-CN.md)
+- **2026 年公开炒股的 AI。** 1,076 个项目里，我们能核对 AI 怎么买卖美股的只有 9 个。[其中一个](https://github.com/arinouri/ai-stock-picks-arena)要求 Claude、ChatGPT 和 Grok 每晚必须选十只，它们就选十只。10 月 15 日起要求没把握就放弃，它们就几乎不选了。[全部数字，以及哪里可能误导人](docs/ai-traders-2026.zh-CN.md)
 - **六个 AI 炒股。** [AI-Trader](https://github.com/HKUDS/AI-Trader) 公开了六个大模型的每一笔买卖。按日志算，100 支随机的飞镖里只有一两支不输给最好的两个。从日志公开那天起照着跟单，没有一个能到 5 支以下。两个星期太短，谁好谁坏都还说不准。[全部数字，以及怎么把你的 agent 加进来](docs/ai-traders.zh-CN.md)
 - **16 个策略**，放到 2016–2025 年的恒指成分股上，名单按当时的算，退市的也在里面。扣完成本，[只有 1 个](https://billpwchan.github.io/futu_algo/board/)跑赢拿着不动。加一个 YAML 文件、开一个 PR，就能把你的策略放上去。
 

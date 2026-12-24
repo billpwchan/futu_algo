@@ -52,12 +52,12 @@ It is not always right. Against ten common rules, such as taking profit at +10% 
 <a href="docs/ai-traders-2026.md">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/pass-dark.png">
-    <img src="docs/images/pass.png" alt="New picks a night. Claude: 85 on 8 nights when told to pick, 10 on 47 nights since it may pass. ChatGPT: 35 on 3 nights, then 3 on 13. Grok: 27 on 3 nights, then none on 3.">
+    <img src="docs/images/pass.png" alt="New picks a night. While fewer than ten was an error: Claude 85 on 8 nights, ChatGPT 25 on 2, Grok 25 on 2. Since they are told to pass when in doubt: 10 on 47, 13 on 14, 2 on 4.">
   </picture>
 </a>
 
-- **AI traders in public in 2026.** Of 1,076 projects, nine let you check what an AI did with US stocks. In [one of them](https://github.com/arinouri/ai-stock-picks-arena), Claude,
-  ChatGPT and Grok had to pick ten stocks a night. On 15 October they were allowed to pass and shown how random picks did. They all but stopped.
+- **AI traders in public in 2026.** Of 1,076 projects, nine let us check what an AI did with US stocks. In [one of them](https://github.com/arinouri/ai-stock-picks-arena), Claude,
+  ChatGPT and Grok had to pick ten stocks a night, and did. On 15 October they were told to pass when in doubt, and since then they pick next to none.
   [All of it, and where it may mislead](docs/ai-traders-2026.md)
 - **Six AI traders.** [AI-Trader](https://github.com/HKUDS/AI-Trader) published every order of six models. As logged, one or two random darts in a hundred did as well as the
   best two. Copied from the day each log was public, no model gets down to 5 in 100, and two weeks are too short to call anyone good or bad.
