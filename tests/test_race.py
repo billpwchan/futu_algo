@@ -144,6 +144,13 @@ def test_a_stock_that_left_the_market_is_paid_out(tmp_path: Path) -> None:
     assert a.shares == {} and a.cash == 101 and {v for _, v in a.values} == {101}
 
 
+def test_a_year_added_later_counts(closes: Closes) -> None:
+    """The host adds earlier years for the returns: what was worked out before does not hide them."""
+    assert closes.turned("AAA", date(2025, 6, 1), D[1]) == (1, 0) and closes.price("AAA", D[1]) == 110
+    closes.years[2025] = PriceTable(table({"AAA": [1.0, 1.0]}, ["2024-12-31", "2025-12-31"], splits={"AAA": [["2025-07-01", 3.0]]}))
+    assert closes.turned("AAA", date(2025, 6, 1), D[2]) == (6, 0)
+
+
 def test_the_next_session_is_a_trading_day() -> None:
     assert next_session(date(2026, 12, 24)) == date(2026, 12, 28) and next_session(date(2026, 12, 31)) == date(2027, 1, 4)
 
