@@ -16,7 +16,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from functools import partial
 from typing import Any
 
@@ -320,6 +320,14 @@ class FutuBroker:
             "order_list_query",
             lambda ctx: ctx.order_list_query(refresh_cache=refresh, **self._kw),
             limited=refresh,
+        )
+        return [order_from_row(r, self.market.tz) for r in data.to_dict("records")]
+
+    def orders_on(self, day: date) -> list[OrderInfo]:
+        """The orders of a day that is over, from Futu's history."""
+        data = self._call(
+            "history_order_list_query",
+            lambda ctx: ctx.history_order_list_query(start=f"{day} 00:00:00", end=f"{day} 23:59:59", **self._kw),
         )
         return [order_from_row(r, self.market.tz) for r in data.to_dict("records")]
 

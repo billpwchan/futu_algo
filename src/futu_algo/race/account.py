@@ -188,17 +188,18 @@ class Closes:
 
 def settle(account: Account, orders: Sequence[Order], day: date, price: Callable[[str], float | None],
            got: Mapping[str, tuple[int, float]] | None = None, broker: str = "close") -> None:
-    """Fill the orders of one session. ``got`` has what a paper account did: shares and the average price, by symbol
-    and side."""
+    """Fill the orders of one session. ``got`` has what a paper account did: shares and the average price, by side and
+    symbol. What it left of an order fills at the close, and the order counts at the average of the two."""
     for o in sorted(orders, key=lambda o: o.side != "sell"):
-        done = (got or {}).get(f"{o.side} {o.symbol}")
-        p, at = (done[1], broker) if done else (price(o.symbol), "close")
-        if not p:
-            continue
         have = account.shares.get(o.symbol, 0)
         n = min(o.shares, have) if o.side == "sell" else o.shares
-        if done:
-            n = min(n, done[0])
+        done, paid = (got or {}).get(f"{o.side} {o.symbol}", (0, 0.0))
+        done, close = min(done, n), price(o.symbol)
+        if not close:
+            n = done
+        if n <= 0:
+            continue
+        p, at = (done * paid + (n - done) * (close or 0.0)) / n, broker if done else "close"
         if o.side == "buy":
             n = min(n, affordable(account.cash, p, o.symbol, day))
         if n <= 0:
@@ -241,7 +242,9 @@ def run(season: Season, orders: Mapping[date, Sequence[Order]], closes: Closes,
         if day > season.start and orders.get(day):
             # The orders were given in the shares of the close before.
             today = [replace(o, shares=math.floor(o.shares * closes.turned(o.symbol, before, day)[0] + 1e-9)) for o in orders[day]]
-            settle(account, today, day, lambda s, d=day: closes.close(s, d), (got or {}).get(day), broker)  # type: ignore[misc]
+            # A paper account was sent the shares of the day before, so on the day of a split the close counts.
+            there = {k: x for k, x in (got or {}).get(day, {}).items() if closes.turned(k.split(" ")[1], before, day)[0] == 1}
+            settle(account, today, day, lambda s, d=day: closes.close(s, d), there, broker)  # type: ignore[misc]
         account.values.append((day, account.worth(lambda s, d=day: closes.price(s, d) or 0.0)))  # type: ignore[misc]
         before = day
     return account

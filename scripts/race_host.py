@@ -40,8 +40,9 @@ from futu_algo.race.account import (
     next_session,
     opening,
     orders_of,
+    settle,
 )
-from futu_algo.race.paper import paper_account, trade
+from futu_algo.race.paper import BASKET, Book, net, paper_account, trade
 from futu_algo.race.player import RaceError, ask, parse
 from futu_algo.race.standing import current, play, standing
 from futu_algo.review.table import PriceTables
@@ -134,16 +135,12 @@ def biggest(n: int = 10) -> list[str]:
     return out
 
 
-def largest(home: Path, close: date) -> list[str]:
-    """The ten a season begins with. The list is kept every day of December, so that a season can begin later than its day."""
-    kept = home / "largest.json"
-    if close.month == 12 or not kept.exists():
-        try:
-            kept.write_text(json.dumps(biggest()), encoding="utf-8")
-        except (OSError, ValueError, StopIteration) as exc:
-            say("the largest companies:", exc)
-    found: list[str] = json.loads(kept.read_text(encoding="utf-8"))
-    return found
+def keep_largest(home: Path) -> None:
+    """The ten a season begins with, kept every day of December, so that a season can begin later than its day."""
+    try:
+        (home / "largest.json").write_text(json.dumps(biggest()), encoding="utf-8")
+    except Exception as exc:  # Whatever a page that is down sends instead of the workbook.
+        say("the largest companies:", repr(exc))
 
 
 def begin(repo: Path, year: int, prices: PriceTables, ten: list[str], players: list[dict[str, str]]) -> None:
@@ -240,11 +237,7 @@ def day(home: Path, repo: Path, name: str, contact: str, commands: dict[str, dic
 
 
 def on_paper(home: Path, repo: Path, prices: PriceTables, now: datetime, broker: Any = None) -> bool:
-    """Trade today's orders on the paper account. What they got is written beside them, and counts instead of the close.
-
-    ``paper.json`` has what the race holds there for all players together, by its own fills. Whatever else is in the
-    account is not the race's and is left alone.
-    """
+    """Trade today's orders on the paper account. What they got is written beside them, and counts instead of the close."""
     today = now.astimezone(NEW_YORK).date()
     left = (closing(today) - now).total_seconds() / 60
     folder = current(repo)
@@ -254,31 +247,40 @@ def on_paper(home: Path, repo: Path, prices: PriceTables, now: datetime, broker:
         return False
     before = last_close(now)
     closes = Closes(prices.load, prices.month, season.start, before)
-    orders, want = {}, Counter[str]()
-    for p in season.players:
-        account, said = play(folder, season, closes, p["id"])
-        want.update(account.shares)
-        orders[p["id"]] = orders_of(said.get(today, {}))
-    kept = home / "paper.json"
-    state: dict[str, Any] = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {"day": before.isoformat(), "held": {}}
-    since = date.fromisoformat(state["day"])
-    held = Counter({s: round(n * closes.turned(s, since, before)[0]) for s, n in state["held"].items()})
-    level = [Order("buy" if want[s] > held[s] else "sell", s, abs(want[s] - held[s])) for s in sorted({*want, *held}) if want[s] != held[s]]
+    book = Book(home / "paper.json")
     broker = broker or paper_account()
     broker.connect()
     try:
-        tag = f"race {today}"
-        put = trade(broker, {"basket": level}, tag) if level else {}
-        got = trade(broker, orders, tag)
+        if book.last != today.isoformat():
+            was = book.last
+            if (late := book.close_last(broker, [p["id"] for p in season.players], closes, before)) is not None:
+                # That day broke off: what its orders got is known only now.
+                late.pop(BASKET, None)
+                for at in repo.glob(f"*/{was}"):
+                    if not (at / "fills.json").exists():
+                        (at / "fills.json").write_text(json.dumps(late, indent=1) + "\n", encoding="utf-8")
+            book.last, book.sent, book.net = today.isoformat(), {}, None
+            book.save()
+        orders, want = {}, Counter[str]()
+        for p in season.players:
+            account, said = play(folder, season, closes, p["id"])
+            want.update(account.shares)
+            # As far as the cash goes, at the last closes.
+            had = len(account.fills)
+            settle(account, orders_of(said.get(today, {})), today, lambda s: closes.price(s, before))
+            orders[p["id"]] = [Order(f.side, f.symbol, f.shares) for f in account.fills[had:]]
+        held = book.held
+        level = [Order("buy" if want[s] > held[s] else "sell", s, abs(want[s] - held[s])) for s in sorted({*want, *held}) if want[s] != held[s]]
+        put = trade(broker, {BASKET: level}, book, held) if level else {}
+        have = Counter(held)
+        have.update(net(put))
+        got = trade(broker, orders, book, have)
     finally:
         broker.close()
-    for by in (*put.values(), *got.values()):
-        for what, (n, _) in by.items():
-            side, symbol = what.split(" ")
-            held[symbol] += n if side == "buy" else -n
-    kept.write_text(json.dumps({"day": before.isoformat(), "held": {s: n for s, n in sorted(held.items()) if n}}, indent=1), encoding="utf-8")
-    say("on paper:", sum(map(len, got.values())), "of", sum(map(len, orders.values())), "orders filled;", len(level), "to level the basket")
     (here / "fills.json").write_text(json.dumps(got, indent=1) + "\n", encoding="utf-8")
+    book.net = dict(net({**put, **got}))
+    book.save()
+    say("on paper:", sum(map(len, got.values())), "of", sum(map(len, orders.values())), "orders filled;", len(level), "to level the basket")
     return True
 
 
@@ -336,10 +338,11 @@ def main() -> int:
         return 0
     close = last_close(datetime.now(UTC))
     prices = tables(home, close)
-    ten = largest(home, close)
+    if close.month == 12 or not (home / "largest.json").exists():
+        keep_largest(home)
     year = next_session(close).year
     if year >= FIRST and not (repo / str(year)).exists():
-        begin(repo, year, prices, ten, public_players)
+        begin(repo, year, prices, json.loads((home / "largest.json").read_text(encoding="utf-8")), public_players)
     new = False
     for season in sorted(p.parent for p in repo.glob("*/season.json")):
         new |= day(home, repo, season.name, config["contact"], commands, prices, close)

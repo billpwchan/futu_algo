@@ -39,8 +39,8 @@ unless told otherwise: start it with `OLLAMA_CONTEXT_LENGTH=32000 ollama serve`.
 - Orders are for whole shares, without borrowing, at most ten a day. No purchase may take one stock past a quarter of the
   account at the prices it was shown; the funds are free of that. An order that breaks a rule is left out, and the others stand.
 - Sales fill first, then purchases in the order given, as far as the cash goes, at the close of the session. Where the record has a
-  `fills.json`, the orders went to a Futu US paper account minutes before the close, and count at the price they got there; one that the
-  account did not take counts at the close.
+  `fills.json`, the orders went to a Futu US paper account minutes before the close, and count at the price they got there; what
+  was left unfilled, and any stock that split that day, counts at the close.
 - Fees are those of a Futu account for US stocks. Dividends arrive less 30% tax, and the S&P 500 fund they are compared with is
   taxed the same. A stock without a close on the day is not traded. After five sessions without one it is paid out at its last close.
 - Every player is asked once a session, and the first answer that can be read counts. Asked twice, a model does not always say the

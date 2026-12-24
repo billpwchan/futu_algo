@@ -9,6 +9,7 @@ import math
 import random
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -24,7 +25,7 @@ from futu_algo.data.public import DataError
 from futu_algo.errors import BrokerError
 from futu_algo.i18n import set_lang
 from futu_algo.live.futu_broker import FutuBroker
-from futu_algo.live.models import OrderInfo, OrderRequest, OrderState, PositionInfo
+from futu_algo.live.models import OrderInfo, OrderRequest, OrderState
 from futu_algo.nothing.book import read_file
 from futu_algo.race import entry
 from futu_algo.race.account import Account, Closes, Order, Season, next_session, run, settle
@@ -37,7 +38,7 @@ from futu_algo.race.material import (
     prompt,
     with_held,
 )
-from futu_algo.race.paper import paper_account, trade
+from futu_algo.race.paper import BASKET, Book, paper_account, trade
 from futu_algo.race.picture import draw
 from futu_algo.race.player import RaceError, ask, parse
 from futu_algo.race.render import show
@@ -105,12 +106,6 @@ def test_sales_first_and_purchases_as_far_as_the_cash_goes(closes: Closes) -> No
     settle(a, [Order("buy", "CCC", 500), Order("sell", "BBB", 99), Order("buy", "VOO", 1)], D[4], lambda s: closes.price(s, D[4]))
     assert [(f.side, f.symbol, f.shares) for f in a.fills] == [("sell", "BBB", 20), ("buy", "CCC", 81)]
     assert "BBB" not in a.shares and 0 <= a.cash < 13 and all(f.fee > 0 for f in a.fills)
-
-
-def test_a_paper_account_has_the_last_word_on_price_and_amount(closes: Closes) -> None:
-    a = Account(1000.0, {"AAA": 20})
-    settle(a, [Order("sell", "AAA", 10), Order("buy", "CCC", 10)], D[4], lambda s: closes.price(s, D[4]), {"sell AAA": (4, 57.5)}, "futu")
-    assert [(f.shares, f.price, f.at) for f in a.fills] == [(4, 57.5, "futu"), (10, 13.0, "close")]
 
 
 def test_a_season_does_not_run_over_a_missing_month(tables: PriceTables) -> None:
@@ -321,12 +316,17 @@ def test_a_filing_without_a_release_begins_at_its_first_item() -> None:
 
 
 class Paper:
-    """A paper account that fills at 10.00, except what it is told to refuse or to leave waiting."""
+    """A paper account with shares of its owner's, that fills at 10.00, except what it is told to refuse, to leave waiting or to fill in part.
+    After ``breaks`` orders the list cannot be read; ``crash`` ends the program at that order, just after Futu has it."""
 
     env = "SIMULATE"
 
-    def __init__(self, refuse: str = "", stuck: str = "") -> None:
-        self.refuse, self.stuck, self.list, self.closed = refuse, stuck, [], False
+    def __init__(self, refuse: str = "-", stuck: str = "-", part: str = "-", breaks: int = 999, remarks: bool = True, crash: int = 999) -> None:
+        self.refuse, self.stuck, self.part, self.breaks, self.remarks, self.crash = refuse, stuck, part, breaks, remarks, crash
+        self.list: list[OrderInfo] = []
+        self.old: list[OrderInfo] = []
+        self.shares = Counter({"US.TSLA": 986})
+        self.closed = False
 
     def connect(self) -> None: ...
 
@@ -336,45 +336,83 @@ class Paper:
         self.closed = True
 
     def orders(self) -> list[OrderInfo]:
-        return self.list
+        if len(self.list) >= self.breaks:
+            raise BrokerError("the line dropped")
+        return list(self.list)
 
-    def place(self, r: OrderRequest) -> None:
-        if self.refuse and r.symbol.endswith(self.refuse):
+    def orders_on(self, day: date) -> list[OrderInfo]:
+        return self.old
+
+    def night(self) -> None:
+        self.old, self.list, self.breaks, self.crash = self.list, [], 999, 999
+
+    def place(self, r: OrderRequest) -> OrderInfo:
+        if r.symbol.endswith(self.refuse):
             raise BrokerError("no")
-        done = 0 if self.stuck and r.symbol.endswith(self.stuck) else r.quantity
-        self.list.append(OrderInfo(str(len(self.list)), r.symbol, r.side, r.quantity, 0.0, OrderState.FILLED if done else OrderState.SUBMITTED,
-                                   "MARKET", done, 10.0 if done else 0.0, remark=r.remark))
-
-    def positions(self) -> dict[str, PositionInfo]:
-        return {s: PositionInfo(s, 50, 50, 1.0, 1.0, 50.0, 0.0) for s in ("US.AAA", "US.BRK.B", "US.TSLA")}
+        done = 0 if r.symbol.endswith(self.stuck) else 1 if r.symbol.endswith(self.part) else r.quantity
+        self.shares[r.symbol] += done if r.side == "BUY" else -done
+        assert self.shares["US.TSLA"] >= 986, "the owner's shares were sold"
+        x = OrderInfo(f"{len(self.old)}-{len(self.list)}", r.symbol, r.side, r.quantity, 0.0, OrderState.FILLED if done == r.quantity else OrderState.PARTIAL,
+                      "MARKET", done, 10.0 if done else 0.0, remark=r.remark if self.remarks else "")
+        self.list.append(x)
+        if len(self.list) == self.crash:
+            raise RuntimeError("the program dropped")
+        return x
 
     def cancel(self, order_id: str) -> None:
-        self.list[int(order_id)] = replace(self.list[int(order_id)], state=OrderState.CANCELLED)
+        self.list = [replace(x, state=OrderState.CANCELLED) if x.order_id == order_id else x for x in self.list]
 
 
-def test_each_player_gets_its_own_fills_once() -> None:
-    orders = {"a": [Order("buy", "VOO", 3), Order("sell", "BRK.B", 2), Order("buy", "NO", 1)], "b": [Order("sell", "AAA", 1), Order("buy", "WAIT", 5)]}
-    p = Paper(refuse="NO", stuck="WAIT")
-    p.list.append(OrderInfo("0", "US.TSLA", "BUY", 986, 0.0, OrderState.FILLED, "MARKET", 986, 337.4, remark=""))
-    got = trade(p, orders, "race x", wait=0)  # type: ignore[arg-type]
-    assert got == {"a": {"sell BRK.B": (2, 10.0), "buy VOO": (3, 10.0)}, "b": {"sell AAA": (1, 10.0)}}
-    assert [x.side for x in p.list[1:]] == ["SELL", "SELL", "BUY", "BUY"] and p.list[-1].state == OrderState.CANCELLED
+@pytest.fixture
+def book(tmp_path: Path) -> Book:
+    b = Book(tmp_path / "paper.json")
+    b.last = "2026-12-09"
+    return b
+
+
+@pytest.mark.parametrize("remarks", [True, False])
+def test_each_player_gets_its_own_fills_once(book: Book, remarks: bool) -> None:
+    orders = {"a": [Order("buy", "VOO", 3), Order("sell", "BRK.B", 2), Order("buy", "NO", 1)],
+              "b": [Order("sell", "AAA", 9), Order("buy", "WAIT", 5), Order("buy", "HALF", 5)]}
+    p = Paper(refuse="NO", stuck="WAIT", part="HALF", remarks=remarks)
+    p.list.append(OrderInfo("his", "US.TSLA", "BUY", 986, 0.0, OrderState.FILLED, "MARKET", 986, 337.4, remark=""))
+    go = lambda: trade(p, orders, book, {"BRK.B": 2, "AAA": 4}, wait=0, every=0)  # type: ignore[arg-type]  # noqa: E731
+    got = go()
+    # No more of AAA than the race has.
+    assert got == {"a": {"sell BRK.B": (2, 10.0), "buy VOO": (3, 10.0)}, "b": {"sell AAA": (4, 10.0), "buy HALF": (1, 10.0)}}
+    assert [x.side for x in p.list[1:]] == ["SELL", "SELL", "BUY", "BUY", "BUY"] and not any(x.state.is_open for x in p.list)
     n = len(p.list)
-    assert trade(p, {"a": orders["a"][:2]}, "race x", wait=0) == {"a": got["a"]} and len(p.list) == n  # type: ignore[arg-type]
+    p.refuse = "-"
+    p.breaks = 999
+    again = go()
+    # Only what was refused is tried again.
+    assert len(p.list) == n + 1 and again == {**got, "a": {**got["a"], "buy NO": (1, 10.0)}}
 
 
-def test_it_never_sells_more_than_the_account_has() -> None:
-    p = Paper()
-    got = trade(p, {"a": [Order("sell", "AAA", 40), Order("sell", "GONE", 5)], "b": [Order("sell", "AAA", 40)]}, "x", wait=0)  # type: ignore[arg-type]
-    assert got == {"a": {"sell AAA": (40, 10.0)}, "b": {"sell AAA": (10, 10.0)}}
+def test_the_owners_shares_are_never_sold(book: Book) -> None:
+    p = Paper(refuse="TSLA")
+    assert trade(p, {BASKET: [Order("buy", "TSLA", 25)]}, book, {}, wait=0, every=0) == {}  # type: ignore[arg-type]
+    p.refuse = "-"
+    assert trade(p, {"a": [Order("sell", "TSLA", 25)]}, book, {}, wait=0, every=0) == {} and p.shares["US.TSLA"] == 986  # type: ignore[arg-type]
 
 
-def test_only_on_paper() -> None:
+def test_a_part_filled_counts_and_the_rest_fills_at_the_close(closes: Closes) -> None:
+    a = Account(1000.0, {"AAA": 20})
+    settle(a, [Order("sell", "AAA", 10), Order("buy", "CCC", 10)], D[4], lambda s: closes.close(s, D[4]), {"sell AAA": (4, 58.0), "buy CCC": (99, 12.0)}, "futu")
+    assert [(f.side, f.shares, round(f.price, 6), f.at) for f in a.fills] == [("sell", 10, (4 * 58 + 6 * 57) / 10, "futu"), ("buy", 10, 12.0, "futu")]
+
+
+def test_on_the_day_of_a_split_the_close_counts(closes: Closes) -> None:
+    a = run(SEASON, {D[2]: [Order("sell", "AAA", 10)]}, closes, {D[2]: {"sell AAA": (10, 54.0)}}, "futu")
+    assert [(f.shares, f.price, f.at) for f in a.fills] == [(20, 55.0, "close")] and "AAA" not in a.shares
+
+
+def test_only_on_paper(book: Book) -> None:
     assert paper_account().env == "SIMULATE" and paper_account().market.code == "US"
     p = Paper()
     p.env = "REAL"
     with pytest.raises(BrokerError, match="paper"):
-        trade(p, {}, "x")  # type: ignore[arg-type]
+        trade(p, {}, book, {})  # type: ignore[arg-type]
 
 
 def test_the_broker_finds_the_us_paper_account() -> None:
@@ -508,21 +546,57 @@ def test_a_day_of_the_race(host: ModuleType, tmp_path: Path, tables: PriceTables
     assert not go()
 
 
-def test_the_basket_is_levelled_and_the_fills_count(host: ModuleType, tmp_path: Path, tables: PriceTables) -> None:
+def paper_day(host: ModuleType, root: Path, tables: PriceTables, orders: dict[str, list[tuple[str, str, int]]]) -> tuple[Path, Callable[[str, Paper], bool]]:
     season = Season("trial", D[0], date(2026, 12, 31), 5000.0, {"AAA": 10, "BBB": 20})
-    folder = record(tmp_path / "repo", {"2026-12-09": {"a": [("sell", "AAA", 5), ("buy", "CCC", 7)], "b": []}}, ["a", "b"], season)
+    folder = record(root / "repo", {"2026-12-08": {"a": [], "b": []}, "2026-12-09": {"a": [], "b": [], **orders}}, ["a", "b"], season)
     (folder / "2026-12-09" / "material.json").write_text(material().to_json())
-    go = lambda utc, p: host.on_paper(tmp_path, tmp_path / "repo", tables, datetime.fromisoformat(utc).replace(tzinfo=UTC), p)  # noqa: E731
+    return folder, lambda utc, p: host.on_paper(root, root / "repo", tables, datetime.fromisoformat(utc).replace(tzinfo=UTC), p)
+
+
+def test_the_basket_is_levelled_and_the_fills_count(host: ModuleType, tmp_path: Path, tables: PriceTables) -> None:
+    folder, go = paper_day(host, tmp_path, tables, {"a": [("sell", "AAA", 5), ("buy", "CCC", 7), ("buy", "VOO", 5000)]})
     p = Paper()
     assert not go("2026-12-09T20:20", p) and not go("2026-12-09T20:58", p) and not go("2026-12-10T20:45", p) and not p.list
     assert go("2026-12-09T20:45", p) and p.closed
-    # Two players with twenty of each after the split, bought first; then what player a decided.
+    # Two players with twenty of each after the split, bought first; then what player a decided, as far as its cash goes.
     assert [(x.side, x.symbol, x.quantity, x.remark) for x in p.list] == [
         ("BUY", "US.AAA", 40, "race 2026-12-09 basket"), ("BUY", "US.BBB", 40, "race 2026-12-09 basket"),
-        ("SELL", "US.AAA", 5, "race 2026-12-09 a"), ("BUY", "US.CCC", 7, "race 2026-12-09 a")]
-    assert json.loads((folder / "2026-12-09" / "fills.json").read_text()) == {"a": {"sell AAA": [5, 10.0], "buy CCC": [7, 10.0]}}
-    assert json.loads((tmp_path / "paper.json").read_text()) == {"day": "2026-12-08", "held": {"AAA": 35, "BBB": 40, "CCC": 7}}
-    assert not go("2026-12-09T20:46", p) and len(p.list) == 4
+        ("SELL", "US.AAA", 5, "race 2026-12-09 a"), ("BUY", "US.CCC", 7, "race 2026-12-09 a"), ("BUY", "US.VOO", 8, "race 2026-12-09 a")]
+    assert json.loads((folder / "2026-12-09" / "fills.json").read_text()) == {"a": {"sell AAA": [5, 10.0], "buy CCC": [7, 10.0], "buy VOO": [8, 10.0]}}
+    assert not go("2026-12-09T20:46", p) and len(p.list) == 5
+
+
+@pytest.mark.parametrize(("how", "remarks"), [*(({"breaks": n}, r) for n in range(1, 6) for r in (True, False)), *(({"crash": n}, True) for n in range(1, 6))])
+def test_a_day_that_broke_off_is_looked_up_before_the_next(host: ModuleType, tmp_path: Path, tables: PriceTables, how: dict[str, int], remarks: bool) -> None:
+    """Wherever the line drops, the next day begins with what the race has at Futu, and nothing is bought or sold twice."""
+    _, go = paper_day(host, tmp_path, tables, {"a": [("sell", "AAA", 5), ("buy", "CCC", 7)], "b": [("sell", "BBB", 20)]})
+    p = Paper(remarks=remarks, **how)  # type: ignore[arg-type]
+    with pytest.raises((BrokerError, RuntimeError), match="dropped"):
+        go("2026-12-09T20:45", p)
+    p.night()
+    after = Closes(tables.load, tables.month, D[0], D[-1])
+    book = Book(tmp_path / "paper.json")
+    late = book.close_last(p, ["a", "b"], after, date(2026, 12, 9))  # type: ignore[arg-type]
+    assert late is not None and {f"US.{s}": n for s, n in book.held.items() if n} == {s: n for s, n in p.shares.items() if n and s != "US.TSLA"}
+    assert Book(tmp_path / "paper.json").held == +book.held and Book(tmp_path / "paper.json").last is None
+
+
+def test_a_day_that_cannot_be_looked_up_stops_the_next(host: ModuleType, tmp_path: Path, tables: PriceTables, closes: Closes) -> None:
+    _, go = paper_day(host, tmp_path, tables, {"a": [("buy", "CCC", 7)]})
+    p = Paper(breaks=2)
+    with pytest.raises(BrokerError, match="dropped"):
+        go("2026-12-09T20:45", p)
+    p.night()
+    p.old = []
+    with pytest.raises(BrokerError, match="not in Futu"):
+        Book(tmp_path / "paper.json").close_last(p, ["a", "b"], closes, D[-1])  # type: ignore[arg-type]
+
+
+def test_what_the_race_holds_there_splits_too(tmp_path: Path, closes: Closes) -> None:
+    b = Book(tmp_path / "paper.json")
+    # Ten held into the split of the 3rd, and ten of the old shares sold on that day out of twenty.
+    b.day, b.held, b.last, b.sent, b.net = "2026-12-01", Counter({"AAA": 10}), "2026-12-03", {"1": ["a", "sell", "AAA"]}, {"AAA": -10}
+    assert b.close_last(Paper(), ["a"], closes, D[4]) is None and b.held == {"AAA": 10} and b.day == "2026-12-07"  # type: ignore[arg-type]
 
 
 def git(*argv: str, cwd: Path) -> None:
@@ -564,6 +638,8 @@ def test_a_season_can_begin_late(host: ModuleType, tmp_path: Path) -> None:
 
 def test_the_ten_are_kept_for_a_day_the_list_is_down(host: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(host, "biggest", lambda: ["AAA"])
-    assert host.largest(tmp_path, date(2026, 12, 30)) == ["AAA"]
-    monkeypatch.setattr(host, "biggest", lambda: (_ for _ in ()).throw(OSError("down")))
-    assert host.largest(tmp_path, date(2026, 12, 31)) == ["AAA"] == host.largest(tmp_path, date(2027, 1, 5))
+    host.keep_largest(tmp_path)
+    monkeypatch.undo()
+    monkeypatch.setattr(host, "fetch", lambda _: b"<html>down for maintenance</html>")
+    host.keep_largest(tmp_path)
+    assert json.loads((tmp_path / "largest.json").read_text()) == ["AAA"]
