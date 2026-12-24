@@ -48,6 +48,11 @@ into annual rates; members without data are named with their share.
 
 ## The strategy board
 
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/site-board-dark.png">
+    <img src="images/site-board.png" alt="The strategy board: Hang Seng Index members as they were, 2016–2025; one of sixteen strategies beats just holding after costs">
+  </picture>
+
 [billpwchan.github.io/futu_algo](https://billpwchan.github.io/futu_algo/board/) ranks strategies by what
 they keep a year on the index as it was (2016–2025, HK$100,000 a stock, Futu's fixed plan, one
 tick of slippage each side), beside just holding. It holds the seven built-ins, six classic

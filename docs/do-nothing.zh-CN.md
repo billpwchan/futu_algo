@@ -4,6 +4,13 @@
 
 「别动」是一个 agent，策略就是把拿到的持仓原样还回去（[`agent.py`](../src/futu_algo/nothing/agent.py)）。它有两条命令：`ask` 回答一个想法并记下来，`score` 告诉你照这些想法做了会怎样。[网站第一屏](https://billpwchan.github.io/futu_algo/) 给的是同样的回答，但不做记录。
 
+<a href="https://billpwchan.github.io/futu_algo/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/ask-dark.zh-CN.png">
+    <img src="images/ask.zh-CN.png" alt="我想卖出 NVDA。别动。2023 年以来，13 周里跌了 30% 以上的美股，接下来 13 周跑赢现金的占 43%，跑赢标普 500 的占 38%。">
+  </picture>
+</a>
+
 ## 问
 
 ```bash
@@ -12,6 +19,21 @@ futu-algo ask 买 200 0700.HK 价 610 --by my-agent --note "周四出财报"
 ```
 
 方向、股数、代码，顺序随意，中英文都行。`价 610` 是你心里的价格，不写就是最近的收盘价；费用按它算，得分不用它。`--by` 是谁的想法，`--note` 是理由。`--json` 给程序读。
+
+```text
+「别动」的建议：别动。
+
+  你     卖 100 股 NVDA，每股 141.44，共 US$14,144
+  别动   100 股 NVDA 拿着
+
+NVDA 最近 13 周跌了 36%。2023 年以来，13 周里跌了 30% 以上的美股有 2,307
+次，接下来 13 周跑赢现金的占 43%，跑赢标普 500 的占 38%。
+跑赢现金的比例，最差的一季是 8%，最好的一季是 64%。
+这一笔的费用是 US$2.58。
+
+已记下，第 1 笔，在 ~/.do-nothing.csv，从下一个收盘价算起。过些日子看谁对：
+futu-algo score
+```
 
 回答有四部分：
 
@@ -49,6 +71,31 @@ futu-algo score trades.csv         # 一个文件里的买卖
 ```
 
 买入的方向是 +1，卖出是 −1。卖了以后涨上去，得分就是负的，和当初的买入价无关。拆股、分拆都折算在内，股息扣掉预扣税（美股 30%）。算法和[复盘](review.zh-CN.md)一样，有测试要求两边数字一致。你后来有没有真的下单，不影响得分。
+
+有个[实验](https://github.com/LuckyOne7777/LLM-Trading-Lab)让 ChatGPT 拿 100 美元买卖了半年小公司的股票，每一笔都公开。去掉三行重复，它算出来是这样：
+
+```text
+$ uvx futu-algo score chatgpt.csv
+
+「别动」领先 US$17。
+同样的钱放进指数，比它们多赚 US$27。
+2025 年 6 月 30 日以来 71 笔买卖。按 2026 年 12 月 21 日的价格，31 笔赢了不
+动，33 笔赢了指数。
+
+            笔数    比不动    比指数       扔飞镖也行
+  chatgpt     71    −US$17    −US$27   100 次里 89 次
+    买        35   −US$183   −US$280   100 次里 71 次
+    卖        36   +US$166   +US$253   100 次里 36 次
+
+  平均一笔比指数，过了    1 周    4 周    13 周    26 周
+  chatgpt                +1.6%   +1.2%    +0.7%    −0.9%
+    买                   +2.4%   −0.4%    −9.3%   −12.3%
+    卖                   +0.8%   +2.9%   +10.4%   +10.2%
+
+比指数，是同一天把同样的钱换成标普 500 或恒生指数。扔飞镖，是同样的日子、同
+样的金额，换成波动差不多的随机股票；100 次里超过 5 次也能做到这样，就还不能
+说不是运气。至少要十只股票、四个星期才看得出来。
+```
 
 ### 三个对手
 
@@ -95,7 +142,30 @@ date,side,symbol,quantity,price,fee,currency,by,note,asked,seal
 - **没人报告的拆股。** 一周里涨跌超过五倍的股票会列出名字，请你查一下。
 - **半日市。** 少数提前收盘的日子，按平时的收盘时间算。
 
+## 放在你的 agent 旁边
+
+装上这个 [Agent Skill](https://agentskills.io)，agent 每次下单前先问它一句，把回答转告你；每个想法都记在提出它的人名下，以后一起算分。它不拦单，也不下单。
+
+```bash
+npx skills add billpwchan/futu_algo                                  # Codex、Cursor 等
+/plugin install do-nothing --marketplace billpwchan/futu_algo        # Claude Code
+```
+
+写在脚本或机器人里，放在下单之前：
+
+```python
+import subprocess
+subprocess.run(["uvx", "futu-algo", "ask", "buy", "10", "NVDA", "--by", "my-bot", "--json"])
+```
+
+有人问你该不该卖？把答案发给他：[billpwchan.github.io/futu_algo/?sell=NVDA](https://billpwchan.github.io/futu_algo/?sell=NVDA)
+
 ## 它的战绩
+
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/record-dark.zh-CN.png">
+    <img src="images/record.zh-CN.png" alt="74 场，赢 37 场。美股：2023 年 7 条规则赢 6 条，2024 年 10 条赢 6 条，2025 年 10 条全赢，2026 年 10 条赢 2 条。港股：7 条赢 0 条，10 条赢 4 条，10 条赢 9 条，10 条赢 0 条。">
+  </picture>
 
 每年开始时，每一只全年每周都有价格的美股和港股都算已经持有。「别动」一直拿着。规则看每周的收盘价，当时就按收盘价动手；不在场的时候，钱放短期国债。止盈和止损的六条规则只卖一次，卖了就等到年底。每一格是「别动」年底领先的股票占多少，以及平均领先几个点（按年初市值）。规则没有动过的股票不算。最后三条规则需要前一年的价格，从 2024 年开始。
 

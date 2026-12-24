@@ -67,6 +67,11 @@ uvx futu-algo verify macd --universe hsi
 
 ## 策略榜
 
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/site-board-dark.zh-CN.png">
+    <img src="images/site-board.zh-CN.png" alt="策略榜：恒指成分股按当时的名单跑 2016–2025，16 个策略里只有 1 个扣完成本还跑赢拿着不动">
+  </picture>
+
 [billpwchan.github.io/futu_algo](https://billpwchan.github.io/futu_algo/board/) 上，每个策略都按上面这种方式
 在恒指成分股上跑过十年（2016–2025，每只 10 万港元，富途固定套餐，滑点每边一个价位），按扣完成本后的
 年化排名，旁边是同样的股票拿着不动。点开一行能看到完整的结单和逐年对比。

@@ -5,6 +5,33 @@
 A review answers one question about one calendar year: what would this account hold if none of the
 year's trades had been made, and how does that compare with what it holds now?
 
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/review-dark.png">
+    <img src="images/review.png" alt="An example account: 56 trades in 2025 left it HK$338,866 behind doing nothing. It returned 23.2%; untouched it would have returned 55.4%.">
+  </picture>
+
+The account in the picture is invented; the prices are real. It made 23.2% in 2025 and would look
+like a good year in any broker's app. Left alone on 1 January, it would have made 55.4%.
+
+## The file
+
+| Broker | File |
+|:--|:--|
+| Futu | A finished year: the yearly statement (年度账单, `.xlsx`), in the phone app under Accounts → All → My tax forms. It has your holdings, so the review can show returns |
+| Futu, moomoo | This year so far: the filled orders under Accounts → History, exported from the desktop app |
+| Interactive Brokers | Activity statement, Annual or Year to Date, English, CSV |
+| Any other | A CSV with date, side, symbol, quantity and price ([template](../site/samples/template.csv)), or the rows pasted from a spreadsheet |
+
+A file that does not open is worth an [issue](https://github.com/billpwchan/futu_algo/issues/new/choose):
+the header row is enough, never the trades.
+
+In a terminal: `uvx futu-algo review statement.xlsx`. `--json` gives every number, `--detail` every
+trade. `--opend` reads the year's fills from a running
+[Futu OpenD](https://openapi.futunn.com/futu-api-doc/en/), read-only. Without
+[uv](https://docs.astral.sh/uv/): `pip install futu-algo`.
+
+The `trade-review` skill lets an agent do the same with whatever file or screenshot you have.
+
 ## One trade
 
 Take a purchase of 100 shares at 50 that closes the year at 60. Without it the account would have

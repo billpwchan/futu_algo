@@ -4,6 +4,28 @@
 
 只回答一个问题，按自然年算：如果这一年一笔买卖都没做，账户现在有多少，和实际差多少？
 
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/review-dark.zh-CN.png">
+    <img src="images/review.zh-CN.png" alt="示例账户：2025 年 56 笔买卖，比什么都不动少赚 HK$338,866。账户收益 23.2%，一笔都不做是 55.4%。">
+  </picture>
+
+图里的账户是虚构的，价格是真实的。它 2025 年赚了 23.2%，在券商的 App 里看是不错的一年；如果 1 月 1 日以后一笔都不做，会赚 55.4%。
+
+## 文件
+
+| 券商 | 文件 |
+|:--|:--|
+| 富途 | 已经过完的年份：年度账单（`.xlsx`），手机 App 的 账户 → 全部 → 我的税表。里面有持仓，所以能算收益率 |
+| 富途、moomoo | 今年到现在：电脑版的 账户 → 历史，导出成交记录 |
+| 盈透 IBKR | 活动报表（Activity statement），Annual 或 Year to Date，语言选英文，CSV |
+| 其他 | 有日期、方向、代码、数量、价格的 CSV（[模板](../site/samples/template.csv)），或者从表格里复制这些行，直接在页面粘贴 |
+
+打不开的文件请开一个 [issue](https://github.com/billpwchan/futu_algo/issues/new/choose)，贴表头那一行就够，不要贴成交。
+
+在终端里：`uvx futu-algo review 年度账单.xlsx`。`--json` 输出全部数字，`--detail` 列出每一笔。`--opend` 从正在运行的[富途 OpenD](https://openapi.futunn.com/futu-api-doc/) 只读取出今年的成交。没有 [uv](https://docs.astral.sh/uv/) 的话先 `pip install futu-algo`。
+
+`trade-review` 这个 Skill 让 agent 替你做同样的事，给它文件或截图都行。
+
 ## 一笔买卖
 
 买入 100 股，成交价 50，年底 60。没有这一笔，账户会多 5,000 现金，少 100 股（值 6,000），所以这一笔

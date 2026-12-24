@@ -7,6 +7,13 @@ Do Nothing is an agent whose strategy returns the portfolio it was given
 writes it down. `score` says what the ideas would have done. The [first screen of the
 site](https://billpwchan.github.io/futu_algo/) answers the same way without writing anything down.
 
+<a href="https://billpwchan.github.io/futu_algo/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/ask-dark.png">
+    <img src="images/ask.png" alt="I am about to sell NVDA. Do nothing. Of the US stocks that fell more than 30% in 13 weeks, 43% beat cash over the next 13 and 38% beat the S&amp;P 500.">
+  </picture>
+</a>
+
 ## Ask
 
 ```bash
@@ -17,6 +24,22 @@ futu-algo ask buy 200 0700.HK at 610 --by my-agent --note "earnings on Thursday"
 A direction, a number of shares and a code, in any order, in English or Chinese. `at PRICE` is the
 price you have in mind; without it that is the last close. The fee is worked out from it, and the score does not use it. `--by` says
 whose idea it is, `--note` why. `--json` prints the answer for a program.
+
+```text
+Do Nothing says: do nothing.
+
+  You          sell 100 NVDA at 141.44, US$14,144
+  Do Nothing   keep the 100 NVDA
+
+NVDA is down 36% in 13 weeks. Of the US stocks that fell more than 30% in 13
+weeks, 43% beat cash over the next 13 and 38% beat the S&P 500 (2,307 cases
+since 2023).
+The first of the two ran from 8% in the worst quarter to 64% in the best.
+The trade costs US$2.58 in fees.
+
+Written down as idea 1 in ~/.do-nothing.csv. It counts from the next close.
+To see who was right, later: futu-algo score
+```
 
 The answer has four parts.
 
@@ -61,6 +84,33 @@ score = side × shares × (price now + dividends since − first close) − fee
 the shares were bought for. Splits and spin-offs are carried through, and dividends are counted after
 withholding tax (30% on US stocks). This is the arithmetic of [the review](review.md), and a test holds the
 two to the same numbers. It does not matter whether you made the trade.
+
+This is what it makes of an [experiment](https://github.com/LuckyOne7777/LLM-Trading-Lab) in which ChatGPT ran US$100 of small companies for six
+months and every trade is public, with three repeated lines taken out:
+
+```text
+$ uvx futu-algo score chatgpt.csv
+
+Do Nothing is ahead by US$17.
+The same money in the index is ahead of them by US$27.
+71 trades since 30 Jun 2025. At the prices of 21 Dec 2026, 31 are ahead of
+doing nothing and 33 of the index.
+
+            trades   against nothing   against the index   a dart does as well
+  chatgpt       71            −US$17              −US$27             89 in 100
+    buys        35           −US$183             −US$280             71 in 100
+    sells       36           +US$166             +US$253             36 in 100
+
+  the average trade against the index, after      1w      4w      13w      26w
+  chatgpt                                      +1.6%   +1.2%    +0.7%    −0.9%
+    buys                                       +2.4%   −0.4%    −9.3%   −12.3%
+    sells                                      +0.8%   +2.9%   +10.4%   +10.2%
+
+The index is the same money in the S&P 500 or the Hang Seng from the same
+day. A dart is the same days and the same money on random stocks that swung
+about as much. If it does as well more than 5 times in 100, luck is enough
+to explain the result. That takes ten stocks and four weeks to say.
+```
 
 ### Three opponents
 
@@ -121,7 +171,31 @@ The site's review reads the same file: drop it in to see the ideas of one year o
 - **Splits nobody reported.** A stock that moves more than fivefold in a week is named, for you to look up.
 - **Half days.** The few sessions that close early count as closing at the usual hour.
 
+## Put it beside your agent
+
+With this [Agent Skill](https://agentskills.io) an agent asks before every order, passes the answer on, and every idea is scored under the name of whoever had it. It never
+blocks an order and never places one.
+
+```bash
+npx skills add billpwchan/futu_algo                                  # Codex, Cursor and others
+/plugin install do-nothing --marketplace billpwchan/futu_algo        # Claude Code
+```
+
+In a script or a bot, before the order goes out:
+
+```python
+import subprocess
+subprocess.run(["uvx", "futu-algo", "ask", "buy", "10", "NVDA", "--by", "my-bot", "--json"])
+```
+
+Somebody asks you whether to sell? Send them the answer: [billpwchan.github.io/futu_algo/?sell=NVDA](https://billpwchan.github.io/futu_algo/?sell=NVDA)
+
 ## Its record
+
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/record-dark.png">
+    <img src="images/record.png" alt="37 of 74. US stocks: 6 of 7 rules in 2023, 6 of 10 in 2024, 10 of 10 in 2025, 2 of 10 in 2026. Hong Kong stocks: 0 of 7, 4 of 10, 9 of 10, 0 of 10.">
+  </picture>
 
 Each year every US and Hong Kong stock with a price for each week starts out held. Do Nothing keeps it. A rule
 looks at weekly closes and acts at the same close; while it is out, the money is in Treasury bills. The six
