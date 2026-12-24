@@ -8,6 +8,7 @@ import json
 import re
 from collections.abc import Mapping
 from datetime import date, datetime
+from itertools import pairwise
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -81,7 +82,7 @@ def orders(*rows: tuple[str, str, int], **more: Any) -> dict[str, Any]:
 
 
 @pytest.fixture
-def world(tmp_path: Path, tables: PriceTables) -> Any:
+def world(tmp_path: Path, tables: PriceTables) -> Any:  # noqa: F811
     """Two seasons' folders with the material of three sessions, and an empty GitHub."""
     race, players = tmp_path / "race", tmp_path / "players"
     folder = race / "rehearsal"
@@ -90,7 +91,7 @@ def world(tmp_path: Path, tables: PriceTables) -> Any:
     (folder / "season.json").write_text(json.dumps({"name": "rehearsal", "start": DAYS[0], "end": "2026-12-31", "cash": 1000.0,
                                                     "shares": {"AAA": 10, "BBB": 20}, "players": [{"id": "claude", "name": "Claude"}]}))
     season = Season.read(folder / "season.json")
-    for close, session in zip(D[:3], D[1:4], strict=True):
+    for close, session in pairwise(D[:4]):
         here = folder / session.isoformat()
         here.mkdir()
         closes = Closes(tables.load, tables.month, season.start, close)
@@ -201,7 +202,7 @@ def test_a_player_who_changes_their_name_stays_one_player(world: Any) -> None:
     assert world.saw(2)["players"]["ada"]["orders"] == [{"side": "sell", "symbol": "CCC", "shares": 5}]
 
 
-def test_everybody_is_in_the_standing(world: Any, tables: PriceTables, tmp_path: Path) -> None:
+def test_everybody_is_in_the_standing(world: Any, tables: PriceTables, tmp_path: Path) -> None:  # noqa: F811
     world.github.push("ada", "2026-12-02T10:00:00Z", {FILE[1]: orders(("buy", "CCC", 50))})
     world.github.push("bob", "2026-12-02T11:00:00Z", {FILE[1]: orders(("sell", "AAA", 10))})
     world.collect(1, "2026-12-02T16:00")
@@ -231,11 +232,11 @@ def market(tmp_path: Path, names: int, weeks: int, seed: int = 0) -> tuple[Seaso
     folder = tmp_path / f"market{seed}"
     folder.mkdir()
     (folder / "prices-2026.bin").write_bytes(table(rows, days, year=2026))
-    tables = PriceTables(folder)
+    market = PriceTables(folder)
 
     class Weekly(Closes):
         def __init__(self) -> None:
-            t = tables.load(2026)
+            t = market.load(2026)
             self.years, self.sessions = {2026: t}, t.grid[30:]
             self.known = {s: dict(zip(t.grid, t.closes(s), strict=True)) for s in rows}
 

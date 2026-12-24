@@ -19,6 +19,7 @@ from futu_algo.race.material import Material
 
 LANGS = ("en", "zh", "hant")
 LONGEST = 400
+MOST_SHARES = 1_000_000
 
 
 class RaceError(FutuAlgoError):
@@ -90,7 +91,8 @@ def parse(text: str, m: Material, account: Account) -> Answer:
     for raw in sorted((o for o in d["orders"] if isinstance(o, dict)), key=lambda o: str(o.get("side")).lower() != "sell"):
         side, symbol = str(raw.get("side")).lower(), str(raw.get("symbol")).upper().strip()
         try:
-            shares = int(float(raw["shares"]))
+            # More than anybody can pay for is that much, before a split multiplies it.
+            shares = min(int(float(raw["shares"])), MOST_SHARES)
         except (KeyError, TypeError, ValueError, OverflowError):
             shares = 0
         have = held.get(symbol, 0)

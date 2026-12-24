@@ -14,15 +14,18 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date
+from datetime import UTC, date, timedelta
 from pathlib import Path
 from typing import Any
 
-from futu_algo.race.account import FUNDS, Account, Closes, Season, log, orders_of, run, settle
+from futu_algo.race import material, web
+from futu_algo.race.account import FUNDS, Account, Closes, Season, closing, log, orders_of, run, settle
 from futu_algo.race.luck import luck
 from futu_algo.race.picture import draw
 from futu_algo.review.table import PriceTables
 
+# A visitor may answer until shortly before the close the orders fill at.
+UNTIL = timedelta(minutes=15)
 NOTHING = {"id": "nothing", "name": "Do Nothing", "maker": ""}
 
 
@@ -118,6 +121,8 @@ def standing(folder: Path, closes: Closes, forks: Path | None = None) -> dict[st
     waiting = [m.parent.name for m in materials if date.fromisoformat(m.parent.name) > through]
     return {"season": season.name, "start": season.start.isoformat(), "end": season.end.isoformat(), "began": round(began, 2),
             "through": through.isoformat(), "next": waiting[-1] if waiting else None,
+            # Until when a visitor may still change their mind.
+            "until": (closing(date.fromisoformat(waiting[-1])) - UNTIL).astimezone(UTC).isoformat() if waiting else None,
             "sessions": [d.isoformat() for d, _ in nothing.values],
             "nothing": {"worth": round(nothing.values[-1][1], 2), "cash": round(nothing.cash, 2), "holds": holding(nothing),
                         "made": [round(100 * (v / began - 1), 3) for _, v in nothing.values]},
@@ -135,7 +140,12 @@ def write(folder: Path, tables: PriceTables, out: Path, forks: Path | None = Non
     (out / "standing.json").write_text(json.dumps({k: v for k, v in d.items() if k != "entered"}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (out / "season.json").write_text((folder / "season.json").read_text(encoding="utf-8"), encoding="utf-8")
     if materials := sorted(folder.glob("20*/material.json")):
-        (out / "material.json").write_text(materials[-1].read_text(encoding="utf-8"), encoding="utf-8")
+        # For the visitors who play on the page: what they are asked, and the closes their own account is worked out from.
+        last = material.load(materials[-1])
+        sold = {r[0] for p in materials for r in material.load(p).stocks} | set(season.shares)
+        (out / "material.json").write_text(last.to_json(), encoding="utf-8")
+        (out / "question.json").write_text(json.dumps(material.question(last, season), ensure_ascii=False), encoding="utf-8")
+        (out / "closes.json").write_text(json.dumps(web.closes(closes, season, sold), separators=(",", ":")), encoding="utf-8")
     for lang in ("en", "zh"):
         for dark in (False, True):
             (out / f"standing-{lang}{'-dark' if dark else ''}.svg").write_text(draw(d, lang, dark), encoding="utf-8")

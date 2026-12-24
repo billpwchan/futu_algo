@@ -55,7 +55,7 @@ def test_later_in_the_season(race) -> None:
         player["days"] = [{**player["days"][0], "session": "2026-12-29"}, *player["days"]]
     d["next"] = "2026-12-29"
     p = race(d)
-    assert [x.split("\n")[0] for x in p.locator(".field li").all_inner_texts()] == ["GPT-6.3-Astra", "Claude Opus 5.6", "Do Nothing", "S&P 500"]
+    assert [x.split("\n")[0] for x in p.locator(".field li").all_inner_texts()] == ["GPT-6.3-Astra", "Claude Opus 5.6", "Do Nothing", "S&P 500", "You"]
     box = p.locator(".track").bounding_box()
     p.mouse.move(box["x"] + 5, box["y"] + 100)
     assert "23 Dec" in p.locator(".when").inner_text() and p.locator(".field li .fig").first.inner_text() == "0.00%"

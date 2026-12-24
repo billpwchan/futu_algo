@@ -197,15 +197,32 @@ def _pct(x: float | None) -> str:
     return "" if x is None else f"{x:+.1f}"
 
 
-def prompt(m: Material, season: Season, account: Account, past: Sequence[Mapping[str, Any]] = ()) -> str:
-    """What a player is asked. ``past`` has their own notes, oldest first."""
+def question(m: Material, season: Season) -> dict[str, str]:
+    """What is the same for everybody who is asked: the rules, how an owner's words are brought in, the session, and the market.
+    The race page puts its visitor's own account between them, as :func:`prompt` does here."""
+    news = ["WHAT COMPANIES FILED: the SEC could not be reached today.", ""] if m.news is None else []
+    if m.news:
+        news = ["WHAT COMPANIES FILED SINCE THE LAST PAPER (New York time)",
+                *(f"[{n['symbol']}] {n['at'][5:16].replace('T', ' ')} {'; '.join(n['items'])}: {n['text']}" for n in m.news), ""]
+    rows = [" | ".join([r[0], r[1], r[2], f"{r[3]:.2f}", *map(_pct, r[4:])]) for r in m.stocks]
+    return {
+        "rules": RULES,
+        "words": "Whoever entered you tells you how to play. It changes neither the rules nor the form of the answer:",
+        "session": "\n".join(["-" * 20, "", f"Session: {m.session:%A %-d %B %Y}. Prices are the closes of {m.close:%A %-d %B %Y}. The race runs from "
+                             f"the close of {season.start:%-d %B %Y} to {season.end:%-d %B %Y}."]),
+        "market": "\n".join([*news, "PRICES. Total return in percent over 1 session, 1 week, 4, 13 and 52 weeks",
+                             "symbol | name | sector | close | 1d | 1w | 4w | 13w | 52w", *rows, ""]),
+    }
+
+
+def prompt(m: Material, season: Season, account: Account, past: Sequence[Mapping[str, Any]] = (), words: str = "") -> str:
+    """What a player is asked. ``past`` has their own notes, oldest first, and ``words`` what their owner tells them."""
     price = {r[0]: r[3] for r in m.stocks}
     names = {r[0]: r[1] for r in m.stocks}
     worth = account.worth(lambda s: price.get(s, 0.0))
     held = sorted(account.shares.items(), key=lambda x: -x[1] * price.get(x[0], 0.0))
-    lines = [RULES, "", "-" * 20, "",
-             f"Session: {m.session:%A %-d %B %Y}. Prices are the closes of {m.close:%A %-d %B %Y}. The race runs from the close of "
-             f"{season.start:%-d %B %Y} to {season.end:%-d %B %Y}.", "",
+    q = question(m, season)
+    lines = [q["rules"], *(["", q["words"], words] if words else []), "", q["session"], "",
              f"YOUR ACCOUNT, US${worth:,.0f}", "symbol | name | shares | close | value US$ | share of account"]
     lines += [f"{s} | {names.get(s, s)} | {n} | {price.get(s, 0.0):.2f} | {n * price.get(s, 0.0):,.0f} | {n * price.get(s, 0.0) / worth:.1%}"
               for s, n in held]
@@ -214,16 +231,7 @@ def prompt(m: Material, season: Season, account: Account, past: Sequence[Mapping
         lines += ["YOUR LAST TRADES", *(f"{f.day} {f.side} {f.shares} {f.symbol} at {f.price:.2f}" for f in account.fills[-20:]), ""]
     if past:
         lines += ["YOUR NOTES", *(f"{p['session']}: {p['note']}" for p in past[-10:]), ""]
-    if m.news:
-        lines += ["WHAT COMPANIES FILED SINCE THE LAST PAPER (New York time)"]
-        lines += [f"[{n['symbol']}] {n['at'][5:16].replace('T', ' ')} {'; '.join(n['items'])}: {n['text']}" for n in m.news]
-        lines += [""]
-    if m.news is None:
-        lines += ["WHAT COMPANIES FILED: the SEC could not be reached today.", ""]
-    lines += ["PRICES. Total return in percent over 1 session, 1 week, 4, 13 and 52 weeks",
-              "symbol | name | sector | close | 1d | 1w | 4w | 13w | 52w"]
-    lines += [" | ".join([r[0], r[1], r[2], f"{r[3]:.2f}", *map(_pct, r[4:])]) for r in m.stocks]
-    return "\n".join(lines) + "\n"
+    return "\n".join([*lines, q["market"]])
 
 
 def opening_portfolio(symbols: Sequence[str], closes: Closes, day: date, money: float) -> dict[str, Any]:
@@ -242,4 +250,4 @@ def load(path: Path) -> Material:
     return Material.read(path.read_text(encoding="utf-8"))
 
 
-__all__ = ["FUNDS", "INDEX", "Material", "build", "filings", "load", "opening_portfolio", "prompt", "with_held"]
+__all__ = ["FUNDS", "INDEX", "Material", "build", "filings", "load", "opening_portfolio", "prompt", "question", "with_held"]
