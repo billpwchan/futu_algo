@@ -260,9 +260,9 @@ def picture(nights: dict[str, list[tuple[str, bool, int]]], lang: str, theme: st
                f'<text class="s" x="{split - 12}" y="16" text-anchor="end">{words[0]}</text><text class="s" x="{split + 12}" y="16">{words[1]}</text>')
     svg = f'<svg viewBox="0 0 1032 {high}" height="{high}">{"".join(out)}</svg>'
     return PAGE.format(
-        lang=lang, ground=ground, ink=ink, ink2=ink2, ink3=ink3, svg=svg, size=76 if zh else 64, track="0" if zh else "-0.02em",
+        lang=lang, ground=ground, ink=ink, ink2=ink2, ink3=ink3, svg=svg, size=62 if zh else 64, track="0" if zh else "-0.02em",
         sans='"PingFang SC", sans-serif' if zh else '"Helvetica Neue", Arial, sans-serif',
-        title="三个 AI，必须交易时才交易" if zh else "Three AIs traded while they had to",
+        title="不再强求交易，三个 AI 就很少出手" if zh else "Three AIs traded while they had to",
         note="每一列是一晚，每个方块是一笔新选股。细横线表示那晚交了卷，但一笔都没选。" if zh else
              "A column is a night, a square is a new pick. A thin line is an answer with no pick in it.")
 

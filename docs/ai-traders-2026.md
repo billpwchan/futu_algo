@@ -37,7 +37,7 @@ would. Whoever reads that an AI "chose" to buy should first look at whether it w
 | Found | 1,076 |
 | With changes on 20 different days or more | 114 |
 | Of those, with a data, text or web page file from 20 different days or more | 50 |
-| Of those, where we could check 20 days or more of an AI with US stocks or funds | 9 |
+| Of those, where we could check 20 days or more of an AI trading US stocks or funds | 9 |
 
 The nine hold 19 AI accounts. In the week before Christmas, four of them placed a new order.
 
@@ -61,8 +61,9 @@ Four are ahead of the index and five behind. That can hang on one day: from 17 S
 moves: between −2 and 2, chance can explain it. **All seven that can be measured are inside.** That is not a verdict on the models. A few months are too
 short for almost any trader to get out of that range.
 
-claude-trading-dashboard asks the better question: what does the AI add? It runs the same rules once more without the AI, and that copy lost 11.1%. Since
-16 October it also has fifteen calm stocks to beat. They made 0.8% while the AI lost 5.8%, and the page itself says that the AI is failing the test so far.
+claude-trading-dashboard asks the better question: what does the AI add? It runs the same rules once more without the AI, and that copy lost 11.1%. On
+2 December it added fifteen calm stocks to beat, counted back to 16 October. They made 0.8% while the AI lost 5.8%, and the page itself says that the AI is
+failing the test so far.
 
 ## Three ways a leaderboard misleads
 
@@ -87,7 +88,8 @@ If you run such a contest: count the days a model did not answer, show every new
 - Claude_Trader's log was too high for six weeks, by its own correction of 1 July. Its first and last day stand, but its t would say nothing.
 - claude-trading-dashboard's figures are from its own page, so it has no t. LLM-Portfolio-Manager counts from the evening its US$100,000 account appears.
 - Claude-Trader-Experiment placed its last order on 11 August. claude-investment-trader held only funds of whole sectors.
-- [ai-trader-experiment](https://github.com/martincouairon/ai-trader-experiment) is left out: its AI may buy anything, and turned to US shares only on 4 December.
+- [ai-trader-experiment](https://github.com/martincouairon/ai-trader-experiment) is left out: its AI held a world index fund until its rules forbade funds, and has
+  held mostly US shares only since 4 December. So are portfolios that an AI set once and that are rarely changed.
 - Before 15 October the picks include five long-term ones on each AI's first night, beside the ten.
 - Projects in which rules choose the stocks and a model only adds a little to the score are left out.
 - The searches are listed in the script. They find what a project says about itself, and only public ones. There will be some we did not see.
