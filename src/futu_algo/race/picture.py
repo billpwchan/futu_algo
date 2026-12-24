@@ -58,8 +58,10 @@ def draw(d: dict[str, Any], lang: str = "en", dark: bool = False) -> str:
     for i in range(math.ceil(lo / step), math.floor(hi / step) + 1):
         if i:
             at = y(i * step)
-            out.append(f'<path d="M0 {at:.1f}H{PLOT}" stroke="{c["ghost"]}"/><text x="{PLOT}" y="{at - 5:.1f}" text-anchor="end" '
-                       f'font-size="11" fill="{c["ink2"]}">{_pct(i * step, 1 if step < 1 else 0)}</text>')
+            out.append(f'<path d="M0 {at:.1f}H{PLOT}" stroke="{c["ghost"]}"/>')
+            if not y(0) < at < y(0) + 40:  # The words under the level line are there.
+                out.append(f'<text x="{PLOT}" y="{at - 5:.1f}" text-anchor="end" font-size="11" fill="{c["ink2"]}">'
+                           f'{_pct(i * step, 1 if step < 1 else 0)}</text>')
     last = -99.0
     for month in range(1, 13):
         first = date(end.year, month, 1)
