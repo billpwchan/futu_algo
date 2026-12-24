@@ -1,4 +1,16 @@
-# 别动
+# futu_algo
+
+给富途、moomoo 用户的量化和 AI 交易工具：港股策略扣完费用还剩多少，接上富途 OpenAPI 在模拟盘里自动跑，再看它赢不赢得过一个什么都不做的 agent。
+
+```bash
+uvx futu-algo web --demo                                   # 交易控制台，用模拟账户，不用登录
+uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5));" 00700
+uvx futu-algo ask 卖 100 NVDA                              # 下单前多问一句，答案永远一样
+```
+
+[English](README.md) · [富途模拟盘](docs/paper-trading.zh-CN.md) · [验证策略](docs/verify.zh-CN.md) · [六个 AI 炒股对飞镖](docs/ai-traders.zh-CN.md) · [复盘去年的买卖](#轮到你了) · [更新记录](CHANGELOG.md)
+
+## 别动
 
 **一个什么都不做的交易 agent。** 它的全部策略：
 
@@ -7,11 +19,9 @@ def trade(portfolio, market=None, news=None):
     return portfolio
 ```
 
-这个仓库剩下的代码都用来记分。不管是人还是程序，想证明自己会交易，先赢过三个什么都不懂的对手：一个什么都不做，一个只买指数，一个扔飞镖。
+这里别的策略和 AI 都要和它比。不管是人还是程序，想证明自己会交易，先赢过三个什么都不懂的对手：一个什么都不做，一个只买指数，一个扔飞镖。
 
 ### [在浏览器里问它](https://billpwchan.github.io/futu_algo/)
-
-[English](README.md) · [AI 炒股对飞镖](docs/ai-traders.zh-CN.md) · [方法和战绩](docs/do-nothing.zh-CN.md) · [复盘去年的买卖](#轮到你了) · [更新记录](CHANGELOG.md)
 
 <a href="https://billpwchan.github.io/futu_algo/">
   <picture>
