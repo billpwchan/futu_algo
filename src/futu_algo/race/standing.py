@@ -1,11 +1,12 @@
 """The standing, worked out from the public folder of a season and the public closes.
 
-    python -m futu_algo.race.standing FOLDER [--tables DIR] [--out DIR]
+    python -m futu_algo.race.standing FOLDER [--players DIR] [--tables DIR] [--out DIR]
 
 A folder has ``season.json``, and for every session a folder with what the players were given
 (``material.json``), what each of them answered (``<player>.json``) and, when a paper account filled the
-orders, its prices (``fills.json``). Given the folder of all seasons, the last one is taken. ``--out`` writes what the page shows, and each player's trades as a
-log that ``futu-algo score`` reads.
+orders, its prices (``fills.json``). Given the folder of all seasons, the last one is taken. ``--players`` is the record
+of everybody who entered from a fork (scripts/race_players.py). ``--out`` writes what the page shows, and each player's
+trades as a log that ``futu-algo score`` reads.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from futu_algo.race.account import FUNDS, Account, Closes, Season, log, orders_of, run, settle
+from futu_algo.race.luck import luck
 from futu_algo.race.picture import draw
 from futu_algo.review.table import PriceTables
 
@@ -31,6 +33,16 @@ def answers(folder: Path, player: str) -> dict[date, dict[str, Any]]:
 
 def fills(folder: Path) -> dict[date, dict[str, dict[str, tuple[int, float]]]]:
     return {date.fromisoformat(p.parent.name): json.loads(p.read_text(encoding="utf-8")) for p in sorted(folder.glob("20*/fills.json"))}
+
+
+def entrants(folder: Path | None, before: date | None = None) -> dict[str, dict[date, dict[str, Any]]]:
+    """What everybody from a fork answered in a season, by player and session."""
+    out: dict[str, dict[date, dict[str, Any]]] = {}
+    for p in sorted(folder.glob("20*.json")) if folder else ():
+        if before is None or date.fromisoformat(p.stem) < before:
+            for name, d in json.loads(p.read_text(encoding="utf-8"))["players"].items():
+                out.setdefault(name, {})[date.fromisoformat(p.stem)] = d
+    return out
 
 
 def play(folder: Path, season: Season, closes: Closes, player: str) -> tuple[Account, dict[date, dict[str, Any]]]:
@@ -49,7 +61,7 @@ def current(root: Path) -> Path:
     return max(seasons, key=lambda f: Season.read(f / "season.json").start)
 
 
-def standing(folder: Path, closes: Closes) -> dict[str, Any]:
+def standing(folder: Path, closes: Closes, forks: Path | None = None) -> dict[str, Any]:
     season = Season.read(folder / "season.json")
     nothing = run(season, {}, closes)
     if not nothing.values:
@@ -71,8 +83,10 @@ def standing(folder: Path, closes: Closes) -> dict[str, Any]:
 
     fund = closes.fund(season.start, began)[:len(nothing.values)]
     players = []
+    accounts: dict[str, Account] = {}
     for p in season.players:
         account, said = play(folder, season, closes, p["id"])
+        accounts[p["id"]] = account
         # What it will hold once the orders that wait have filled, at the last closes.
         after = Account(account.cash, dict(account.shares))
         for day in sorted(d for d in said if d > through):
@@ -90,6 +104,17 @@ def standing(folder: Path, closes: Closes) -> dict[str, Any]:
         players.append({"id": p["id"], "name": p["name"], "maker": p.get("maker", ""), "worth": round(account.values[-1][1], 2),
                         "ahead": ahead(account.values), "trades": len(account.fills), "fees": round(sum(f.fee for f in account.fills), 2),
                         "cash": round(after.cash, 2), "holds": holding(after), "days": days})
+    entered = []
+    for name, by in entrants(forks / season.name if forks else None).items():
+        account = run(season, {d: orders_of(x) for d, x in by.items()}, closes)
+        accounts["/" + name] = account
+        now = by[max(by)]
+        entered.append({"name": name, "repo": now["repo"], "kind": now["kind"], "model": now["model"], "words": now["words"],
+                        "since": min(by).isoformat(), "last": max(by).isoformat(), "ahead": ahead(account.values), "trades": len(account.fills),
+                        "orders": now["orders"], "holds": [r[0] for r in holding(account)]})
+    chance = luck(accounts, nothing, season, closes, list(names))
+    for key, row in [(p["id"], p) for p in players] + [("/" + p["name"], p) for p in entered]:
+        row["darts"] = chance["share"].get(key) if chance else None
     waiting = [m.parent.name for m in materials if date.fromisoformat(m.parent.name) > through]
     return {"season": season.name, "start": season.start.isoformat(), "end": season.end.isoformat(), "began": round(began, 2),
             "through": through.isoformat(), "next": waiting[-1] if waiting else None,
@@ -97,15 +122,17 @@ def standing(folder: Path, closes: Closes) -> dict[str, Any]:
             "nothing": {"worth": round(nothing.values[-1][1], 2), "cash": round(nothing.cash, 2), "holds": holding(nothing),
                         "made": [round(100 * (v / began - 1), 3) for _, v in nothing.values]},
             "index": {"worth": round(fund[-1][1], 2), "ahead": ahead(fund)},
-            "players": players}
+            "luck": {k: chance[k] for k in ("players", "high", "low")} if chance else None,
+            "players": players, "entered": sorted(entered, key=lambda p: (-p["ahead"][-1], p["since"], p["name"]))}
 
 
-def write(folder: Path, tables: PriceTables, out: Path) -> dict[str, Any]:
+def write(folder: Path, tables: PriceTables, out: Path, forks: Path | None = None) -> dict[str, Any]:
     season = Season.read(folder / "season.json")
     closes = Closes(tables.load, tables.month, season.start, min(season.end, date.today()))
-    d = standing(folder, closes)
+    d = standing(folder, closes, forks)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "standing.json").write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    (out / "open.json").write_text(json.dumps(d["entered"], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    (out / "standing.json").write_text(json.dumps({k: v for k, v in d.items() if k != "entered"}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (out / "season.json").write_text((folder / "season.json").read_text(encoding="utf-8"), encoding="utf-8")
     if materials := sorted(folder.glob("20*/material.json")):
         (out / "material.json").write_text(materials[-1].read_text(encoding="utf-8"), encoding="utf-8")
@@ -121,16 +148,17 @@ def write(folder: Path, tables: PriceTables, out: Path) -> dict[str, Any]:
 def main() -> int:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("folder", type=Path)
+    a.add_argument("--players", type=Path, help="a clone of the branch players: everybody who entered from a fork")
     a.add_argument("--tables", type=Path, help="a folder with the price tables (default: the project's site)")
     a.add_argument("--out", type=Path)
     x = a.parse_args()
     x.folder = current(x.folder)
-    d = write(x.folder, PriceTables(x.tables), x.out) if x.out else None
+    d = write(x.folder, PriceTables(x.tables), x.out, x.players) if x.out else None
     if d is None:
         season, tables = Season.read(x.folder / "season.json"), PriceTables(x.tables)
-        d = standing(x.folder, Closes(tables.load, tables.month, season.start, min(season.end, date.today())))
+        d = standing(x.folder, Closes(tables.load, tables.month, season.start, min(season.end, date.today())), x.players)
     print(f"{d['season']}, through {d['through']}. Do Nothing: US${d['nothing']['worth']:,.0f}")
-    rows = [("S&P 500", d["index"]["ahead"][-1], None), *((p["name"], p["ahead"][-1], p["trades"]) for p in d["players"])]
+    rows = [("S&P 500", d["index"]["ahead"][-1], None), *((p["name"], p["ahead"][-1], p["trades"]) for p in d["players"] + d["entered"])]
     for name, ahead, trades in sorted(rows, key=lambda r: -r[1]):
         print(f"  {name:20s} {ahead:+7.2f}%" + ("" if trades is None else f"  {trades} trades"))
     return 0

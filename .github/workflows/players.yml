@@ -1,0 +1,59 @@
+name: Players
+
+# Collects the orders of everybody who entered the race from a fork, and has the site built again when there is something
+# new. What counts is when GitHub logged a player's push, not when this runs.
+on:
+  schedule:
+    - cron: "37 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: players
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.repository == 'billpwchan/futu_algo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: race
+          path: _race
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: players
+          path: _players
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e .
+      - name: Collect
+        run: |
+          gh release download data --dir prices --pattern 'prices-*.bin' --pattern 'closes-*.bin'
+          python scripts/race_players.py _players _race --tables prices
+      - name: Publish
+        working-directory: _players
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then echo "nothing new"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "The players' orders, $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q
+          gh workflow run pages.yml -R "$GITHUB_REPOSITORY"
