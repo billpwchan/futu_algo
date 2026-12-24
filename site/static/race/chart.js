@@ -34,6 +34,8 @@ export function race({ sessions, start, end, lines, width, height, label, nothin
   for (let v = Math.ceil(lo / by) * by; v <= hi; v += by) {
     if (Math.abs(v) < by / 2) continue;
     g.append(svg('line', { x1: 0, x2: width, y1: y(v), y2: y(v), stroke: 'var(--ghost)', 'stroke-width': 1, opacity: 0.7 }));
+    // The words under the level line are there.
+    if (y(v) > y(0) && y(v) < y(0) + 40) continue;
     g.append(svg('text', { x: width, y: y(v) - 5, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink3)' }, percent(v, by < 1 ? 1 : 0)));
   }
   let last = -Infinity;
