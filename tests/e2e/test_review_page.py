@@ -19,6 +19,8 @@ playwright_api = pytest.importorskip("playwright.sync_api")
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "fixtures" / "review"
 TOTAL = "−HK$338,866"
+# The page opens on the year in December and January, and on the next trade in the other months.
+WINTER, SUMMER, JANUARY = "2026-12-28T10:00:00", "2026-07-06T10:00:00", "2027-01-03T10:00:00"
 
 
 @pytest.fixture(scope="module")
@@ -159,13 +161,121 @@ def test_the_share_image_leaves_amounts_out(page) -> None:
     page.wait_for_function("!document.querySelector('dialog')")
 
 
+@pytest.mark.parametrize("side", ["ask", "year"])
 @pytest.mark.parametrize("width", [320, 390, 768, 1024, 1440])
-def test_nothing_runs_off_the_side(browser, site, width: int) -> None:
+def test_nothing_runs_off_the_side(browser, site, width: int, side: str) -> None:
     p = browser.new_page(viewport={"width": width, "height": 800}, locale="en-US")
     p.set_default_timeout(8000)
+    p.goto(f"{site}#{side}")
+    p.wait_for_selector(".gap-curve")
+    if side == "year":
+        write(p, stock="NVDA", bought="before", sold="6", sell="150", now="180", much="98765432")
+        assert p.locator(".year .figure").bounding_box()["x"] + p.locator(".year .figure").evaluate("(e) => e.scrollWidth") <= width
+    assert p.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+    p.close()
+
+
+def write(p, **trade: str) -> None:
+    for name, value in trade.items():
+        field = p.locator(f".recall [name={name}]")
+        if name in ("bought", "sold", "market", "unit"):
+            field.select_option(value)
+        else:
+            field.fill(value)
+
+
+def test_a_year_from_memory(browser, site) -> None:
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, locale="zh-CN", accept_downloads=True)
+    p = ctx.new_page()
+    p.set_default_timeout(8000)
+    problems: list[str] = []
+    p.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
+    p.clock.set_fixed_time(WINTER)
     p.goto(site)
     p.wait_for_selector(".gap-curve")
-    assert p.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+    asked: list[str] = []
+    p.on("request", lambda r: asked.append(r.url) if not r.url.startswith(("data:", "blob:")) else None)
+    said, figure, why, note, go = (p.locator(f".year {x}") for x in (".said", ".figure", ".why", ".note", ".go"))
+    assert figure.inner_text() == "0" and go.is_hidden() and p.locator(".ask").is_hidden()
+
+    # Kept since before the year, sold in June, dearer today. The same trade as in tests/js/recall.test.mjs.
+    write(p, stock="700", bought="before", sold="6", sell="400")
+    assert note.inner_text() == "还差现在的价格、多少钱。" and p.locator("[name=buy]").is_hidden()
+    write(p, now="480", much="5万")
+    assert said.inner_text() == "今年你比什么都不做少赚了" and figure.inner_text() == "HK$10,086"
+    assert why.inner_text() == "最贵的一动：6 月 400 卖掉腾讯控股，现在 480。"
+    p.locator("[name=much]").blur()
+    assert p.input_value("[name=much]") == "50,000" and note.inner_text() == "约 125 股，费用 HK$86。"
+
+    # A second one, in New York, ahead though sold too early; the first stands above it and opens again.
+    p.click(".recall .add")
+    write(p, stock="nvda", bought="2", buy="120", sold="5", sell="150", now="180", much="12000")
+    assert p.input_value("[name=market]") == "US"
+    assert said.inner_text() == "今年你比什么都不做多赚了" and figure.inner_text() == "HK$13,275"
+    assert "你赢了" in why.inner_text() and "留着，会再多 HK$23,420" in why.inner_text()
+    assert p.locator(".peg").is_visible()
+    p.click(".others button")
+    assert p.input_value("[name=stock]") == "700" and p.locator(".others b").inner_text() == "+US$2,995"
+
+    # Nothing left the page, nothing stays in it.
+    p.wait_for_function("document.querySelector('.sent img').naturalWidth === 1080")
+    with p.expect_download() as got:
+        go.click()
+    assert got.value.suggested_filename == "2026年和什么都不做比.png"
+    assert asked == [] and p.url == site
+    assert p.evaluate("Object.values(localStorage).join() + document.cookie") == ""
+    p.reload()
+    p.wait_for_selector(".gap-curve")
+    assert figure.inner_text() == "0" and p.input_value("[name=stock]") == ""
+    assert problems == []
+    ctx.close()
+
+
+def test_a_phone_gets_its_own_share_sheet(browser, site) -> None:
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", has_touch=True, is_mobile=True)
+    ctx.add_init_script("navigator.canShare = () => true; navigator.share = async (x) => { window.shared = [navigator.userActivation.isActive, x.files[0].type, x.files[0].name, x.files[0].size]; };")
+    p = ctx.new_page()
+    p.set_default_timeout(8000)
+    p.clock.set_fixed_time(WINTER)
+    p.goto(site)
+    p.wait_for_selector(".gap-curve")
+    write(p, stock="TSLA", bought="before", sold="held")
+    assert p.locator(".year .figure").inner_text() == "0" and "A draw" in p.locator(".year .why").inner_text()
+    p.wait_for_function("document.querySelector('.sent img').naturalWidth === 1080")
+    p.wait_for_timeout(200)
+    p.tap(".year .go")
+    p.wait_for_function("window.shared")
+    active, kind, name, size = p.evaluate("window.shared")
+    assert active and (kind, name) == ("image/png", "2026-against-doing-nothing.png") and size > 10_000
+    ctx.close()
+
+
+@pytest.mark.parametrize("now, path, side, tab", [
+    (WINTER, "", "year", "This year's trades"), (JANUARY, "", "year", "2026's trades"), (SUMMER, "", "ask", "This year's trades"),
+    (SUMMER, "#year", "year", "This year's trades"), (WINTER, "#ask", "ask", "This year's trades"), (WINTER, "?buy=0700", "ask", "This year's trades")])
+def test_which_side_is_up(browser, site, now: str, path: str, side: str, tab: str) -> None:
+    p = browser.new_page(locale="en-US")
+    p.set_default_timeout(8000)
+    p.clock.set_fixed_time(now)
+    p.goto(site + path)
+    p.wait_for_selector(".gap-curve")
+    other = {"ask": "year", "year": "ask"}[side]
+    assert p.locator(f"#{side}").is_visible() and p.locator(f"#{other}").is_hidden()
+    assert p.locator("[data-open=year]").inner_text() == tab
+    p.click(f"[data-open={other}]")
+    assert p.locator(f"#{other}").is_visible() and p.locator(f"#{side}").is_hidden()
+    p.close()
+
+
+def test_in_january_the_year_is_the_one_just_finished(browser, site) -> None:
+    p = browser.new_page(locale="zh-CN")
+    p.set_default_timeout(8000)
+    p.clock.set_fixed_time(JANUARY)
+    p.goto(site)
+    p.wait_for_selector(".gap-curve")
+    assert p.locator(".said").inner_text() == "2026 年你比什么都不做多赚了"
+    assert p.locator("[name=bought] option").all_inner_texts()[1:3] == ["2025 年或更早", "1 月"]
+    assert p.locator("[name=sold] option").count() == 14
     p.close()
 
 
@@ -178,23 +288,25 @@ def test_old_addresses_still_lead_somewhere(browser, site) -> None:
     p.close()
 
 
-SHELL = """() => [...document.querySelectorAll('.top a, .top button, .ask label, .ask select, .ask input, .ask button, .cmd, h1, .title, .lead, .take, .which, .share, .figure, .caption, .readout')].map((el) => {
+SHELL = """() => [...document.querySelectorAll('.top a, .top button, .modes button, .year .said, .year .why, .recall label, .recall select, .recall input, .recall .def, .recall .basis, .ask label, .ask select, .ask input, .ask button, .cmd, h1, .title, .lead, .take, .which, .share, .figure, .caption, .readout')].filter((el) => el.getClientRects().length).map((el) => {
   const b = el.getBoundingClientRect();
   return [el.innerText.replace(/\\s+/g, ' ').trim(), Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)];
 })"""
 
 
+@pytest.mark.parametrize("now", [WINTER, JANUARY, SUMMER])
 @pytest.mark.parametrize("locale, scheme, width", [("en-US", "dark", 1280), ("zh-CN", "light", 390), ("zh-HK", "dark", 1280), ("en-US", "light", 390)])
-def test_the_first_screen_is_there_before_the_scripts_and_stays(browser, site, locale: str, scheme: str, width: int) -> None:
+def test_the_first_screen_is_there_before_the_scripts_and_stays(browser, site, locale: str, scheme: str, width: int, now: str) -> None:
     ctx = browser.new_context(viewport={"width": width, "height": 800}, locale=locale, color_scheme=scheme)
     # Everything but the small script in the head: what is drawn while the rest is on its way.
     ctx.route("**/*.js", lambda r: r.continue_() if r.request.url.endswith("/first.js") else r.abort())
     p = ctx.new_page()
+    p.clock.set_fixed_time(now)
     p.goto(site)
     p.evaluate("document.fonts.ready")
     before = p.evaluate(SHELL), p.title(), p.evaluate("[document.documentElement.lang, document.documentElement.dataset.theme]")
     assert before[2] == [{"en-US": "en", "zh-CN": "zh-Hans", "zh-HK": "zh-Hant"}[locale], "ink" if scheme == "dark" else "paper"]
-    assert p.locator(".figure").is_visible() and p.locator(".figure").inner_text() == TOTAL
+    assert p.locator(".hero .figure").is_visible() and p.locator(".hero .figure").inner_text() == TOTAL
     ctx.unroute("**/*.js")
     p.goto(site)
     p.wait_for_selector(".wide svg")
@@ -232,10 +344,10 @@ def test_asking_changes_the_reason_and_not_the_advice(browser, site) -> None:
     p.set_default_timeout(8000)
     problems: list[str] = []
     p.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
-    p.goto(site)
+    p.goto(site + "#ask")
     p.wait_for_selector(".gap-curve")
     lead, code = p.locator(".ask .lead"), p.locator(".ask .cmd code")
-    assert p.locator("h1").inner_text() == "Do nothing."
+    assert p.locator(".ask h1").inner_text() == "Do nothing."
     p.fill("#symbol", "nvda")
     p.select_option(".ask select", "buy")
     assert code.inner_text() == "uvx futu-algo ask buy 100 NVDA"
@@ -248,11 +360,11 @@ def test_asking_changes_the_reason_and_not_the_advice(browser, site) -> None:
     p.wait_for_function("document.querySelector('.ask .lead').textContent.startsWith('TENCENT')")
     assert code.inner_text() == "uvx futu-algo ask buy 100 00700.HK"
     p.click("[data-lang=zh-Hans]")
-    assert p.locator("h1").inner_text() == "别动。" and lead.inner_text().startswith("腾讯控股")
+    assert p.locator(".ask h1").inner_text() == "别动。" and lead.inner_text().startswith("腾讯控股")
     p.fill("#symbol", "nosuch")
     p.press("#symbol", "Enter")
     p.wait_for_function("document.querySelector('.ask .lead').textContent.startsWith('没有 nosuch')")
-    assert p.locator("h1").inner_text() == "别动。"
+    assert p.locator(".ask h1").inner_text() == "别动。"
     assert problems == []
     p.close()
 

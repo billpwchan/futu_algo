@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The front page says what this year's trades did against doing nothing from memory: up to three trades, at the prices you remember,
+  and at once one number, the move that cost most, and a picture to send. Nothing is looked up, stored or uploaded. A statement still gives the exact sum.
+- In December and January the page opens on it, otherwise on the question about the next trade. `#year` and `#ask` lead to either.
+
 ## 4.3.1 (2026-12)
 
 - [AI traders in public, 2026](docs/ai-traders-2026.md): of 1,076 projects, nine let us check what an AI did with US stocks. In one of them three

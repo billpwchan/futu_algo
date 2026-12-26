@@ -117,6 +117,8 @@ makes no trades, and `tests/test_review_cases.py` against answers worked out by 
   the current year after each US close and keeps the files on the `data` release; `Pages` copies them
   into the site, because release assets cannot be fetched from another origin. A page or a terminal
   asks for a whole year, so no server learns a symbol.
+- **From memory** (`site/static/home/recall.js`, `year.js`): up to three trades at the prices somebody types,
+  by the same sum. It asks for no price table. `first.js` opens the page on it in December and January.
 - **The page** (`site/static/home/`) uploads nothing and keeps nothing between visits. The fee
   schedules are ported from `market/costs.py` to `hkfees.js` and `usfees.js` and tested against it.
 - **The example account** comes from `scripts/sample_statement.py`: invented orders at the closes of

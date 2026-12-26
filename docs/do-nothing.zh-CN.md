@@ -2,9 +2,9 @@
 
 [English](do-nothing.md)
 
-「别动」是一个 agent，策略就是把拿到的持仓原样还回去（[`agent.py`](../src/futu_algo/nothing/agent.py)）。它有两条命令：`ask` 回答一个想法并记下来，`score` 告诉你照这些想法做了会怎样。[网站第一屏](https://billpwchan.github.io/futu_algo/) 给的是同样的回答，但不做记录。
+「别动」是一个 agent，策略就是把拿到的持仓原样还回去（[`agent.py`](../src/futu_algo/nothing/agent.py)）。它有两条命令：`ask` 回答一个想法并记下来，`score` 告诉你照这些想法做了会怎样。[网站第一屏](https://billpwchan.github.io/futu_algo/#ask) 给的是同样的回答，但不做记录。
 
-<a href="https://billpwchan.github.io/futu_algo/">
+<a href="https://billpwchan.github.io/futu_algo/#ask">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/ask-dark.zh-CN.png">
     <img src="images/ask.zh-CN.png" alt="我想卖出 NVDA。别动。2023 年以来，13 周里跌了 30% 以上的美股，接下来 13 周跑赢现金的占 43%，跑赢标普 500 的占 38%。">

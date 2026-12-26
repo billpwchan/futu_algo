@@ -22,7 +22,7 @@ SHOTS = [
 ]
 ASKED = [(name.replace("review", "ask"), lang, theme) for name, lang, theme in SHOTS]
 ASK = """
-.top, .ask .beside, #view { display: none !important; }
+.top, .modes, .ask .beside, #view { display: none !important; }
 main.page { padding: 56px 64px !important; } .ask { display: block !important; padding: 0 !important; }
 .ask form { font-size: 30px !important; } .ask select, .ask input, .ask form button { height: 54px !important; }
 .ask form button { font-size: 20px !important; padding: 0 24px !important; }
@@ -94,7 +94,7 @@ def main() -> int:
             page.screenshot(path=ROOT / name, full_page=True, clip={"x": 0, "y": top, "width": 1160, "height": end - top})
             page.close()
         for name, lang, theme in ASKED:
-            page = open_page(lang, theme, 1160, 900, 2)
+            page = open_page(lang, theme, 1160, 900, 2, "#ask")
             ask(page)
             page.add_style_tag(content=ASK)
             page.wait_for_timeout(100)
@@ -111,7 +111,7 @@ def main() -> int:
             page.wait_for_timeout(600)
             page.screenshot(path=ROOT / name.replace("review", "site-board"))
             page.close()
-        page = open_page("en", "paper", 1200, 630, 1)
+        page = open_page("en", "paper", 1200, 630, 1, "#ask")
         page.fill("#symbol", "NVDA")
         page.evaluate("document.activeElement.blur()")
         page.add_style_tag(content=LINK)
