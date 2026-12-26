@@ -13,6 +13,8 @@ import { gapCurve, stems, priceLine } from './charts.js';
 import { axis, cash, code, count, date, month, priceOf } from './format.js';
 import { openCard } from './card.js';
 import { ask } from './ask.js';
+import { keyOf } from './odds.js';
+import { year } from './year.js';
 
 const view = document.getElementById('view');
 const state = {
@@ -109,6 +111,17 @@ const byName = (text) => {
   const x = text.trim().toLowerCase();
   const hit = Object.entries(names).find(([, row]) => row.some((n) => n && n.toLowerCase() === x));
   return hit ? `${hit[0]}.HK` : null;
+};
+
+/** The stock somebody means, as far as its market: a code, a ticker, or the beginning of a Hong Kong name. */
+const known = (text) => {
+  const x = text.trim().toLowerCase();
+  if (!x) return null;
+  const key = keyOf(x) ?? byName(x);
+  if (key) return { key, market: key.endsWith('.HK') ? 'HK' : 'US' };
+  const rows = Object.values(names);
+  if (rows.some((row) => row.some((n) => n?.toLowerCase().startsWith(x)))) return { key: null, market: 'HK' };
+  return x.length > 1 && rows.length ? { key: null, market: 'US' } : null;
 };
 
 const nameOf = (key, given) => {
@@ -404,7 +417,7 @@ addEventListener('resize', () => requestAnimationFrame(paint));
 
 function render() {
   document.title = t(state.sample ? 'r.page' : 'r.title');
-  document.getElementById('ask').hidden = !state.sample;
+  document.getElementById('first').hidden = !state.sample;
   drawings = [];
   const r = state.report;
   if (!r) return;
@@ -441,9 +454,20 @@ early?.addEventListener('change', () => { if (state.report) takeFile(early.files
 
 const load = (url, set) => fetch(url).then((r) => (r.ok ? r.json() : null)).then((x) => { if (x) set(x); }).catch(() => {});
 const lists = Promise.all([load('data/names-hk.json', (x) => { names = x; }), load('data/years.json', (x) => { index = x; })]);
-const reword = ask({
-  load: (year) => table(`data/prices-${year}.bin`), index: () => lists.then(() => index), name: (key) => nameOf(key), find: byName,
+const past = year({ known, name: (key) => nameOf(key) });
+lists.then(past.reword);
+const next = ask({
+  load: (y) => table(`data/prices-${y}.bin`), index: () => lists.then(() => index), name: (key) => nameOf(key), find: byName,
 });
-chrome('review', { relabel: () => { reword(); render(); } });
+const tabs = [...document.querySelectorAll('[data-open]')];
+const label = () => { for (const b of tabs) b.textContent = t(b.dataset.t, window.season(lang)); };
+const show = (which) => {
+  document.documentElement.dataset.first = which;
+  for (const b of tabs) b.setAttribute('aria-pressed', String(b.dataset.open === which));
+};
+for (const b of tabs) b.addEventListener('click', () => show(b.dataset.open));
+show(document.documentElement.dataset.first);
+label();
+chrome('review', { relabel: () => { label(); past.reword(); next(); render(); }, repaint: past.repaint });
 await openSample(lists);
 if (waiting) await takeFile(waiting);

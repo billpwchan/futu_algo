@@ -88,6 +88,18 @@ async function png(svgText) {
   return new Promise((ok) => canvas.toBlob(ok, 'image/png'));
 }
 
+/** Whether a picture can go to the phone's own share sheet. */
+export const canSend = () => Boolean(navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] })) && matchMedia('(pointer: coarse)').matches;
+
+export function save(src, file) {
+  const a = h('a', { href: src, download: file });
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
+export const send = (blob, file) => navigator.share({ files: [new File([blob], file, { type: 'image/png' })] }).catch(() => {});
+
 export function openCard({ report, sample, name }) {
   const file = `${t('card.file', { y: report.year })}.png`;
   const shot = h('img', { alt: t('r.share'), width: W, height: H });
@@ -103,21 +115,14 @@ export function openCard({ report, sample, name }) {
     shot.src = URL.createObjectURL(blob);
   };
   box.addEventListener('change', make);
-  const save = () => {
-    const a = h('a', { href: shot.src, download: file });
-    document.body.append(a);
-    a.click();
-    a.remove();
-  };
-  const probe = new File([''], 'a.png', { type: 'image/png' });
-  const canSend = navigator.canShare?.({ files: [probe] }) && matchMedia('(pointer: coarse)').matches;
-  const send = () => navigator.share({ files: [new File([blob], file, { type: 'image/png' })] }).catch(() => {});
+  const phone = canSend();
+  const keep = () => save(shot.src, file);
   const dialog = h('dialog', { class: 'card', lang },
     h('div', { class: 'card-shot' }, shot),
     h('div', { class: 'card-acts' },
       h('label', null, box, h('span', null, t('card.amounts'))),
-      h('button', { type: 'button', class: 'go', onclick: canSend ? send : save }, h('span', null, t(canSend ? 'card.send' : 'card.save'))),
-      canSend ? h('button', { type: 'button', onclick: save }, t('card.save')) : null,
+      h('button', { type: 'button', class: 'go', onclick: phone ? () => send(blob, file) : keep }, h('span', null, t(phone ? 'card.send' : 'card.save'))),
+      phone ? h('button', { type: 'button', onclick: keep }, t('card.save')) : null,
       h('button', { type: 'button', onclick: () => dialog.close() }, t('card.close'))));
   dialog.addEventListener('close', () => { if (shot.src) URL.revokeObjectURL(shot.src); dialog.remove(); });
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });

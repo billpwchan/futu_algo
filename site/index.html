@@ -35,6 +35,9 @@
   <link rel="modulepreload" href="static/home/card.js">
   <link rel="modulepreload" href="static/home/ask.js">
   <link rel="modulepreload" href="static/home/odds.js">
+  <link rel="modulepreload" href="static/home/year.js">
+  <link rel="modulepreload" href="static/home/recall.js">
+  <link rel="modulepreload" href="static/home/picture.js">
 </head>
 <body>
   <header class="top">
@@ -54,9 +57,34 @@
       <a class="code" href="https://github.com/billpwchan/futu_algo">GitHub</a>
     </div>
   </header>
-  <!-- The first screen, drawn before any script has loaded: the page's own example. main.js draws it again
+  <!-- The first screen, drawn before any script has loaded: the year from memory or the question about the next
+       trade (first.js decides), and the page's own example. main.js draws it again
        with everything below it; tests/e2e/test_review_page.py holds the two to the same words. -->
   <main class="page">
+    <div id="first">
+    <div class="choices modes" role="group">
+      <button type="button" data-open="year" data-en="{whose} trades" data-zh="{whose}的买卖" data-hant="{whose}的買賣" data-t="y.tab">This year's trades</button>
+      <button type="button" data-open="ask" data-zh="下一笔买卖" data-hant="下一筆買賣" data-t="y.next">The next one</button>
+    </div>
+    <section class="year" id="year">
+      <div class="tally">
+        <h1><span class="said" data-en="{in}, you are ahead of doing nothing by" data-zh="{in}你比什么都不做多赚了" data-hant="{in}你比什麼都不做多賺了">This year, you are ahead of doing nothing by</span> <span class="figure none" style="--n:6">0</span></h1>
+        <p class="why" role="status"><span data-zh="一笔还没写，暂时打平。" data-hant="一筆還沒寫，暫時打平。">Nothing written down yet, so a draw.</span> <span data-zh="写一笔记得的就有数，价格凭印象。" data-hant="寫一筆記得的就有數，價格憑印象。">One trade you remember is enough to know.</span></p>
+      </div>
+      <button type="button" class="go" hidden><span></span></button>
+      <form class="recall" action="#" autocomplete="off">
+        <div class="others"></div>
+        <div class="row"><label for="y-stock" data-t="y.stock" data-zh="股票">Stock</label><input id="y-stock" name="stock" type="text" maxlength="24" spellcheck="false" autocapitalize="off" enterkeyhint="next" placeholder="NVDA or 0700" data-t="y.stock_hint" data-en="NVDA or 0700" data-zh="腾讯，或 NVDA" data-hant="騰訊，或 NVDA"><span class="choose end"><select name="market"><option value="HK" data-t="y.HK" data-zh="港股">HK</option><option value="US" data-t="y.US" data-zh="美股">US</option></select></span></div>
+        <div class="row"><label for="y-bought" data-t="y.bought" data-zh="买入" data-hant="買入">Bought</label><span class="choose"><select id="y-bought" name="bought" class="unset"><option value="" data-t="y.ask_when" data-zh="什么时候" data-hant="什麼時候">when?</option><option value="before" data-t="y.before" data-en="{prior} or before" data-zh="{prior} 年或更早">before</option><option value="1" data-zh="1 月">January</option><option value="2" data-zh="2 月">February</option><option value="3" data-zh="3 月">March</option><option value="4" data-zh="4 月">April</option><option value="5" data-zh="5 月">May</option><option value="6" data-zh="6 月">June</option><option value="7" data-zh="7 月">July</option><option value="8" data-zh="8 月">August</option><option value="9" data-zh="9 月">September</option><option value="10" data-zh="10 月">October</option><option value="11" data-zh="11 月">November</option><option value="12" data-zh="12 月">December</option></select></span><input name="buy" type="text" inputmode="decimal" maxlength="14" enterkeyhint="next" placeholder="price" data-t="y.price" data-en="price" data-zh="价格" data-hant="價格"></div>
+        <div class="row"><label for="y-sold" data-t="y.sold" data-zh="卖出" data-hant="賣出">Sold</label><span class="choose"><select id="y-sold" name="sold" class="unset"><option value="" data-t="y.ask_when" data-zh="什么时候" data-hant="什麼時候">when?</option><option value="held" data-t="y.held" data-zh="还拿着" data-hant="還拿着">still held</option><option value="1" data-zh="1 月">January</option><option value="2" data-zh="2 月">February</option><option value="3" data-zh="3 月">March</option><option value="4" data-zh="4 月">April</option><option value="5" data-zh="5 月">May</option><option value="6" data-zh="6 月">June</option><option value="7" data-zh="7 月">July</option><option value="8" data-zh="8 月">August</option><option value="9" data-zh="9 月">September</option><option value="10" data-zh="10 月">October</option><option value="11" data-zh="11 月">November</option><option value="12" data-zh="12 月">December</option></select></span><input name="sell" type="text" inputmode="decimal" maxlength="14" enterkeyhint="next" placeholder="price" data-t="y.price" data-en="price" data-zh="价格" data-hant="價格"></div>
+        <div class="row"><label for="y-now" data-t="y.now" data-zh="现在" data-hant="現在">Today</label><span class="quiet" data-t="y.now_what" data-zh="今天的价格" data-hant="今天的價格">its price today</span><input id="y-now" name="now" type="text" inputmode="decimal" maxlength="14" enterkeyhint="next" placeholder="price" data-t="y.price" data-en="price" data-zh="价格" data-hant="價格"></div>
+        <div class="row"><label for="y-much" data-zh="买了多少" data-hant="買了多少">Bought for</label><input id="y-much" name="much" type="text" inputmode="decimal" maxlength="16" enterkeyhint="done" placeholder="50,000"><span class="choose end"><select name="unit"><option value="money" data-zh="港元">US$</option><option value="shares" data-t="y.shares" data-zh="股">shares</option></select></span></div>
+        <div class="end-row"><p class="note" role="status"></p><button type="button" class="add" data-t="y.add" data-zh="再写一笔" data-hant="再寫一筆" hidden>Add another</button><button type="button" class="drop" data-t="y.drop" data-zh="删掉" data-hant="刪掉" hidden>Remove</button></div>
+        <p class="def" data-t="y.def" data-en="Doing nothing is no buying and no selling: what you held on {jan}, you still hold today." data-zh="什么都不做，就是一笔不买也一笔不卖：{jan}手里有什么，今天还是什么。" data-hant="什麼都不做，就是一筆不買也一筆不賣：{jan}手裡有什麼，今天還是什麼。">Doing nothing is no buying and no selling: what you held on 1 January, you still hold today.</p>
+        <p class="basis"><span data-t="y.basis" data-zh="按你写的价格在这个页面里算，费用按富途的收费估，不含股息。不保存，不上传。" data-hant="按你寫的價格在這個頁面裡算，費用按富途的收費估，不含股息。不保存，不上傳。">Worked out in this page from your prices, less fees at Futu's rates, without dividends. Nothing is stored or sent.</span> <span class="peg" data-t="y.peg" hidden>US$1 counts as HK$7.80.</span> <a href="#view" data-t="y.exact" data-zh="要精确的数，放进券商账单" data-hant="要精確的數，放進券商結單">For the exact sum, use your broker's statement</a></p>
+      </form>
+      <div class="sent" hidden></div>
+    </section>
     <section class="ask" id="ask">
       <form action="#" autocomplete="off">
         <label for="symbol" data-t="a.about" data-zh="我想" data-hant="我想">I am about to</label>
@@ -71,6 +99,7 @@
         <p><span data-t="a.cli" data-zh="在命令行里问，它还会记下来，过些日子告诉你当时谁对。" data-hant="在命令列裡問，它還會記下來，過些日子告訴你當時誰對。">On the command line it also writes the idea down, and later tells you who was right.</span> <a href="https://github.com/billpwchan/futu_algo/blob/master/docs/do-nothing.md#put-it-beside-your-agent" data-t="a.agent" data-zh="让 AI agent 下单前先问它" data-hant="讓 AI agent 落單前先問它">Have an AI agent ask it first</a><br><a href="https://github.com/billpwchan/futu_algo/blob/master/docs/ai-traders.md" data-doc="ai-traders" data-t="a.darts" data-zh="六个 AI 炒股，赢过扔飞镖了吗" data-hant="六個 AI 炒股，贏過擲飛鏢了嗎">Six AI traders against a dart</a></p>
       </div>
     </section>
+    </div>
     <div id="view" tabindex="-1">
     <div class="review">
       <div class="intro">

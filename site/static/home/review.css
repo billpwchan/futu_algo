@@ -7,7 +7,6 @@
 
 /* Said before the question is finished: the answer is the page's headline. */
 .ask { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); column-gap: 72px; max-width: 1808px; padding-top: 16px; }
-.ask[hidden] { display: none; }
 .ask form { grid-column: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 22px; line-height: 1.4; }
 .ask select, .ask input { height: 40px; padding: 0 2px; border: 0; border-bottom: 1.5px solid var(--ink); border-radius: 0; background: none; font-weight: 600; }
 .ask select { appearance: none; cursor: pointer; }
@@ -26,8 +25,63 @@
 .ask .beside p { margin: 14px 0 0; font-size: 13px; line-height: 1.65; color: var(--ink2); }
 .ask .beside a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--taken); }
 .ask .beside a:hover { text-decoration-color: var(--ink); }
-.ask + #view .intro { margin-top: 88px; }
-.ask[hidden] + #view .intro { margin-top: 0; }
+#first + #view .intro { margin-top: 88px; }
+#first[hidden] + #view .intro { margin-top: 0; }
+
+/* The first screen has two sides: the year that was, and the next trade. */
+#ask, #year { scroll-margin-top: 80px; }
+[data-first="ask"] .year, [data-first="year"] .ask { display: none; }
+.modes { margin: 16px 0 0; gap: 6px 22px; }
+.modes button { min-height: 32px; }
+
+.year { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); grid-template-areas: "tally recall" "go recall" "sent recall"; grid-template-rows: auto auto 1fr; column-gap: 72px; max-width: 1808px; padding-top: 28px; }
+.tally { grid-area: tally; container-type: inline-size; min-width: 0; }
+.year h1 { margin: 0; font-size: 28px; line-height: 1.35; font-weight: 600; letter-spacing: -.01em; }
+.year .said { display: block; text-wrap: balance; }
+.year .figure { display: block; margin: 14px 0 0 -.04em; font-family: var(--fig); font-size: min(132px, calc(170cqi / var(--n))); font-weight: 700; letter-spacing: 0; line-height: 132px; font-feature-settings: normal; white-space: nowrap; }
+.year .figure.none { color: var(--hold); }
+.year .why { margin: 22px 0 0; min-height: calc(2 * 1.6em); max-width: 34em; font-size: 17px; line-height: 1.6; color: var(--ink2); text-wrap: pretty; }
+.year .why span { display: inline-block; }
+.year .go { grid-area: go; justify-self: start; position: static; width: auto; height: 48px; margin: 22px 0 0; padding: 0 28px; box-shadow: none; }
+.year .go[hidden] { display: none; }
+.sent { grid-area: sent; margin-top: 28px; }
+.sent[hidden] { display: none; }
+.sent img { display: block; width: 272px; height: auto; box-shadow: 0 0 0 1px var(--ghost); }
+.sent p { margin: 12px 0 0; font-size: 13px; color: var(--ink2); }
+
+.recall { grid-area: recall; min-width: 0; }
+.recall .row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 108px; align-items: center; gap: 0 12px; min-height: 52px; border-bottom: 1px solid var(--ghost); transition: border-color .2s var(--ease); }
+.recall .row:focus-within { border-color: var(--ink); }
+.recall .row[hidden] { display: none; }
+.recall .off { visibility: hidden; }
+.recall label { font-size: 15px; color: var(--ink2); }
+.recall input, .recall select { width: 100%; height: 51px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 17px; font-weight: 500; outline: 0; }
+.recall input { min-width: 0; }
+.recall input[inputmode] { font-family: var(--fig); font-size: 21px; font-weight: 700; }
+.recall input[inputmode]:last-child { text-align: right; }
+.recall input::placeholder { color: var(--ink3); opacity: 1; font: 400 16px var(--sans); }
+.recall .quiet { font-size: 15px; }
+.recall select { appearance: none; cursor: pointer; padding-right: 18px; text-overflow: ellipsis; }
+.recall select.unset { color: var(--ink3); font-weight: 400; font-size: 16px; }
+.recall option { background: var(--ground); color: var(--ink); }
+.recall option:disabled { color: var(--ink3); }
+.choose { position: relative; display: block; min-width: 0; }
+.choose.end select { text-align-last: right; }
+.choose::after { content: ""; position: absolute; right: 3px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border: solid var(--ink3); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+.recall .others button { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; min-height: 48px; border-bottom: 1px solid var(--ghost); font-size: 15px; color: var(--ink2); text-align: left; }
+.recall .others button:hover { color: var(--ink); }
+.recall .others span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recall .others b { font: 700 17px var(--fig); white-space: nowrap; }
+.recall .end-row { display: flex; align-items: baseline; gap: 0 20px; min-height: 52px; font-size: 14px; }
+.recall .note { flex: 1; margin: 0; padding-top: 14px; line-height: 1.5; color: var(--ink2); }
+.recall .end-row button { min-height: 44px; white-space: nowrap; }
+.recall .end-row button[hidden] { display: none; }
+.recall .add { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.recall .drop { color: var(--ink2); }
+.recall .def { margin: 14px 0 0; font-size: 15px; line-height: 1.6; text-wrap: pretty; }
+.recall .basis { margin: 8px 0 0; font-size: 13px; line-height: 1.65; color: var(--ink2); }
+.recall .basis a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--taken); }
+.recall .basis a:hover { text-decoration-color: var(--ink); }
 
 .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 12px 72px; align-items: start; padding-top: 16px; }
 .intro .lead { margin: 0; grid-column: 1; max-width: 35em; }
@@ -132,6 +186,8 @@ dialog.card::backdrop { background: rgb(0 0 0 / .5); }
 @media (max-width: 1000px) {
   .ask { grid-template-columns: minmax(0, 1fr); }
   .ask .beside { grid-column: 1; grid-row: auto; max-width: 480px; margin-top: 18px; }
+  .year { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tally" "go" "recall" "sent"; grid-template-rows: none; }
+  .recall { max-width: 480px; margin-top: 20px; }
   .intro { grid-template-columns: 1fr; gap: 14px; }
   .intro .take { grid-column: 1; grid-row: auto; max-width: 480px; margin-top: 10px; }
 }
@@ -142,7 +198,20 @@ dialog.card::backdrop { background: rgb(0 0 0 / .5); }
   .ask form button { padding: 0 14px; margin-left: 0; }
   .ask h1 { margin: 14px 0 0 -3px; font-size: min(68px, 17.4vw); }
   .ask .lead { margin-top: 14px; font-size: 15px; min-height: calc(5 * 1.6em); }
-  .ask + #view .intro { margin-top: 64px; }
+  #first + #view .intro { margin-top: 64px; }
+  .modes { margin: -10px 0 0; }
+  .year { padding-top: 10px; grid-template-rows: auto auto auto; }
+  .year h1 { font-size: 20px; }
+  .year .figure { margin-top: 8px; font-size: min(76px, calc(170cqi / var(--n))); line-height: 76px; }
+  .year .why { margin-top: 10px; font-size: 15px; min-height: calc(3 * 1.6em); }
+  /* Within reach of the thumb from the first number on, without moving the form somebody is typing in. */
+  .year .go { grid-row: 1 / -1; grid-column: 1; align-self: end; justify-self: stretch; z-index: 2; position: sticky; bottom: 14px; width: 100%; justify-content: center; margin: 0; box-shadow: 0 14px 0 0 var(--ground), 0 -10px 14px 2px var(--ground); }
+  .year.writing .go { position: static; }
+  .sent { padding-bottom: 72px; }
+  .recall { max-width: none; margin-top: 10px; }
+  .recall .row { grid-template-columns: 76px minmax(0, 1fr) 96px; min-height: 46px; }
+  .recall input, .recall select { height: 45px; }
+  .sent img { width: 100%; }
   .review h1, .review .title { font-size: 26px; }
   .wide.coming { height: 270px; }
   .intro { padding-top: 4px; }
