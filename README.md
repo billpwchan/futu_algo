@@ -27,8 +27,8 @@ This is the rehearsal; the season of 2027 starts from the close of 31 December 2
 |:--|:--|
 | know what a strategy keeps on Hong Kong stocks after stamp duty, fees and slippage | `uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5));" 00700`<br>[Formulas and options](docs/verify.md) · [sixteen strategies, ranked](https://billpwchan.github.io/futu_algo/board/) |
 | run it by itself on your Futu paper account | `uvx futu-algo web --demo` shows the console on a simulated account<br>[OpenD, every command, strategies in Python](docs/paper-trading.md) |
-| know whether last year's trades beat doing nothing | Drop a statement from Futu, moomoo, IBKR or any broker into [the page](https://billpwchan.github.io/futu_algo/#view). It is read there and never uploaded<br>[Where to find the file, and how it is worked out](docs/review.md) |
-| hear a second opinion before an order | `uvx futu-algo ask sell 100 NVDA`<br>[What it answers](docs/do-nothing.md#ask) · [ask it in the browser](https://billpwchan.github.io/futu_algo/) |
+| know whether this year's trades beat doing nothing | Write down up to three from memory on [the page](https://billpwchan.github.io/futu_algo/#year). For the exact sum, drop a statement from Futu, moomoo, IBKR or any broker into [the same page](https://billpwchan.github.io/futu_algo/#view). Nothing is uploaded<br>[Where to find the file, and how it is worked out](docs/review.md) |
+| hear a second opinion before an order | `uvx futu-algo ask sell 100 NVDA`<br>[What it answers](docs/do-nothing.md#ask) · [ask it in the browser](https://billpwchan.github.io/futu_algo/#ask) |
 | find out whether a bot, an AI or a friend is good or lucky | `uvx futu-algo score trades.csv`<br>[Three opponents that know nothing](docs/do-nothing.md#score) |
 | have your agent ask before it trades | `npx skills add billpwchan/futu_algo`, or in Claude Code `/plugin install do-nothing --marketplace billpwchan/futu_algo`<br>[In a script or a bot](docs/do-nothing.md#put-it-beside-your-agent) |
 

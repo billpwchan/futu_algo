@@ -5,9 +5,9 @@
 Do Nothing is an agent whose strategy returns the portfolio it was given
 ([`agent.py`](../src/futu_algo/nothing/agent.py)). It has two commands. `ask` answers an idea and
 writes it down. `score` says what the ideas would have done. The [first screen of the
-site](https://billpwchan.github.io/futu_algo/) answers the same way without writing anything down.
+site](https://billpwchan.github.io/futu_algo/#ask) answers the same way without writing anything down.
 
-<a href="https://billpwchan.github.io/futu_algo/">
+<a href="https://billpwchan.github.io/futu_algo/#ask">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/ask-dark.png">
     <img src="images/ask.png" alt="I am about to sell NVDA. Do nothing. Of the US stocks that fell more than 30% in 13 weeks, 43% beat cash over the next 13 and 38% beat the S&amp;P 500.">

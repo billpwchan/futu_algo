@@ -25,8 +25,8 @@
 |:--|:--|
 | 知道一个策略在港股上扣完印花税、佣金和滑点还剩多少 | `uvx futu-algo verify "BUY: CROSS(MA(C,5),MA(C,20)); SELL: CROSS(MA(C,20),MA(C,5));" 00700`<br>[公式和参数](docs/verify.zh-CN.md) · [16 个策略的排名](https://billpwchan.github.io/futu_algo/board/) |
 | 让它在富途模拟盘里自己跑 | `uvx futu-algo web --demo` 先用模拟账户看看控制台<br>[OpenD、全部命令、用 Python 写策略](docs/paper-trading.zh-CN.md) |
-| 知道去年的买卖有没有跑赢什么都不动 | 把富途、moomoo、IBKR 或任何券商的账单放进[这个页面](https://billpwchan.github.io/futu_algo/#view)，文件只在页面里读取，不会上传<br>[文件在哪里导出，结果怎么算](docs/review.zh-CN.md) |
-| 下单前多问一句 | `uvx futu-algo ask 卖 100 NVDA`<br>[它会回答什么](docs/do-nothing.zh-CN.md#问) · [在浏览器里问](https://billpwchan.github.io/futu_algo/) |
+| 知道今年的买卖有没有跑赢什么都不动 | 凭记忆在[页面](https://billpwchan.github.io/futu_algo/#year)上写最多三笔。要精确的数，就把富途、moomoo、IBKR 或任何券商的账单放进[同一个页面](https://billpwchan.github.io/futu_algo/#view)，什么都不会上传<br>[文件在哪里导出，结果怎么算](docs/review.zh-CN.md) |
+| 下单前多问一句 | `uvx futu-algo ask 卖 100 NVDA`<br>[它会回答什么](docs/do-nothing.zh-CN.md#问) · [在浏览器里问](https://billpwchan.github.io/futu_algo/#ask) |
 | 看一个机器人、一个 AI 或者一个朋友是有本事还是运气好 | `uvx futu-algo score trades.csv`<br>[三个什么都不懂的对手](docs/do-nothing.zh-CN.md#记分) |
 | 让你的 agent 下单前先问它 | `npx skills add billpwchan/futu_algo`，Claude Code 里用 `/plugin install do-nothing --marketplace billpwchan/futu_algo`<br>[写在脚本或机器人里](docs/do-nothing.zh-CN.md#放在你的-agent-旁边) |
 

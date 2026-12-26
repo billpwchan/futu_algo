@@ -13,6 +13,24 @@ year's trades had been made, and how does that compare with what it holds now?
 The account in the picture is invented; the prices are real. It made 23.2% in 2025 and would look
 like a good year in any broker's app. Left alone on 1 January, it would have made 55.4%.
 
+## From memory
+
+The [front page](https://billpwchan.github.io/futu_algo/#year) gives the same sum without a file, for up to three trades somebody
+remembers. It opens on this in December and January.
+
+- Doing nothing is no buying and no selling: what was held on 1 January is still held today. A stock bought this year and sold
+  again therefore counts for what it made. One bought before and sold this year is compared with having kept it. One bought
+  before and still held is doing nothing, and counts for 0.
+- Prices are the ones typed in: what was paid, what it was sold at, and today's. Nothing is looked up, so any stock will do.
+- "The costliest move" is the one purchase or sale that, left out, would leave the most money more.
+- Fees are Futu's fixed plan and the statutory charges, as in the review. Dividends are not in it. US dollars count as HK$7.80
+  when there are stocks of both markets. After a split, all prices have to be in today's shares; the page asks when two are five
+  times apart.
+- What is written down stays in the page and is gone when it closes. The picture is drawn there too.
+
+[`recall.js`](../site/static/home/recall.js) works it out; [its test](../tests/js/recall.test.mjs) has the answers worked out by hand, and holds
+it to the review on random trades.
+
 ## The file
 
 | Broker | File |
