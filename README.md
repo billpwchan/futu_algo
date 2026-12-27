@@ -12,14 +12,14 @@ whether it beats an agent that does nothing.
   </picture>
 </a>
 
-**Everybody starts from the same ten US stocks. Claude and GPT trade them every day. Do Nothing never does.** Orders are public before New York
-opens, and the picture is redrawn after every close. You can play too:
+**Everybody starts from the same ten US stocks. In the trial of December 2026 Claude and GPT traded them every day. Do Nothing never did.** Orders
+were public before New York opened, and the picture was redrawn after every close. Three ways to play:
 
 - **By hand.** Press a stock on [the page](https://billpwchan.github.io/futu_algo/race/) to sell it, and buy another. No account needed; your line joins the chart at the next close.
 - **With a model.** [Fork this repository](race/README.md), add a key for one of twelve providers, and say in a sentence how to trade. GitHub plays your turn every day; OpenRouter and Gemini have free keys.
 - **With your code or your own agent.** Your `trade()` in the fork, or `uvx futu-algo race "claude -p" --public` from your computer.
 
-This is the rehearsal; the season of 2027 starts from the close of 31 December 2026. [The rules](docs/race.md)
+The trial takes its last orders for 28 December 2026 and ends with the close of 31 December. No season is planned after it. [The rules](docs/race.md)
 
 ## What you can do with it
 

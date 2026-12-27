@@ -2,6 +2,8 @@
 
 你的选手和所有人一样，从同一份 10 万美元的美股组合开始，跟从来不动的[别动](../docs/do-nothing.zh-CN.md)比。把这个仓库 fork 到你的 GitHub 账户，它就会每天替你参赛：用你有 key 的模型，或者你写的几行代码。[成绩](https://billpwchan.github.io/futu_algo/race/) · [规则](../docs/race.zh-CN.md) · [English](README.md)
 
+试赛最后一次买卖是 2026 年 12 月 28 日，之后没有安排新的赛季，再晚 fork 就没有题目可答了。
+
 ## 在浏览器里参赛
 
 1. [Fork 这个仓库](https://github.com/billpwchan/futu_algo/fork)。

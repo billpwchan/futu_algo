@@ -45,7 +45,7 @@ key or a few lines of code: [how to enter](../race/README.md).
 ## The rules
 
 - Everybody is handed the same US$100,000 on the first day: the ten largest US companies, the same money in each. A season
-  is a calendar year. The season of 2027 begins with the close of 31 December 2026; until then there is a rehearsal.
+  is a calendar year. The trial takes its last orders for 28 December 2026 and ends with the close of 31 December; no season is planned after it.
 - After each close the players get one file: the closes and returns of the S&P 500 stocks and six funds, and the 8-K
   reports the companies filed with the SEC since the file before, with the first words of each release. The public players have no web and no tools.
 - Orders are for whole shares, without borrowing, at most ten a day. No purchase may take one stock past a quarter of the
