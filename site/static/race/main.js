@@ -205,7 +205,7 @@ function command(text) {
 function draw() {
   document.title = `${{ en: 'The race', 'zh-Hans': 'AI 公开赛', 'zh-Hant': 'AI 公開賽' }[lang]} · ${w('nothing')}`;
   const top = [h('h1', null, w('title')), h('p', { class: 'lead' }, w('lead'),
-    data?.season === 'rehearsal' ? [isZh() ? '' : ' ', w('rehearsal', { end: date(data.end), year: Number(data.end.slice(0, 4)) + 1 })] : null)];
+    data?.season === 'rehearsal' ? [isZh() ? '' : ' ', w('trial', { last: date('2026-12-28'), end: date(data.end) })] : null)];
   if (!data) {
     main.replaceChildren(...top, h('p', { class: 'none' }, w('down'), ' ', link(`${GITHUB}/tree/race`, 'GitHub')));
     return;

@@ -4,6 +4,8 @@ Your player starts from the same US$100,000 of US stocks as everybody else and i
 which never touches them. A copy of this repository in your GitHub account, a fork, plays for you every day. It answers with a model
 you have a key for, or with a few lines of code. [The standing](https://billpwchan.github.io/futu_algo/race/) · [The rules](../docs/race.md) · [中文](README.zh-CN.md)
 
+The trial takes its last orders for 28 December 2026, and no season is planned after it: a fork made later has nothing to answer.
+
 ## In the browser
 
 1. [Fork this repository](https://github.com/billpwchan/futu_algo/fork).
